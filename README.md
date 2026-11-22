@@ -37,11 +37,19 @@ Needs Python 3.10+ (standard library only). Optional: Docker (GROBID, for PDFs),
 batch-uploaded PDFs), Chrome or Chromium (headless page tests).
 
 ```bash
-git clone <this repo> flowm && cd flowm
-cp .env.example .env                       # add your OpenRouter key (and optionally an OpenAlex key)
+git clone https://github.com/markromanmiller/flowm.git && cd flowm
 python3 tools/fetch_openalex.py            # abstracts and references for the example project (~2 OpenAlex calls)
 python3 -m flowm.server                    # http://127.0.0.1:8744/
 ```
+
+**API key.** Questions (Jev, Extraction) and reading a pasted reference list need an
+[OpenRouter key](https://openrouter.ai/keys). Paste it in the page under **Menu → Settings**: FlowM checks it with
+OpenRouter and keeps it in `.env` in the repo folder (gitignored). Or copy `.env.example` to `.env`, put it there and
+restart. Without a key you can still browse, search OpenAlex, add papers and answer Manual nodes; anything that needs
+the key says so.
+
+Other settings (data folder, address, port, models) are in `.env.example`; each can also be given as an environment
+variable, e.g. `FLOWM_PORT=8800 python3 -m flowm.server`.
 
 The example project is the 65 papers of Table 4 of Sereno et al., *Collaborative Work in Augmented Reality: A Survey*
 (IEEE TVCG 2022, doi:10.1109/TVCG.2020.3032761), with the survey's own coding of each paper. Its flow asks a model the

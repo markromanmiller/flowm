@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: a full-height node canvas (ComfyUI-style): every field is edited inside its node, arrows leave from answer
-   ports, and the papers/run card and the execution plan card float on the same canvas. */
+   ports. The papers, runs and cost estimate are in the HUD's Runs panel. */
 :root {
   --bg: #e9ece8; --canvas: #f5f7f4; --dot: #c3cbc4; --panel: #ffffff; --fg: #1b211e; --muted: #5b6661; --line: #d3d9d4;
   --jev-bg: #1d2421; --jev-fg: #eef2ef; --jev-field: #2a322e; --jev-border: #1d2421;
@@ -51,6 +51,11 @@ html, body { overflow: hidden; overscroll-behavior: none; touch-action: none; }
 .hud-menu .newproj input:not([type]) { font: inherit; font-size: 16px; padding: 6px; width: 100%; box-sizing: border-box; }
 .hud-menu .newproj .nperr { font: 12px var(--sans); color: var(--warn); }
 .hud-menu .newproj .nperr:empty { display: none; }
+.keyst { font: 12px var(--sans); text-transform: none; letter-spacing: 0; margin: 2px 0 6px; } .keyst.warn { color: var(--warn); }
+.keyhelp { font: 12px/1.4 var(--sans); color: var(--muted); text-transform: none; letter-spacing: 0; }
+#menuBtn.dot::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 5px; vertical-align: middle; }
+.hud .status.act { cursor: pointer; border-color: var(--accent); }
+.hud .status.pinned { white-space: normal; cursor: pointer; max-height: 7.5em; overflow: auto; }
 .hud .status { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .hud-menu { position: absolute; z-index: 16; transform: translateZ(0); top: calc(48px + env(safe-area-inset-top, 0px)); left: calc(10px + env(safe-area-inset-left, 0px));
   width: min(300px, calc(100% - 20px)); max-height: calc(100% - 70px); overflow: auto; background: var(--panel); border: 1px solid var(--line);
@@ -146,6 +151,17 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .edge-path.nofire { stroke-dasharray: 7 7; opacity: .45; }
 .paper-pick { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
 .paper-pick select { font: 13px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; max-width: 220px; }
+.hud > button { white-space: nowrap; flex: none; }
+@media (max-width: 520px) { .hud { flex-wrap: wrap; row-gap: 6px; } .hud .status { flex: 1 1 100%; } .hud-menu { top: calc(84px + env(safe-area-inset-top, 0px)); } }
+.hud-menu.runp { width: min(380px, calc(100% - 44px)); font-size: 13px; }
+.runp .rp-hd { display: flex; align-items: center; gap: 8px; } .runp h3 { font: 600 14px var(--display); margin: 0; } .runp .sp { flex: 1; }
+.runp .row { display: flex; gap: 6px; align-items: center; }
+.runp p { margin: 0; } .runp .muted { color: var(--muted); } .runp ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.runp li { cursor: pointer; } .runp li.picked { outline: 2px solid var(--edge-hot); outline-offset: 2px; border-radius: 4px; }
+.runp .num { font: 500 12px var(--mono); font-variant-numeric: tabular-nums; }
+.runp .round { border-left: 3px solid var(--edge); padding: 2px 0 2px 8px; display: grid; gap: 2px; margin-top: 6px; }
+.runp .round.jev { border-color: var(--jev-border); } .runp .round.ext { border-color: var(--ext-border); }
+.runp details summary { cursor: pointer; } .runp details > :not(summary) { margin-top: 6px; }
 .card li.picked { outline: 2px solid var(--edge-hot); outline-offset: 2px; border-radius: 4px; }
 .card li { cursor: pointer; }
 .canvas.lod-low .node, .node.collapsed { cursor: grab; touch-action: none; }
@@ -404,8 +420,9 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 </style>
 <div class="app">
   <div class="canvas" id="canvas" aria-label="Flow canvas">
-    <div class="hud"><button id="menuBtn" aria-expanded="false" aria-controls="hudMenu" aria-label="Menu">☰ Menu</button><span class="save" id="saveName" title="Which project this is; switch in the menu" hidden></span><span class="status" id="status">Connecting…</span></div>
+    <div class="hud"><button id="menuBtn" aria-expanded="false" aria-controls="hudMenu" aria-label="Menu">☰ Menu</button><button id="runsBtn" aria-expanded="false" aria-controls="runPanel" title="The project's papers, runs and what a run costs">Runs</button><span class="save" id="saveName" title="Which project this is; switch in the menu" hidden></span><span class="status" id="status">Connecting…</span></div>
     <div class="runbar" id="runbar" hidden role="status" aria-live="polite"><div class="rb-main" id="runbarMain"><div class="rb-t" id="runbarText"></div><div class="rb-track"><div class="rb-fill" id="runbarFill"></div></div></div><div class="rb-q" id="runbarQ"></div></div>
+    <div class="hud-menu runp" id="runPanel" hidden role="dialog" aria-label="Papers and runs"></div>
     <div class="hud-menu" id="hudMenu" hidden>
       <h1>FlowM</h1>
       <div class="sec"><span>Find a node</span><input class="findq" id="findQ" type="search" autocomplete="off" spellcheck="false" placeholder="Code, title, question or option, in any project">
@@ -425,6 +442,14 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
           <label class="chk"><input type="checkbox" id="npCopy"> Start with a copy of this project's flow (no answers or papers)</label>
           <div class="grid2"><button type="submit" id="npCreate">Create and open</button><button type="button" id="npCancel">Cancel</button></div>
           <span class="nperr" id="npErr" role="alert"></span>
+        </form></div>
+      <div class="sec" id="keySec"><span>Settings</span><div class="keyst" id="keySt">Checking keys…</div>
+        <div class="grid2"><button id="keyBtn" aria-expanded="false" aria-controls="keyForm">OpenRouter key…</button></div>
+        <form class="newproj" id="keyForm" hidden>
+          <label>OpenRouter key<input id="keyOR" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="sk-or-v1-…"></label>
+          <div class="grid2"><button type="submit" id="keySave">Save key</button><button type="button" id="keyDel">Remove key</button></div>
+          <span class="nperr" id="keyErr" role="alert"></span>
+          <span class="keyhelp">Questions (Jev, Extraction) and Citation list reading need one; get it at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>. It's kept in the .env file on the computer running FlowM and isn't shown again. Without a key you can still browse, search OpenAlex, add papers and answer Manual nodes.</span>
         </form></div>
       <div class="sec"><span>Data</span><div class="grid2"><button id="showJson">Flow as JSON</button></div></div>
     </div>
@@ -507,7 +532,7 @@ function rankBody(n) {
   const asked = rows.filter(r => r.score != null).length, f2 = v => v == null ? "?" : v.toFixed(2);
   return `<div class="rk"><div class="rk-top"><label><input type="checkbox" data-rkhave${n.hideHave ? " checked" : ""}${ro}> Hide papers with full text on file</label><span class="sp"></span>
       <button class="run" data-act="runRank"${ro} title="Ask the wired questions (and what they wait on) for every paper; answers already stored are reused">${runLabel(n, "▶ Run")}</button></div>
-    <div class="muted rk-n">${asked} of ${rows.length} papers scored${asked < rows.length ? "; ▶ Run to ask the rest" : ""}</div>
+    <div class="muted rk-n">${asked} of ${nPapers(rows.length)} scored${asked < rows.length ? "; ▶ Run to ask the rest" : ""}</div>
     <ol class="rk-l">${rows.map((r, i) => `<li class="${r.p.fullText ? "have" : ""}${r.score == null ? " un" : ""}"><span class="rk-i">${r.score == null ? "–" : i + 1}</span><span class="rk-s">${r.score == null ? "–" : r.score.toFixed(2)}</span>
       <span class="rk-t"><b>P${num(r.p.id)}</b> ${esc(r.p.title)}${r.p.fullText ? ` <span class="rk-b">full text on file</span>` : ""}${r.p.pdf ? " " + pdfLink(r.p) : ""}
       <span class="rk-f">${r.parts.map(x => `${esc(x.code)} ${esc(x.ports.join("+"))} ${f2(x.v)}`).join(" × ")}</span></span></li>`).join("")}</ol></div>`;
@@ -546,7 +571,13 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const uid = p => p + Math.random().toString(36).slice(2, 8);
 const nodeById = id => flow.nodes.find(n => n.id === id);
 const now = () => new Date().toISOString();
-function setStatus(t, warn) { const s = $("status"); s.textContent = t; s.classList.toggle("warn", !!warn); }
+let statusPinned = false, statusAct = null;   // statusAct: what tapping the status does (e.g. undo an answer)                       // a failure stays up until tapped or replaced by news (not by routine "Saved")
+function setStatus(t, warn, pin) {
+  const s = $("status");
+  if (statusPinned && !warn && !pin && /^(Saved|Last saved|Unsaved changes|Answer saved|Nothing saved yet|Connecting)/.test(t)) return;
+  statusPinned = !!pin; statusAct = null; s.textContent = t; s.title = t; s.classList.toggle("warn", !!warn); s.classList.toggle("pinned", !!pin); s.classList.remove("act");
+}
+function setStatusAct(t, act) { setStatus(t); statusAct = act; $("status").classList.add("act"); }
 
 // ---------------- history and saving ----------------
 const snap = () => JSON.stringify({ nodes: flow.nodes, edges: flow.edges, panels: flow.panels });
@@ -599,9 +630,9 @@ function fit() {
   const els = [...$("items").children]; if (!els.length) return;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const el of els) { const x = el.offsetLeft, y = el.offsetTop; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + el.offsetWidth); y1 = Math.max(y1, y + el.offsetHeight); }
-  const r = $("canvas").getBoundingClientRect(), pad = 30;
-  view.k = Math.max(0.2, Math.min(1.1, Math.min((r.width - pad * 2) / (x1 - x0), (r.height - pad * 2) / (y1 - y0))));
-  view.x = pad - x0 * view.k + ((r.width - pad * 2) - (x1 - x0) * view.k) / 2; view.y = pad - y0 * view.k; applyView();
+  const r = $("canvas").getBoundingClientRect(), pad = 30, top = Math.max(pad, document.querySelector(".hud").getBoundingClientRect().bottom - r.top + 12);
+  view.k = Math.max(0.2, Math.min(1.1, Math.min((r.width - pad * 2) / (x1 - x0), (r.height - pad - top) / (y1 - y0))));
+  view.x = pad - x0 * view.k + ((r.width - pad * 2) - (x1 - x0) * view.k) / 2; view.y = top - y0 * view.k; applyView();
 }
 $("zoomFit").onclick = fit; $("zoomIn").onclick = () => zoomAt(1.2); $("zoomOut").onclick = () => zoomAt(1 / 1.2);
 const cv = $("canvas");
@@ -983,7 +1014,7 @@ function viewerHtml(e, src) {
     return cap + `<div class="vh${v.ok ? "" : " muted"}">${esc(v.head)}</div>${li(v.lines)}`;
   }
   const vs = papers.map(p => edgeValue(e, src, p.id)), ok = vs.filter(v => v.ok).length;
-  const head = src.kind === "source" ? `${papers.length} papers` : src.multi ? `${ok} of ${papers.length} papers · ${vs.reduce((t, v) => t + (v.ok ? v.lines.length : 0), 0)} items` : `${ok} of ${papers.length} papers`;
+  const head = src.kind === "source" ? nPapers(papers.length) : src.multi ? `${ok} of ${nPapers(papers.length)} · ${vs.reduce((t, v) => t + (v.ok ? v.lines.length : 0), 0)} items` : `${ok} of ${nPapers(papers.length)}`;
   return cap + `<div class="vh">${esc(head)}</div><ul class="per">${papers.map((p, i) => `<li class="${vs[i].ok ? "" : "muted"}"><b>P${i + 1}</b> ${esc(src.kind === "source" ? p.title : vs[i].head)}${vs[i].ok && vs[i].lines.length && src.multi ? ": " + esc(vs[i].lines.join("; ")) : ""}</li>`).join("")}</ul>`;
 }
 function itemLabel(n) { const f = (n.itemFields || []).find(x => x.name && (x.options || []).some(o => o.name)); return f ? f.name : null; }
@@ -1054,6 +1085,7 @@ async function addWork(wid, via, show) {   // "+ add": the paper, then the works
   setStatus(`Added P${d.number}: ${d.paper.title.slice(0, 60)}${f.reused ? " (already in another project: that item)" : ""} · ${bits.join(" · ")}`);
   return { ...d, citers };
 }
+const nPapers = k => k + (k === 1 ? " paper" : " papers");
 const paperLinks = p => { const d = (p.doi || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""), w = (p.openalex || "").replace(/^https?:\/\/openalex\.org\//, "");
   return [w ? `<a href="https://openalex.org/${esc(w)}" target="_blank" rel="noopener" title="This work's record on OpenAlex: authors, venue, references, citing works">OpenAlex ↗</a>` : "",
     d ? `<a href="https://doi.org/${esc(d)}" target="_blank" rel="noopener" title="The publisher's page, by DOI">Publisher ↗</a>` : ""].filter(Boolean).join(" · "); };
@@ -1065,6 +1097,15 @@ function sourceBody(n) {
   return `<label class="src-pick"><span>Selected</span><select data-src="pick">${opts}</select></label>
     <div class="src-row"><span class="muted">${cur ? (cur.fullText ? "full text" : "abstract only") : "results for all papers; tap a wire's viewer to see each one"}</span>${cur && cur.pdf ? pdfLink(cur, "Open PDF ↗") : ""}<span class="sp"></span>
     <button class="run" data-act="runAll"${ro}>${runLabel(null, "▶ Run flow")}</button></div>`;
+}
+let runSeen;                                    // the run state last seen: say in the status line when a run ends, and how
+function announceRun(st) {
+  const k = st && st.state !== "running" ? st.state + "|" + (st.finishedAt || "") : st ? "running|" + (st.startedAt || "") : "";
+  if (runSeen === undefined) { runSeen = k; return; }      // the page just opened: don't announce an old run
+  if (k === runSeen) return; runSeen = k; if (!st) return;
+  if (st.state === "running") setStatus(`Running ${runWhat(st)}…`);
+  else if (st.state === "failed") setStatus("Run failed: " + ((st.log || []).filter(Boolean).join(" ").slice(-300) || "no reason given") + " (tap to dismiss)", true, true);
+  else if (st.state === "done") setStatus(`Run finished: ${runWhat(st)}${run && run.lastCalls != null ? ` · ${run.lastCalls} calls · $${(run.lastCost || 0).toFixed(4)}` : ""}`);
 }
 function runProgress() {                       // {done, total, ...} of the run going on now, or null
   return window.LOCAL_MODE && runStatus && runStatus.state === "running" ? (runStatus.progress || { done: 0, total: 0 }) : null;
@@ -1322,7 +1363,7 @@ function citelistBody(n) {
       <button class="mini${read ? "" : " primary"}" data-bread${ro}${t.trim() && !read && !(b && b.reading) ? "" : " disabled"} title="Ask the extraction model to split the text into papers (about $0.001)">${b && b.reading ? "Reading…" : read ? `Read: ${ps.length} papers` : "Read citations"}</button>
       ${read ? `<button class="mini primary" data-brun${ro}${left && !b ? "" : " disabled"} title="Look each paper up in Crossref and OpenAlex (free)">${b && b.of ? `Looking up ${b.done || 0} of ${b.of}…` : left ? `Find papers (${left})` : "All looked up"}</button>${b && b.of ? `<button class="mini" data-bstop>Stop</button>` : ""}` : ""}</div>
     ${b && b.error ? `<div class="warn">${esc(b.error)}</div>` : ""}
-    ${read ? `<div class="qchk">${ps.length} papers${rd.cost ? ` <span class="muted">(read for $${rd.cost.toFixed(4)})</span>` : ""} · ${c(1)} found · ${c(2)} to check · ${c(3)} no match · ${c(4)} in this project · ${c(5)} repeats${left ? ` · <b>${left}</b> not looked up yet` : ""}</div>
+    ${read ? `<div class="qchk">${nPapers(ps.length)}${rd.cost ? ` <span class="muted">(read for $${rd.cost.toFixed(4)})</span>` : ""} · ${c(1)} found · ${c(2)} to check · ${c(3)} no match · ${c(4)} in this project · ${c(5)} repeats${left ? ` · <b>${left}</b> not looked up yet` : ""}</div>
     <div class="qbar"><label>Show <select data-bshow>${[["all", "all"], ["new", "new matches"], ["check", "to check"], ["none", "no match"], ["have", "in project or repeats"]].map(([v, l]) => `<option value="${v}"${v === filt ? " selected" : ""}>${l}</option>`).join("")}</select></label><span class="sp"></span>
       ${addable.length ? `<button class="mini" data-baddall${ro} title="Add every new match marked found (not the ones marked check)">Add ${addable.length} found</button>` : ""}</div>
     <div class="bl">${shown.map(row).join("")}</div>` : ""}</div>`;
@@ -1354,7 +1395,7 @@ const searchChk = {}, searchRes = {}, searchBusy = {}, searchAdded = {};
 const searchKey = n => JSON.stringify([(n.query || "").trim(), n.sort || "relevance", +(n.topN || 25)]);
 function searchChkHtml(n) {
   const q = (n.query || "").trim(), papers = (run && run.papers) || [], k = q + "|" + papers.length;
-  if (!q) return `<span class="muted">Type a query to check it against this project's ${papers.length} papers.</span>`;
+  if (!q) return `<span class="muted">Type a query to check it against this project's ${nPapers(papers.length)}.</span>`;
   const c = searchChk[k];
   if (c === undefined) { searchChk[k] = null; fetch("/api/search/check?q=" + encodeURIComponent(q)).then(r => r.json()).then(d => { searchChk[k] = d; const el = document.querySelector(`.node[data-id="${n.id}"] .qchk`); if (el) el.innerHTML = searchChkHtml(n); }).catch(() => { delete searchChk[k]; }); }
   if (!c) return `<span class="muted">Checking…</span>`;
@@ -1453,7 +1494,7 @@ function manualHtml(n) {
     ${!ft && (k === "choice" || k === "yes/no") ? `<label class="f full"><span>Until you answer a paper</span><select data-mdef${ro}><option value=""${defaultOf(n) ? "" : " selected"}>it waits here: nothing passes</option>${portsOf(n).filter(p => p.key !== "value").map(p => `<option value="${esc(p.key)}"${defaultOf(n) === p.key ? " selected" : ""}>it passes as “${esc(p.label)}”</option>`).join("")}</select></label>` : ""}
     <div class="mq full">${ft ? batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
     ${q.waiting.map(p => `<div class="mitem${p.id === focusPaper ? " picked" : ""}"><div class="mt"><b>P${num(p.id)}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}${paperLinks(p) ? ` <span class="plinks">${paperLinks(p)}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
-      ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">No paper is waiting here. Papers arrive when the arrows into this node fire for them.</p>`}
+      ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!((run && run.papers) || []).length ? "This project has no papers yet." : flow.edges.some(e => e.to === n.id && !isOrderWire(e)) ? "No paper is waiting here. Papers arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every paper comes here, and each has an answer." : "No paper is waiting here."}</p>`}
     ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = run.results[p.id][n.id];
       return `<div class="mitem done"><div class="mt"><b>P${num(p.id)}</b> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}</div><div class="mrow"><b>${esc(a.onFile ? "full text on file" : a.value === "got" ? "full text uploaded" : a.value === "cannot" ? "can't get it" : a.value)}</b>${a.note ? ` · ${esc(a.note)}` : ""}<span class="sp"></span>${a.onFile ? "" : `<button class="mini" data-mundo="${p.id}"${ro}>Undo</button>`}</div></div>`; }).join("")}</details>` : ""}
     </div>
@@ -1733,8 +1774,8 @@ document.addEventListener("selectionchange", () => {   // picking text in an ope
     };
   });
 });
-async function saveManual() {
-  try { await refs.man.set(manualAns); setStatus("Answer saved"); } catch (e) { setStatus("Couldn't save the answer (" + (e && e.code) + ")", true); }
+async function saveManual(quiet) {
+  try { await refs.man.set(manualAns); if (!quiet) setStatus("Answer saved"); } catch (e) { setStatus("Couldn't save the answer (" + (e && e.code) + ")", true); }
 }
 function remerge() {             // results = the run's answers, plus yours from Manual nodes
   if (!runRaw) { run = null; return; }
@@ -1760,7 +1801,16 @@ function bindManual(el, n) {
   if (md) { md.addEventListener("pointerdown", e => e.stopPropagation()); md.addEventListener("change", () => change(() => { if (md.value) n.defaultAnswer = md.value; else delete n.defaultAnswer; n.editedAt = now(); })); }
   const ot = el.querySelector("[data-mopts]");
   if (ot) ot.addEventListener("change", () => change(() => { n.options = ot.value.split("\n").map(x => x.trim()).filter(Boolean).map(name => ({ name })); n.editedAt = now(); }));
-  const put = (pid, entry) => { manualAns[n.id] = manualAns[n.id] || {}; manualAns[n.id][pid] = { ...entry, at: now(), by: window.FLOWM_USER || "me" }; remerge(); render(); saveManual(); };
+  const put = (pid, entry) => {
+    manualAns[n.id] = manualAns[n.id] || {}; const before = manualAns[n.id][pid];
+    manualAns[n.id][pid] = { ...entry, at: now(), by: window.FLOWM_USER || "me" }; remerge(); render(); saveManual(true);
+    const left = manualQueue(n).waiting.length, num = ((run && run.papers) || []).findIndex(p => p.id === pid) + 1;
+    const v = String(entry.value || ""); const shown = v.length > 40 ? v.slice(0, 40) + "…" : v;
+    setStatusAct(`P${num} → ${shown} at ${n.code || "Manual"} · ${left ? left + " left" : "none left"} · tap to undo`, () => {
+      const cur = manualAns[n.id] || {}; if (before) cur[pid] = before; else delete cur[pid]; manualAns[n.id] = cur;
+      remerge(); render(); saveManual(true); setStatus(`Undone: P${num} is back at ${n.code || "Manual"}`);
+    });
+  };
   el.querySelectorAll("[data-mans]").forEach(b => b.onclick = () => { const note = el.querySelector(`[data-mnote="${b.dataset.mans}"]`); put(b.dataset.mans, { value: b.dataset.val, ...(note && note.value.trim() ? { note: note.value.trim() } : {}) }); });
   el.querySelectorAll("[data-msave]").forEach(b => b.onclick = () => { const t = el.querySelector(`[data-mtext="${b.dataset.msave}"]`); if (t && t.value.trim()) put(b.dataset.msave, { value: t.value.trim() }); });
   el.querySelectorAll("[data-mundo]").forEach(b => b.onclick = () => { if (manualAns[n.id]) delete manualAns[n.id][b.dataset.mundo]; remerge(); render(); saveManual(); });
@@ -1811,7 +1861,7 @@ function nodeHtml(n) {
   const ro = canWrite ? "" : " disabled";
   let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS[n.kind]}</span>
     <span class="unit" title="Unit of analysis: what one answer is about. Wires carry the same colours.">${unitHtml(n)}</span><span class="tag-edit">edited since run</span><span class="sp"></span>
-    <button class="run" data-act="run"${ro} title="Run this node (and anything it waits on) on the papers selected in the Papers node">${runLabel(n)}</button>
+    <button class="run" data-act="run"${ro}${["noul", "choice", "extract"].includes(n.kind) && !(n.question || "").trim() ? " disabled" : ""} title="Run this node (and anything it waits on) on the papers selected in the Papers node; it needs a question first">${runLabel(n)}</button>
     <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: not run, hidden unless shown. Tap to reactivate" : "Make inactive: not run, and hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
@@ -1852,7 +1902,7 @@ function nodeHtml(n) {
   const shown = openChip[n.id] === undefined ? focusPaper : openChip[n.id];   // zoomed in, the selected paper's detail opens
   if (run && run.papers && shown) h += detailFor(n, shown);
   h += `</div>`;
-  if (run && run.papers) h += `<div class="res"><span class="lbl">Test run · ${run.papers.length} papers</span>${run.papers.map((p, i) => chipFor(n, p, i)).join("")}</div>`;
+  if (run && run.papers) h += `<div class="res"><span class="lbl">Test run · ${nPapers(run.papers.length)}</span>${run.papers.map((p, i) => chipFor(n, p, i)).join("")}</div>`;
   h += `<div class="ports">${portsOf(n).map(p => `<span class="port ${p.cls}${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="${p.any ? "Fires if any answer is " + esc(p.label) + ". " : ""}Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("") || `<span class="muted">add options to get ports</span>`}</div>`;
   return h;
 }
@@ -1877,7 +1927,7 @@ function render() {
     if (!canWrite) el.querySelectorAll("textarea").forEach(t => t.disabled = true);
     bindNode(el, n); if (isManual(n)) bindManual(el, n); box.appendChild(el);
   }
-  box.appendChild(planCard()); box.appendChild(papersCard());
+  if (!$("runPanel").hidden) runPanel();
   box.querySelectorAll("textarea").forEach(grow);
   requestAnimationFrame(() => { collapseChips(); holdSizes(); drawEdges(); });
   updateButtons(); inactiveLabel();
@@ -1932,7 +1982,10 @@ function bindNode(el, n) {
   const edit = (fn, structural) => { if (!canWrite) return; fn(); n.editedAt = now(); flow.updated = now(); queueSave(); if (structural) render(); };
   el.querySelectorAll("[data-k]").forEach(x => {
     x.addEventListener("focus", pushHistory, { once: true });
-    x.addEventListener("input", () => { if (x.tagName === "TEXTAREA") grow(x); edit(() => { n[x.dataset.k] = x.value; }); if (x.dataset.k === "open") x.closest(".f").classList.toggle("open", !!x.value.trim()); });
+    x.addEventListener("input", () => { if (x.tagName === "TEXTAREA") grow(x); edit(() => { n[x.dataset.k] = x.value; });
+      if (x.dataset.k === "question" && canWrite) { const b = el.querySelector('.hd [data-act="run"]'); if (b) b.disabled = !x.value.trim(); }
+      const go = x.dataset.k === "query" ? el.querySelector("[data-qrun]") : x.dataset.k === "text" && n.kind === "citelist" ? el.querySelector("[data-bread]") : null;
+      if (go && canWrite && !(n.kind === "citelist" && clBusy[n.id])) { go.disabled = !x.value.trim(); if (n.kind === "citelist") { go.textContent = "Read citations"; go.classList.add("primary"); } } if (x.dataset.k === "open") x.closest(".f").classList.toggle("open", !!x.value.trim()); });
     if (x.tagName === "SELECT") x.addEventListener("change", () => edit(() => { n[x.dataset.k] = x.value; }));
   });
   const ttl = el.querySelector(".ttl");                      // the title, edited in place on the card
@@ -1984,7 +2037,7 @@ function bindNode(el, n) {
     const ed = el.querySelector("[data-bedit]"); if (ed) ed.onclick = () => { clEdit[n.id] = !clEdit[n.id]; render(); };
     const rdb = el.querySelector("[data-bread]");
     if (rdb) rdb.onclick = () => { const t = n.text || ""; clBusy[n.id] = { reading: true }; render();
-      clPost("/api/citelist/read", { text: t }).then(d => { clRead[t] = d; clEdit[n.id] = false; setStatus(`Read ${d.papers.length} papers${d.cost ? ` ($${d.cost.toFixed(4)})` : ""}`); return clMatch(n, true); })
+      clPost("/api/citelist/read", { text: t }).then(d => { clRead[t] = d; clEdit[n.id] = false; setStatus(`Read ${nPapers(d.papers.length)}${d.cost ? ` ($${d.cost.toFixed(4)})` : ""}`); return clMatch(n, true); })
         .then(() => { delete clBusy[n.id]; }).catch(e => { clBusy[n.id] = { error: "Couldn't read it: " + e.message }; }).then(() => render()); };
     const go = el.querySelector("[data-brun]");
     if (go) go.onclick = () => { const todo = clCites(n).filter(c => !clRes[c.cite] || clRes[c.cite].status === "pending");
@@ -2085,40 +2138,36 @@ function plan() {
   add("jev", jev.filter(n => concatSource(n) || itemSource(n))); add("ext", ext.filter(n => concatSource(n)));
   return rounds;
 }
-function planCard() {
-  const el = document.createElement("div"); el.className = "card"; const pos = (flow.panels || {}).plan || defaultPanel(0);
-  el.style.left = pos.x + "px"; el.style.top = pos.y + "px";
-  const rounds = plan(), per = rounds.reduce((s, r) => s + r.cost, 0);
+function planHtml() {             // what a run asks, in how many calls, and its estimated cost per paper
+  const rounds = plan(), per = rounds.reduce((t, r) => t + r.cost, 0);
   const codes = ns => ns.map(n => esc(n.code || "?")).join(", ");
-  el.innerHTML = `<div class="hd"><h3>Execution plan</h3></div><div class="bd">
+  if (!rounds.length) return `<p class="muted">No questions to ask yet, so a run costs nothing.</p>`;
+  return `<details><summary class="num">Cost: ≈ $${per.toFixed(4)} per paper · $${(per * 1000).toFixed(2)} per 1,000 · ${rounds.length} call${rounds.length === 1 ? "" : "s"} per paper at most</summary>
     ${rounds.map((r, i) => `<div class="round ${r.kind === "jev" ? "jev" : "ext"}"><b>Round ${i + 1} · ${r.kind === "jev" ? "Jev" : "DeepSeek, verbatim passages"} on ${esc(r.inp)}</b>
       <span>${codes(r.ns)} in <b>one call per paper</b>${r.later ? ", after the answers it joins are in" : ""}${r.kind === "jev" && r.gated.length && !r.later ? `; ${codes(r.gated)} asked speculatively, gates applied to the answers` : ""}${r.kind === "ext" ? ", only the questions whose gates pass" : ""}.</span>
       <span class="num muted">≈ $${r.cost.toFixed(5)} per paper</span></div>`).join("")}
-    <p class="muted">Jev bills the paper once per call and output is free, so a gated question added to the same call costs about ${Math.round(PRICE.tokQuestion / PRICE.tokAbstract * 100)}% more than leaving it out; a second call later would cost the whole paper again.</p>
-    <p class="num">≈ $${per.toFixed(4)} per paper · $${(per * 1000).toFixed(2)} per 1,000 papers · ${rounds.length} calls per paper at most</p></div>`;
-  attachDrag(el.querySelector(".hd"), el, null, (x, y) => { flow.panels = flow.panels || {}; flow.panels.plan = { x, y }; });
-  return el;
+    <p class="muted">Jev bills the paper once per call and output is free, so a gated question added to the same call costs about ${Math.round(PRICE.tokQuestion / PRICE.tokAbstract * 100)}% more than leaving it out; a second call later would cost the whole paper again.</p></details>`;
 }
-function papersCard() {
-  const el = document.createElement("div"); el.className = "card"; const pos = (flow.panels || {}).papers || defaultPanel(1);
-  el.style.left = pos.x + "px"; el.style.top = pos.y + "px";
+function runPanel() {              // the HUD's Runs panel: the papers (pick one to show on the cards, run one), runs, cost
+  const el = $("runPanel");
   const ranAt = pid => (run && run.paperRanAt && run.paperRanAt[pid]) || (run && run.ranAt) || "";
   const queuedFor = pid => window.LOCAL_MODE ? runQueue().some(r => r.papers === "all" || (r.papers || []).includes(pid))
     : request && tms(request.at) > tms(ranAt(pid)) && (request.papers === "all" || (request.papers || []).includes(pid));
   const lastEdit = flow.nodes.reduce((m, n) => Math.max(m, tms(n.editedAt)), 0);
   const t = s => s ? new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never";
-  const ro = canWrite ? "" : " disabled";
-  el.innerHTML = `<div class="hd"><h3>Test papers</h3><span class="sp"></span><button class="mini primary" data-run="all"${ro}>Run all</button></div><div class="bd">
-    ${run ? `<ol>${run.papers.map(p => `<li data-pick="${p.id}" class="${p.id === focusPaper ? "picked" : ""}" title="Show this paper's results on the cards"><div class="row" style="justify-content:space-between"><span style="min-width:0">${esc(p.title)} <span class="muted">· ${p.fullText ? "full text" : "abstract only"}</span></span>
+  const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [];
+  el.innerHTML = `<div class="rp-hd"><h3>Papers and runs</h3><span class="sp"></span><button class="mini primary" data-run="all"${ro}${papers.length ? "" : " disabled"}>Run all</button><button class="mini" data-rpclose aria-label="Close">✕</button></div>
+    ${papers.length ? `<ol>${papers.map(p => `<li data-pick="${p.id}" class="${p.id === focusPaper ? "picked" : ""}" title="Show this paper's results on the cards"><div class="row" style="justify-content:space-between"><span style="min-width:0">${esc(p.title)} <span class="muted">· ${p.fullText ? "full text" : "abstract only"}</span></span>
         <button class="mini" data-run="${p.id}"${ro}>${queuedFor(p.id) ? "Queued" : "Run"}</button></div>
         <span class="num muted">run ${t(ranAt(p.id))}${lastEdit > tms(ranAt(p.id)) ? ` · <span style="color: var(--warn)">edited since its run</span>` : ""}</span></li>`).join("")}</ol>
-      <p class="num muted">Last run ${t(run.ranAt)} · ${run.lastCalls ?? run.calls} calls · $${(run.lastCost ?? run.cost ?? 0).toFixed(4)}</p>` : `<p class="muted">No test run yet.</p>`}
-    ${window.LOCAL_MODE && runStatus && runStatus.state === "running" ? `<p><b>Running on this machine</b> (${runStatus.papers === "all" ? "all papers" : (runStatus.papers || []).length + " paper"}), started ${t(runStatus.startedAt)}. Results appear on the cards as each paper finishes.</p>`
+      ${run.ranAt ? `<p class="num muted">Last run ${t(run.ranAt)} · ${run.lastCalls ?? run.calls} calls · $${(run.lastCost ?? run.cost).toFixed(4)}</p>` : `<p class="muted">No test run yet.</p>`}` : `<p class="muted">No papers yet.</p>`}
+    ${window.LOCAL_MODE && runStatus && runStatus.state === "running" ? `<p><b>Running on this machine</b> (${runStatus.papers === "all" ? "all papers" : nPapers((runStatus.papers || []).length)}), started ${t(runStatus.startedAt)}. Results appear on the cards as each paper finishes.</p>`
       : window.LOCAL_MODE && runStatus && runStatus.state === "failed" ? `<p style="color: var(--warn)"><b>The last run failed:</b> ${esc((runStatus.log || []).join(" "))}</p>`
       : window.LOCAL_MODE && runQueue().length ? `<p><b>Queued:</b> ${runQueue().map(r => esc(runWhat(r))).join("; ")}${runStatus.runningElsewhere ? ` <span class="muted">(after the run going in ${esc(runStatus.runningElsewhere)})</span>` : ""}</p>`
-      : !window.LOCAL_MODE && request && run && tms(request.at) > tms(run.ranAt) ? `<p><b>Run queued</b> (${request.papers === "all" ? "all papers" : (request.papers || []).length + " paper"}) at ${t(request.at)}. ${window.LOCAL_MODE ? "Starting on this machine…" : "Tell Claude “run” in the chat; results appear on the nodes."}</p>` : ""}
-    <p class="muted">Tap a result chip on any node to see the answer and its passages. Dashed chips: a gate before that node failed for that paper. Rewiring and thresholds apply to the stored answers at once; a run only asks questions whose wording changed or that were never asked.</p></div>`;
-  attachDrag(el.querySelector(".hd"), el, null, (x, y) => { flow.panels = flow.panels || {}; flow.panels.papers = { x, y }; });
+      : !window.LOCAL_MODE && request && run && tms(request.at) > tms(run.ranAt) ? `<p><b>Run queued</b> (${request.papers === "all" ? "all papers" : nPapers((request.papers || []).length)}) at ${t(request.at)}. ${window.LOCAL_MODE ? "Starting on this machine…" : "Tell Claude “run” in the chat; results appear on the nodes."}</p>` : ""}
+    ${planHtml()}
+    <p class="muted">Tap a result chip on any node to see the answer and its passages. Dashed chips: a gate before that node failed for that paper. Rewiring and thresholds apply to the stored answers at once; a run only asks questions whose wording changed or that were never asked.</p>`;
+  el.querySelector("[data-rpclose]").onclick = () => showRuns(false);
   el.querySelectorAll("[data-pick]").forEach(li => li.onclick = e => { if (!e.target.closest("button")) setFocus(focusPaper === li.dataset.pick ? "" : li.dataset.pick); });
   el.querySelectorAll("[data-run]").forEach(b => b.onclick = async () => {
     if (dirty) await save();
@@ -2127,9 +2176,11 @@ function papersCard() {
     request = { at: now(), flowUpdated: flow.updated, papers: pid === "all" ? "all" : [...new Set([...pending, pid])] }; render();
     try { await refs.req.set(request); setStatus("Run queued"); } catch (e) { setStatus("Couldn't queue the run (" + (e && e.code) + ")", true); }
   });
-  return el;
 }
-function defaultPanel(i) { const xs = flow.nodes.map(n => n.x + 640); return { x: Math.max(2500, ...xs), y: 40 + i * 600 }; }
+function showRuns(on) {
+  $("runPanel").hidden = !on; $("runsBtn").setAttribute("aria-expanded", String(on));
+  if (on) { $("hudMenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); runPanel(); }
+}
 
 // ---------------- adding ----------------
 function addNode(kind, at, link) {
@@ -2152,7 +2203,19 @@ function addNode(kind, at, link) {
   if (at) { n.x = Math.round(c.x - (kind === "sketch" ? 220 : GATE(kind) ? 140 : 300)); n.y = Math.round(c.y); }        // top centre where you let go or tapped
   change(() => { flow.nodes.push(n); if (link) flow.edges.push({ id: uid("e"), from: link.from, port: link.port, to: n.id }); });
   if (at) { setStatus(`Added ${n.code}${link ? " after " + ((nodeById(link.from) || {}).code || "") : ""}`); const t = document.querySelector(`.node[data-id="${n.id}"] .ttl`); if (t && view.k >= READABLE) t.focus(); }
-  else showNew(n);
+  else { freeSpot(n); showNew(n); }
+}
+function freeSpot(n) {                // the free place nearest the middle of the view whose centre is in the middle half, both ways
+  const me = document.querySelector(`.node[data-id="${n.id}"]`); if (!me) return;
+  const w = me.offsetWidth, h = me.offsetHeight, gap = 16, r = cv.getBoundingClientRect();
+  const a = toLayer(r.left, r.top), b = toLayer(r.right, r.bottom), W = b.x - a.x, H = b.y - a.y, mx = a.x + W / 2, my = a.y + H / 2;
+  const boxes = [...$("items").children].filter(e => e !== me).map(e => [e.offsetLeft - gap, e.offsetTop - gap, e.offsetLeft + e.offsetWidth + gap, e.offsetTop + e.offsetHeight + gap]);
+  const free = (cx, cy) => boxes.every(([x0, y0, x1, y1]) => cx + w / 2 <= x0 || cx - w / 2 >= x1 || cy + h / 2 <= y0 || cy - h / 2 >= y1);
+  const step = 24 / view.k, cand = [];
+  for (let cx = a.x + W / 4; cx <= a.x + 3 * W / 4; cx += step) for (let cy = a.y + H / 4; cy <= a.y + 3 * H / 4; cy += step) cand.push([cx, cy]);
+  cand.sort((p, q) => Math.hypot(p[0] - mx, p[1] - my) - Math.hypot(q[0] - mx, q[1] - my));
+  const c = cand.find(([cx, cy]) => free(cx, cy)); if (!c) return;          // no room: it stays where it was put, on top
+  n.x = Math.round(c[0] - w / 2); n.y = Math.round(c[1] - h / 2); render();
 }
 const MENU_ITEMS = [["noul", "Jev yes/no", "jev"], ["choice", "Jev choice", "jev"], ["extract", "Extraction", "extract"],
                     ["concat", "Concatenate", "join"], ["and", "And", "join"], ["join", "Or", "join"], ["sketch", "Sketch", "sketch"], ["source", "Papers", "join"], ["manual", "Manual", "manual"], ["map", "Map", "join"], ["fulltext", "Full text", "manual"], ["rank", "Rank", "join"], ["attr", "Attribute", "join"], ["cluster", "Cluster", "join"], ["cites", "Citations", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"]];
@@ -2427,6 +2490,34 @@ if (window.LOCAL_MODE) fetch("/api/projects").then(r => r.ok ? r.json() : Promis
   $("saveSec").hidden = false; $("savePick").hidden = d.projects.length < 2;
   $("savePick").onchange = e => { const s = e.target.value; location.search = s === d.default ? "" : "?project=" + encodeURIComponent(s); };
 }).catch(() => {});
+// Settings: the OpenRouter key, saved on the server (.env); the page only learns whether one is set.
+let keysKnown = null;
+function showKeys(d, announce) {
+  keysKnown = d; const st = $("keySt");
+  st.textContent = d.openrouter ? "OpenRouter key: set ✓" : "No OpenRouter key yet: questions and citation reading can't run.";
+  st.classList.toggle("warn", !d.openrouter); $("menuBtn").classList.toggle("dot", !d.openrouter); $("keyDel").hidden = !d.openrouter;
+  if (announce && !d.openrouter) setStatus("No OpenRouter key yet: questions can't run. Menu → Settings to add one (tap to dismiss)", true, true);
+}
+if (window.LOCAL_MODE) fetch("/api/settings").then(r => r.json()).then(d => showKeys(d, true)).catch(() => { $("keySt").textContent = "Couldn't check the keys."; });
+{
+  const f = $("keyForm"), show = on => { f.hidden = !on; $("keyBtn").setAttribute("aria-expanded", String(on)); $("keyErr").textContent = ""; if (on) $("keyOR").focus(); };
+  $("keyBtn").onclick = e => { e.preventDefault(); show(f.hidden); };
+  const post = async (v, busyText) => {
+    $("keySave").disabled = $("keyDel").disabled = true; $("keyErr").textContent = ""; $("keySt").textContent = busyText; $("keySt").classList.remove("warn");
+    try {
+      const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ openrouter: v }) });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Couldn't save it (" + r.status + ")");
+      showKeys(d); $("keyOR").value = "";
+      const c = d.checked;
+      setStatus(!v ? "OpenRouter key removed" : c && c.ok ? `OpenRouter key saved and accepted${c.limitRemaining != null ? ` · $${(+c.limitRemaining).toFixed(2)} left on it` : ""}` : `OpenRouter key saved (${c ? c.why : "not checked"})`);
+      if (v) show(false);
+    } catch (err) { $("keyErr").textContent = err.message; if (keysKnown) showKeys(keysKnown); }
+    $("keySave").disabled = $("keyDel").disabled = false;
+  };
+  f.onsubmit = e => { e.preventDefault(); const v = $("keyOR").value.trim(); if (!v) { $("keyErr").textContent = "Paste the key first."; return; } post(v, "Saving and checking it with OpenRouter…"); };
+  $("keyDel").onclick = e => { e.preventDefault(); if (confirm("Remove the OpenRouter key from this FlowM?")) post("", "Removing…"); };
+}
+$("status").addEventListener("click", () => { if (statusAct) { const a = statusAct; statusAct = null; $("status").classList.remove("act"); a(); return; } if (statusPinned) { statusPinned = false; $("status").classList.remove("pinned", "warn"); $("status").textContent = "OK"; } });
 // New project: a title, a short name for the address (filled in from the title until edited), optionally this flow copied.
 {
   const f = $("newProj"), slug = t => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
@@ -2450,7 +2541,10 @@ if (window.LOCAL_MODE) fetch("/api/projects").then(r => r.ok ? r.json() : Promis
     } catch (err) { $("npErr").textContent = err.message; $("npCreate").disabled = false; }
   };
 }
-$("menuBtn").onclick = e => { e.stopPropagation(); const m = $("hudMenu"); m.hidden = !m.hidden; $("menuBtn").setAttribute("aria-expanded", String(!m.hidden)); };
+$("menuBtn").onclick = e => { e.stopPropagation(); const m = $("hudMenu"); m.hidden = !m.hidden; $("menuBtn").setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) showRuns(false); };
+$("runsBtn").onclick = e => { e.stopPropagation(); showRuns($("runPanel").hidden); };
+for (const t of ["pointerdown", "pointerup", "wheel"]) $("runPanel").addEventListener(t, e => e.stopPropagation());
+$("runPanel").addEventListener("keydown", e => { if (e.key === "Escape") showRuns(false); });
 $("hudMenu").addEventListener("pointerdown", e => e.stopPropagation());
 $("hudMenu").addEventListener("pointerup", e => e.stopPropagation());
 $("hudMenu").addEventListener("click", e => { if (e.target.closest("button") && e.target.id !== "menuBtn" && !e.target.closest("#undo, #redo, #newProjBtn, #newProj")) { $("hudMenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); } });
@@ -2473,7 +2567,7 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     baseUpdated = d ? d.updated || null : null;
     lastSaved = incoming || "";
     if (s.metadata.fromCache) setStatus("Loaded from this device; checking for newer changes…");
-    else setStatus(d ? "Saved " + new Date(d.updated || Date.now()).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Nothing saved yet");
+    else setStatus(d ? "Last saved " + new Date(d.updated || Date.now()).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Nothing saved yet");
     render(); loadPeers();
     if (first) { first = false; requestAnimationFrame(fit); }
     if (pendingAdds) { const a = pendingAdds; pendingAdds = null; window.applyAdditions(a); }
@@ -2502,6 +2596,6 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     setStatus("Added from outside: " + todo.map(a => a.label || a.id).join(", "));
   };
   db.doc("flows/additions").onSnapshot(s => { if (s.exists) { if (busy) { setTimeout(() => window.applyAdditions(s.data()), 1500); } else window.applyAdditions(s.data()); } }, () => {});
-  if (window.LOCAL_MODE) db.doc("runs/status").onSnapshot(s => { runStatus = s.exists ? s.data() : null; updRunbar(); if (flow && !busy) render(); }, () => {});
+  if (window.LOCAL_MODE) db.doc("runs/status").onSnapshot(s => { runStatus = s.exists ? s.data() : null; announceRun(runStatus); updRunbar(); if (flow && !busy) render(); }, () => {});
 })();
 </script>

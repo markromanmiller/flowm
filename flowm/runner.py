@@ -186,6 +186,10 @@ def sig(n):
     return hashlib.sha1(json.dumps({k: n.get(k) for k in keys}, sort_keys=True).encode()).hexdigest()[:12]
 
 
+class NotReady(Exception):
+    """The flow can't run as it stands (e.g. a question with no text); the message says what to change."""
+
+
 def main():
     only = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--nodes=")), "")
     pick = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--papers=")), "all")
@@ -213,6 +217,11 @@ def main():
             x = stack.pop()
             if x not in allowed:
                 allowed.add(x); stack += [e["from"] for e in flow["edges"] if e["to"] == x]
+    blank = [n.get("code") or nid for nid, n in nodes.items() if nid in allowed and n["kind"] in ("noul", "choice", "extract")
+             and not str(n.get("question") or "").strip()]
+    if blank:                                                 # nothing to ask: stop before any call is made
+        raise NotReady(f"{', '.join(blank)} {'has' if len(blank) == 1 else 'have'} no question yet: write one, or make "
+                       f"{'it' if len(blank) == 1 else 'them'} inactive (⏸). Nothing was run.")
     results, reached = dict(prev.get("results", {})), dict(prev.get("reached", {}))
     paper_ran = dict(prev.get("paperRanAt", {}))
     cost, calls = 0.0, 0
@@ -457,4 +466,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (config.MissingKey, NotReady) as e:
+        print(e, flush=True)
+        sys.exit(1)

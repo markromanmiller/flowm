@@ -9,15 +9,16 @@ began life as a claude.ai artifact). Documents are JSON files in data/projects/<
     runs/request      a run request; starts a run                       (written by the page)
     runs/status       the current or last run and the queue             (written by the server)
     runs/latest       results: answers, reached nodes, papers           (written by the runner)
-Every request names its project with ?project=<name> (the page adds it); none means the default project.
+Every request names its project with ?project=<name> (the page adds it); the plain address opens the project opened last (data/last-project), else the default; an unknown name gets a "No project" page.
 Runs go one at a time across all projects (flowm/runner.py as a subprocess). API keys stay on the server.
 
     python3 -m flowm.server [--host 127.0.0.1] [--port 8744]
 """
-import argparse, datetime as dt, hashlib, json, os, queue, subprocess, sys, threading, traceback
+import argparse, datetime as dt, hashlib, html, json, os, queue, subprocess, sys, threading, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
+import urllib.error, urllib.request
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
@@ -189,6 +190,8 @@ def convert(pdf, node, paper, project):
                              **({} if ok else {"problem": msg[0][:300]})}, project)
 
 
+LAST = config.DATA / "last-project"                 # the project the plain address opens: the one opened last
+
 HEAD = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
@@ -267,8 +270,25 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if u.path in ("/", "/index.html"):
+            want = self.arg("project") or self.arg("save")
+            names = project_names()
+            if want and want not in names:                     # a mistyped or deleted project: open nothing, say so
+                links = "".join(f'<li><a href="/?{urlencode({"project": n})}">{html.escape(n)}</a></li>' for n in names)
+                return self.send(404, HEAD + f'<main style="max-width:36em;margin:3em auto;padding:0 16px"><h1 style="font-size:20px">No project named “{html.escape(want)}”</h1>'
+                                 f'<p>Check the address. The projects here are:</p><ul>{links}</ul></main></body></html>', "text/html")
+            if not want:                                       # the plain address: the project opened last
+                last = LAST.read_text().strip() if LAST.exists() else ""
+                go = last if last in names else store.default_project()
+                if go:
+                    self.send_response(302); self.send_header("Location", "/?" + urlencode({"project": go})); self.end_headers()
+                    return
+            elif want != (LAST.read_text().strip() if LAST.exists() else ""):
+                LAST.write_text(want + "\n")
             head = HEAD.replace("%USER%", json.dumps(config.get("FLOWM_USER", "me")).replace("<", "\\u003c"))
             return self.send(200, head + (config.WEB / "flow.html").read_text() + "</body></html>", "text/html")
+        if u.path == "/api/settings":                  # which keys are set (never the keys themselves)
+            return self.send(200, json.dumps({"openrouter": bool(config.get("OPENROUTER_API_KEY")),
+                                              "openalex": bool(config.get("OPENALEX_API_KEY"))}))
         if u.path == "/api/projects":
             return self.send(200, json.dumps({"projects": project_names(), "default": store.default_project(),
                                               "titles": {p["name"]: p.get("title", "") for p in store.projects()}}))
@@ -363,6 +383,8 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/api/projects/new":
             return self.new_project()
+        if u.path == "/api/settings":
+            return self.settings()
         pr = self.project()
         if not pr:
             return self.send(404, '{"error": "no such project"}')
@@ -439,6 +461,37 @@ class Handler(BaseHTTPRequestHandler):
         set_manual(node, paper, {"value": "got", "status": "converting", "file": pdf.name, "at": now(), "by": "upload"}, pr)
         threading.Thread(target=convert, args=(pdf, node, paper, pr), daemon=True).start()
         self.send(200, '{"ok": true}')
+
+    def settings(self):
+        """Save keys given in Menu → Settings. The page never gets a key back: only whether one is set and whether OpenRouter
+        accepts it (GET https://openrouter.ai/api/v1/key, free)."""
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            return self.send(400, '{"error": "send JSON"}')
+        out = {}
+        for field, name in (("openrouter", "OPENROUTER_API_KEY"), ("openalex", "OPENALEX_API_KEY")):
+            if field not in body:
+                continue
+            v = str(body[field] or "").strip()
+            if v and (any(c.isspace() for c in v) or len(v) > 300):
+                return self.send(400, json.dumps({"error": f"That doesn't look like a key (it has spaces or is very long)."}))
+            if field == "openrouter" and v:
+                try:
+                    req = urllib.request.Request(config.OPENROUTER_URL + "/v1/key", headers={"Authorization": f"Bearer {v}"})
+                    with urllib.request.urlopen(req, timeout=20) as r:
+                        info = json.load(r).get("data") or {}
+                    out["checked"] = {"ok": True, "limitRemaining": info.get("limit_remaining"), "usage": info.get("usage")}
+                except urllib.error.HTTPError as e:
+                    if e.code in (401, 403):
+                        return self.send(400, '{"error": "OpenRouter didn\'t accept that key: check it was copied whole."}')
+                    out["checked"] = {"ok": None, "why": f"OpenRouter answered {e.code}; saved anyway"}
+                except OSError:
+                    out["checked"] = {"ok": None, "why": "couldn't reach OpenRouter to check it; saved anyway"}
+            with LOCK:
+                config.set_key(name, v)
+        return self.send(200, json.dumps({"ok": True, **out, "openrouter": bool(config.get("OPENROUTER_API_KEY")),
+                                          "openalex": bool(config.get("OPENALEX_API_KEY"))}))
 
     def new_project(self):
         """A new project with a starter flow: a Papers node and an OpenAlex Search node to find papers with, or a copy of

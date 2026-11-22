@@ -31,12 +31,33 @@ def get(name, default=""):
     return os.environ.get(name, default)
 
 
+class MissingKey(RuntimeError):
+    """A required key isn't set. The message says how to set it."""
+
+
+KEY_LABEL = {"OPENROUTER_API_KEY": "OpenRouter key", "OPENALEX_API_KEY": "OpenAlex key"}
+
+
 def key(name):
     """A required secret; a clear message if it's missing (never printed)."""
     v = get(name)
     if not v:
-        raise SystemExit(f"{name} is not set: copy .env.example to .env and fill it in")
+        raise MissingKey(f"No {KEY_LABEL.get(name, name)} is set, so this can't run. Add it in Menu → Settings "
+                         f"(or put {name}=… in the .env file and restart FlowM).")
     return v
+
+
+def set_key(name, value):
+    """Save a key in .env (replacing its line, or adding one) and use it from now on, without a restart."""
+    f = ROOT / ".env"
+    lines = f.read_text().splitlines() if f.exists() else []
+    lines = [x for x in lines if not x.strip().startswith(name + "=")] + ([f"{name}={value}"] if value else [])
+    f.write_text("\n".join(lines) + "\n")
+    os.chmod(f, 0o600)
+    if value:
+        os.environ[name] = value
+    else:
+        os.environ.pop(name, None)
 
 
 DATA = Path(get("FLOWM_DATA", str(ROOT / "data"))).expanduser().resolve()

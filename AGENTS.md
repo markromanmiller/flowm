@@ -44,7 +44,7 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
   requested in a chat). FlowM never takes them; they can be removed.
 - Runs: one at a time across all projects. `server.runner()` starts `python -m flowm.runner --project=P
   --papers=... [--nodes=...]` and relays its `@progress {...}` lines into `runs/status`.
-- Other endpoints: `/api/projects`, POST `/api/projects/new` `{name, title, copyFrom?}`, `/api/attrs` and `/api/attr?id=`, `/api/cites?forward=0|1`, `/api/works?ids=`,
+- Other endpoints: `/api/projects`, `/api/settings` (GET: which keys are set; POST `{openrouter}`: save a key in `.env` and use it at once; keys never go back to the page), `/api/citers?id=W…`, POST `/api/projects/new` `{name, title, copyFrom?}`, `/api/attrs` and `/api/attr?id=`, `/api/cites?forward=0|1`, `/api/works?ids=`,
   `/api/search/check|run`, POST `/api/citelist/read|match`, `/api/peer?peer=` (linked nodes), POST `/api/addpaper?id=W…`, `/api/match`,
   `/api/upload?paper=&node=[&token=]`, `/api/queue/remove?at=`, GET `/pdf/<paper id>`.
 
