@@ -1,0 +1,464 @@
+{
+ "name": "Collaborative Work in AR (Sereno et al. 2022), Table 4",
+ "schema": 2,
+ "nodes": [
+  {
+   "id": "intro",
+   "kind": "sketch",
+   "code": "S1",
+   "title": "Start here",
+   "notes": "An example FlowM project: the 65 papers of Sereno et al. 2022's Table 4 (Collaborative Work in AR). Each question below asks a model one of the survey's dimensions; the Attribute nodes show the survey's own coding, and the Cluster nodes compare the two. Run tools/fetch_openalex.py once for abstracts, then Run all in the Test papers panel (about $0.01 for the Jev questions; the extraction questions read title + abstract unless you upload PDFs).",
+   "status": "draft",
+   "x": -900,
+   "y": -700,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "src",
+   "kind": "source",
+   "code": "P1",
+   "title": "Papers",
+   "status": "draft",
+   "x": 0,
+   "y": -700,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "gate",
+   "kind": "noul",
+   "code": "N1",
+   "title": "Collaborative AR system?",
+   "question": "Does the paper present or study a collaborative system with at least a partial augmented reality component?",
+   "trueCrit": "Two or more people work together, share a workspace or communicate about a shared task (co-located or remote, synchronous or asynchronous), and at least one of them sees virtual content registered in or overlaid on the real world (AR headset, hand-held AR, projection), possibly alongside VR or ordinary screens for others.",
+   "falseCrit": "Single-user systems; many independent users with no shared task; purely VR or purely desktop/video systems with no AR component; algorithms, theory, taxonomies or surveys without a concrete system.",
+   "threshold": "0.5",
+   "input": "title + abstract",
+   "model": "typesafe/jev-1.14",
+   "status": "ready",
+   "open": "",
+   "notes": "Sereno et al.'s inclusion criterion: collaborative systems with at least a partial AR module.",
+   "x": 0,
+   "y": -420,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "space",
+   "kind": "choice",
+   "code": "N2",
+   "title": "Space",
+   "question": "Where are the collaborators relative to each other?",
+   "options": [
+    {
+     "name": "co-located",
+     "criterion": "They work in the same place."
+    },
+    {
+     "name": "remote",
+     "criterion": "They work in different places."
+    },
+    {
+     "name": "both",
+     "criterion": "Some collaborators share a place and others are remote, or the system supports both."
+    }
+   ],
+   "input": "title + abstract",
+   "model": "typesafe/jev-1.14",
+   "status": "ready",
+   "notes": "Sereno et al. 2022, \u00a73.2",
+   "open": "",
+   "x": -1000,
+   "y": -80,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "time",
+   "kind": "choice",
+   "code": "N3",
+   "title": "Time",
+   "question": "Do the collaborators work at the same time?",
+   "options": [
+    {
+     "name": "synchronous",
+     "criterion": "They work at the same time."
+    },
+    {
+     "name": "asynchronous",
+     "criterion": "They work at different times (e.g. leaving content for each other)."
+    }
+   ],
+   "input": "title + abstract",
+   "model": "typesafe/jev-1.14",
+   "status": "ready",
+   "notes": "Sereno et al. 2022, \u00a73.2",
+   "open": "",
+   "x": -400,
+   "y": -80,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "role",
+   "kind": "choice",
+   "code": "N4",
+   "title": "Role symmetry",
+   "question": "Do the users have the same role?",
+   "options": [
+    {
+     "name": "symmetric",
+     "criterion": "Users perform the same kind of tasks."
+    },
+    {
+     "name": "asymmetric",
+     "criterion": "Users have different roles, e.g. one user assists or guides another."
+    },
+    {
+     "name": "both",
+     "criterion": "Roles are symmetric between some users and asymmetric between others."
+    }
+   ],
+   "input": "title + abstract",
+   "model": "typesafe/jev-1.14",
+   "status": "ready",
+   "notes": "Sereno et al. 2022, \u00a73.2",
+   "open": "",
+   "x": 200,
+   "y": -80,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "tech",
+   "kind": "choice",
+   "code": "N5",
+   "title": "Technology symmetry",
+   "question": "Do the users use the same hardware?",
+   "options": [
+    {
+     "name": "symmetric",
+     "criterion": "All users use the same kind of hardware device."
+    },
+    {
+     "name": "asymmetric",
+     "criterion": "Users use different hardware (e.g. one wears an AR headset, another uses a desktop)."
+    },
+    {
+     "name": "both",
+     "criterion": "Some users share a device type and others differ."
+    }
+   ],
+   "input": "title + abstract",
+   "model": "typesafe/jev-1.14",
+   "status": "ready",
+   "notes": "Sereno et al. 2022, \u00a73.2",
+   "open": "",
+   "x": 800,
+   "y": -80,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "output",
+   "kind": "extract",
+   "code": "N6",
+   "title": "Output devices (Sereno et al. 2022)",
+   "status": "ready",
+   "multi": true,
+   "target": "anOutputDevice",
+   "quotes": true,
+   "input": "full text",
+   "model": "deepseek/deepseek-v4.1-flash",
+   "question": "Which visual output devices does the paper's collaborative system use for at least one of its users? Give one item per device type, with a short description of the actual device and who uses it (e.g. \"Microsoft HoloLens 2, worn by the on-site worker\"). Only what the system as built actually uses, in the paper's prototype or study; not devices or modalities discussed as ideas, alternatives or future work.",
+   "itemFields": [
+    {
+     "name": "category",
+     "question": "Sereno et al. 2022's output category",
+     "options": [
+      {
+       "name": "AR-HMD",
+       "criterion": "Augmented or mixed reality headset, optical or video see-through."
+      },
+      {
+       "name": "AR-HHD",
+       "criterion": "Phone or tablet showing AR over its camera view."
+      },
+      {
+       "name": "SAR",
+       "criterion": "Spatial AR: projection onto physical surfaces or objects."
+      },
+      {
+       "name": "VR-HMD",
+       "criterion": "Virtual reality headset."
+      },
+      {
+       "name": "HHD",
+       "criterion": "Phone or tablet used without AR."
+      },
+      {
+       "name": "traditional screen",
+       "criterion": "Desktop monitor, laptop or wall display without AR."
+      },
+      {
+       "name": "CAVE",
+       "criterion": "Room-sized projection environment."
+      }
+     ]
+    }
+   ],
+   "notes": "Modelled on Sereno et al. 2022, Table 4, Output column; their codes are in Trunky as anOutputDevice on the 65 original inclusions.",
+   "x": 1500,
+   "y": -80,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "input",
+   "kind": "extract",
+   "code": "N7",
+   "title": "Input modalities (Sereno et al. 2022)",
+   "status": "ready",
+   "multi": true,
+   "target": "anInputModality",
+   "quotes": true,
+   "input": "full text",
+   "model": "deepseek/deepseek-v4.1-flash",
+   "question": "Which input modalities do the users of the paper's collaborative system have for working with the shared content? Give one item per modality, with a short description of how it is used in this system (e.g. \"HoloLens air-tap and hand ray to place annotations\"). Different users may have different modalities; include each. Only what the system as built actually uses, in the paper's prototype or study; not devices or modalities discussed as ideas, alternatives or future work.",
+   "itemFields": [
+    {
+     "name": "category",
+     "question": "Sereno et al. 2022's input category",
+     "options": [
+      {
+       "name": "touch",
+       "criterion": "Touchscreens or touch surfaces."
+      },
+      {
+       "name": "tangible",
+       "criterion": "Physical objects used as controls or tokens."
+      },
+      {
+       "name": "keyboard and mouse",
+       "criterion": "Keyboard and mouse, or a mouse or trackball on its own."
+      },
+      {
+       "name": "hand gestures",
+       "criterion": "Recognised hand or arm gestures."
+      },
+      {
+       "name": "hand tracking",
+       "criterion": "Tracked hands used for direct manipulation."
+      },
+      {
+       "name": "tracked controllers",
+       "criterion": "Hand-held controllers or styluses whose position is tracked."
+      },
+      {
+       "name": "non-tracked controllers",
+       "criterion": "Buttons, gamepads or remotes without position tracking."
+      },
+      {
+       "name": "head gaze",
+       "criterion": "Where the head points, used as input."
+      },
+      {
+       "name": "eye gaze",
+       "criterion": "Eye tracking used as input."
+      },
+      {
+       "name": "speech",
+       "criterion": "Spoken commands to the system; ordinary conversation between users does not count."
+      },
+      {
+       "name": "none",
+       "criterion": "Users give the system no input."
+      }
+     ]
+    }
+   ],
+   "notes": "Modelled on Sereno et al. 2022, Table 4, Input column; their codes are in Trunky as anInputModality on the 65 original inclusions, so this card can be scored against them.",
+   "x": 2200,
+   "y": -80,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "a_space",
+   "kind": "attr",
+   "code": "V1",
+   "title": "theCollaborationSpace",
+   "attribute": "211bb437-f71b-4664-b369-64cef62632e3",
+   "attrName": "theCollaborationSpace",
+   "attrNameOld": "theCollaborationSpace",
+   "status": "draft",
+   "x": -1000,
+   "y": 700,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "a_role",
+   "kind": "attr",
+   "code": "V2",
+   "title": "theRoleSymmetry",
+   "attribute": "56f6defa-f6c7-46e4-baf1-467918e5b29d",
+   "attrName": "theRoleSymmetry",
+   "attrNameOld": "theRoleSymmetry",
+   "status": "draft",
+   "x": 200,
+   "y": 700,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "x_space",
+   "kind": "cluster",
+   "code": "X1",
+   "title": "Space: model vs. Sereno",
+   "status": "draft",
+   "dims": [
+    {
+     "id": "space",
+     "role": "row"
+    },
+    {
+     "id": "a_space",
+     "role": "col"
+    }
+   ],
+   "x": -1000,
+   "y": 1150,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "x_role",
+   "kind": "cluster",
+   "code": "X2",
+   "title": "Role symmetry: model vs. Sereno",
+   "status": "draft",
+   "dims": [
+    {
+     "id": "role",
+     "role": "row"
+    },
+    {
+     "id": "a_role",
+     "role": "col"
+    }
+   ],
+   "x": 200,
+   "y": 1150,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "cites",
+   "kind": "cites",
+   "code": "L1",
+   "title": "Most-cited works outside Table 4",
+   "direction": "backward",
+   "topN": 10,
+   "status": "draft",
+   "x": 1500,
+   "y": 700,
+   "editedAt": "2026-11-21T00:00:00Z"
+  },
+  {
+   "id": "search",
+   "kind": "search",
+   "code": "Q1",
+   "title": "Find more collaborative AR papers",
+   "query": "(\"augmented reality\" OR \"mixed reality\" OR AR) AND (collaboration OR collaborative OR \"remote assistance\" OR \"shared workspace\")",
+   "sort": "relevance",
+   "topN": 25,
+   "status": "draft",
+   "x": 900,
+   "y": -700,
+   "editedAt": "2026-11-21T00:00:00Z"
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": "src",
+   "port": "papers",
+   "to": "gate"
+  },
+  {
+   "id": "e_space",
+   "from": "gate",
+   "port": "yes",
+   "to": "space"
+  },
+  {
+   "id": "e_time",
+   "from": "gate",
+   "port": "yes",
+   "to": "time"
+  },
+  {
+   "id": "e_role",
+   "from": "gate",
+   "port": "yes",
+   "to": "role"
+  },
+  {
+   "id": "e_tech",
+   "from": "gate",
+   "port": "yes",
+   "to": "tech"
+  },
+  {
+   "id": "e_output",
+   "from": "gate",
+   "port": "yes",
+   "to": "output"
+  },
+  {
+   "id": "e_input",
+   "from": "gate",
+   "port": "yes",
+   "to": "input"
+  },
+  {
+   "id": "e_av1",
+   "from": "src",
+   "port": "papers",
+   "to": "a_space"
+  },
+  {
+   "id": "e_av2",
+   "from": "src",
+   "port": "papers",
+   "to": "a_role"
+  },
+  {
+   "id": "e_x1",
+   "from": "space",
+   "port": "value",
+   "to": "x_space"
+  },
+  {
+   "id": "e_x2",
+   "from": "a_space",
+   "port": "text",
+   "to": "x_space"
+  },
+  {
+   "id": "e_x3",
+   "from": "role",
+   "port": "value",
+   "to": "x_role"
+  },
+  {
+   "id": "e_x4",
+   "from": "a_role",
+   "port": "text",
+   "to": "x_role"
+  },
+  {
+   "id": "e_l1",
+   "from": "src",
+   "port": "papers",
+   "to": "cites"
+  }
+ ],
+ "panels": {
+  "papers": {
+   "x": -1800,
+   "y": -700
+  }
+ },
+ "applied": [],
+ "updated": "2026-11-21T00:00:00Z"
+}

@@ -1,0 +1,6 @@
+{
+ "title": "Collaborative Work in AR (Sereno et al. 2022), Table 4",
+ "review": "5e2e0a4b-7c1d-4f2b-9a51-2f1c0e6d7a10",
+ "set": "sereno2022-table4.csv",
+ "note": "The 65 papers of Sereno et al. 2022's Table 4 and their coding. Run tools/fetch_openalex.py once to fetch abstracts and references."
+}

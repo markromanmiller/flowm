@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.pyc
+data/cache/
+data/pdfs/
+data/fulltext/
+data/projects/*/docs/runs__*.json
+data/projects/*/history/
+data/projects/*/run-logs/
+data/sets/openalex-*.csv
+data/projects/*/tuning/
+data/projects/*/docs/flows__additions.json

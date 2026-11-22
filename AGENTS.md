@@ -1,0 +1,139 @@
+# AGENTS.md: working on FlowM
+
+For coding agents (Claude Code, Codex, Cursor…) and for people reading the code. FlowM is a prototype that is meant
+to be changed by asking an agent; this file is what that agent needs. README.md is the user-facing overview.
+
+## The shape of it
+
+```
+web/flow.html        the whole editor: one hand-written HTML file (CSS + JS, no build, no framework, ~2.3k lines)
+flowm/server.py      HTTP server: serves the page, keeps each project's documents, queues runs, uploads, search
+flowm/runner.py      runs a flow over papers (a subprocess per run): plans calls, asks models, writes results
+flowm/store.py       papers as Trunky statements in data/sets/*.csv; projects in data/projects/*/project.json
+flowm/config.py      .env + defaults: keys, models, paths, GROBID
+flowm/openalex.py    OpenAlex client with an on-disk cache
+flowm/attrs.py       Attribute node data       flowm/cites.py      Citations node data
+flowm/search_oa.py   OpenAlex Search node: boolean query parser, local check, search, add a paper
+flowm/citelist.py    Citation list node: model split + span mapping, Crossref/OpenAlex candidates, field scoring
+flowm/pdf_match.py   which paper is this PDF (batch upload)       flowm/fulltext.py   PDF -> text via GROBID
+flowm/quotes.py      fuzzy match of quoted passages               flowm/grobid_sections.py   TEI -> sections
+tools/               fetch_openalex.py (abstracts, references), import_trunky.py, jev_try.py (tune a question),
+                     link_projects.py
+data/                sets/ (statements), projects/<name>/ (project.json, docs/, history/, run-logs/), pdfs/,
+                     fulltext/, cache/   (see docs/data.md)
+```
+
+Standard library only (Python 3.10+). External services: OpenRouter (models), OpenAlex (papers), GROBID in Docker
+(PDFs). `pdftotext` and `curl` are used by PDF matching and conversion.
+
+### How the pieces talk
+
+- The page knows only a tiny document API, `db.doc(path).set(data)` / `.onSnapshot(fn)`, shimmed in `server.py`'s
+  `HEAD` (the page began life as a claude.ai artifact, which had this API; `window.LOCAL_MODE` is true when served by
+  FlowM). Documents are JSON files in `data/projects/<project>/docs/`, polled every 2 s.
+  - `flows/flow`: the flow (nodes, edges, panels). Written by the page. The server refuses a save whose `base` isn't
+    the stored `updated` (409: another device saved since); every replaced version goes to `history/`.
+  - `flows/additions`: nodes, edges and field patches proposed from outside. **This is how an agent changes a flow
+    that someone may have open**: append an item `{id, label, nodes, edges, patches: [{node, set}], removeEdges}` and
+    PUT it; the server merges each item once (ids in `flow.applied`), so deleted nodes stay deleted.
+  - `manual/answers`: `{node id: {paper id: {value, at, by, ...}}}`. Written by the page (and by uploads).
+  - `runs/request`: writing it queues a run (`{at, papers: "all" | [ids], nodes?: [ids]}`).
+  - `runs/status`, `runs/latest`: written by the server/runner only (results, reached nodes, paper list, cost).
+- Every `/api/...` call carries `?project=<name>` (the page's fetch shim adds it).
+- Code paths under `!window.LOCAL_MODE` in flow.html are leftovers from the artifact version (no server; runs were
+  requested in a chat). FlowM never takes them; they can be removed.
+- Runs: one at a time across all projects. `server.runner()` starts `python -m flowm.runner --project=P
+  --papers=... [--nodes=...]` and relays its `@progress {...}` lines into `runs/status`.
+- Other endpoints: `/api/projects`, POST `/api/projects/new` `{name, title, copyFrom?}`, `/api/attrs` and `/api/attr?id=`, `/api/cites?forward=0|1`, `/api/works?ids=`,
+  `/api/search/check|run`, POST `/api/citelist/read|match`, `/api/peer?peer=` (linked nodes), POST `/api/addpaper?id=W…`, `/api/match`,
+  `/api/upload?paper=&node=[&token=]`, `/api/queue/remove?at=`, GET `/pdf/<paper id>`.
+
+## Semantics of a flow
+
+- A flow is evaluated **per paper**. Each node has output **ports**; an edge is `{id, from, port, to}`.
+- A paper **reaches** a node when its incoming arrows fire. Arrows from one node into a question are alternatives
+  (any); arrows from different nodes must all fire. Or (`join`): any. And: all. Concatenate, Map, Rank: any. Attribute,
+  Citations, Sketch: any, or every paper when nothing is wired in. Papers (`source`), Cluster, Search: always.
+  The same rules exist twice, in `reaches()`/`arrowFires()` in flow.html and `reach()`/`passes()` in runner.py:
+  **change both together**.
+- Ports by kind: yes/no → `yes`, `no`; choice → one per option plus `value` ("answer": any option); extraction →
+  `answered` (and `field=value` ports for multi-item option fields); Manual → like its answer kind; Full text → `got`,
+  `cannot`; Attribute → `text`; Papers → `papers`; Rank → `order` (sorts a Manual queue, never gates); Map → its
+  output values. Cluster, Citations, Search have none.
+- The runner plans in rounds: every Jev question that reads the same text goes in **one** Jev call per paper (even
+  speculatively, before its gates are known; Jev bills the input once). Extraction questions run only where their
+  gates pass, grouped into one call per paper and text. A question reads the title + abstract, the full text
+  (`data/fulltext/<id8>.txt`, else falls back to the abstract), a Concatenate node's joined text, an Attribute node's
+  values, or each item of a multi-answer extraction ("each answer" wire; one Jev call per item).
+- Stored answers are reused when the question's signature (`sig()`: wording, options, input, model) and the input
+  text's hash are unchanged; so a rerun only asks what changed. Thresholds and wiring apply to stored answers.
+
+## Adding or changing a node kind
+
+There is no plugin system; a kind is a set of small edits. Use an existing kind of the same family as the template
+(`grep -n '"search"' web/flow.html` shows every place a structural kind is wired; `"cites"` likewise). For a kind
+`foo`:
+
+In `web/flow.html`:
+1. `KINDS` (display name); if it makes no model call, add it to `GATE` and give it a letter in `GATE_CODE`, and a
+   `GATE_NOTE.foo` (the help text on the card).
+2. Menu: a button in the `hud-menu` "Add a node" grid, its `$("addFoo").onclick`, and an entry in `MENU_ITEMS` (the
+   menu that opens when you drag a wire to empty canvas).
+3. `addNode()`: default fields.
+4. `portsOf()`: its output ports.
+5. `reaches()`: when a paper reaches it (and in runner.py `reach()`; and `passes()` for what its ports mean).
+6. Rendering: question kinds go through `nodeHtml()`; structural kinds through `joinHtml()`. Add the body function
+   (e.g. `fooBody(n)`), the exclusions that keep per-paper chips and the empty `.bd` off it if it's an aggregate, and
+   its class in the `el.className` chain in `render()` (CSS hooks like `.node.join.foo`).
+7. `bindNode()`: event handlers for its controls. Stop `pointerdown` propagation on inputs, or dragging starts.
+   Use `change(() => { ... })` for edits (undo, save, re-render); text fields with `data-k="field"` bind automatically.
+8. If Cluster should read it: `dimValue()`.
+
+In `flowm/runner.py`: add it to `GATES` if it makes no call; otherwise teach `jev_round`/`extract_round` (and
+`ASKED_WITH` for its signature) and the planning loop in `main()`. If it needs data, add a module and an endpoint in
+`server.py` (`do_GET` for reads; keep API keys server-side).
+
+Then document it in `docs/nodes.md`.
+
+## Changing things safely
+
+- **Someone may be using it while you work.** Don't edit `web/flow.html` in place on a running instance: copy it,
+  edit the copy, test the copy (below), then move it over. The server rereads flow.html on every page load; Python
+  changes need a server restart, which kills a run in progress: check `runs/status` first.
+- **Change a flow through `flows/additions`**, not by writing `flows/flow` (an open page would overwrite you, or be
+  refused).
+- **The user's data is usually outside the repo** (`FLOWM_DATA` in `.env`). Read `.env` for where it is (without
+  printing the keys); test against a copy of it, never the live folder.
+- **Never print or commit keys.** They live in `.env` (gitignored) and are read by `config.key()`.
+- **Model calls cost money.** A full run reports its cost. Don't run whole projects or loops of calls without the
+  user's say-so; test on one or two papers (`runs/request` with `papers: [ids]`, or the per-node Run buttons).
+- The store is append-only, like Trunky: to change a value, write the new statement and an `aReplacement` (see
+  store.py); don't edit rows.
+
+## Testing
+
+- `python3 tests/smoke.py` starts a server on a spare port over a temporary copy of `data/`, checks the API, and (if
+  Chrome/Chromium is installed) loads the page headless and checks that the nodes render. No model calls.
+- To test a page change by hand: run a second server on another port over a copy of the data
+  (`FLOWM_DATA=/tmp/x python3 -m flowm.server --port 8799`), then drive it with headless Chrome:
+  `chrome --headless=new --virtual-time-budget=8000 --dump-dom http://127.0.0.1:8799/`. To exercise clicks, append a
+  `<script>` to the copy of flow.html that does them after a delay and writes what it saw to `document.body.dataset`,
+  then read those attributes from the dumped DOM.
+
+## Linked nodes (projects)
+
+Copies of a node in several projects form a **link group**: each copy has `link: {group, base, at, seen, ansSeen, prior}`.
+`base` is this copy's settings when it last agreed with the group; `prior` keeps earlier agreed versions; `seen[project]`
+is a version you chose not to take (Keep mine). The page finds the other members by scanning every project
+(`/api/peer`) for the same group, and compares each with this copy: same, changed there (dot), changed here, changed in
+both (dot), or behind (it still has a version this copy agreed to before; no dot). Update, Take their answers and Keep
+mine work per project. Settings are every field except `LINK_LOCAL` in flow.html (position, code, board layout,
+collapsed/inactive, edit stamps). An older two-copy link `{project, id, base}` belongs to the group `pair:<a>/<id>|<b>/<id>`
+(both copies derive the same name) and is rewritten as a group link when its page next saves. Find a node → Copy here
+joins the original's group; `tools/link_projects.py A B` links same-id nodes.
+
+## Conventions
+
+- Plain, specific wording in the UI and docs; American spelling.
+- Comments say why, not what. Keep functions where their siblings are (the page is organized by feature).
+- The page must stay usable on a phone (touch, pinch zoom, narrow screens).

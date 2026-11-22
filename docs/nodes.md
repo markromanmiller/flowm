@@ -1,0 +1,53 @@
+# Node kinds
+
+Every node is evaluated per paper, for the papers that reach it (see AGENTS.md, "Semantics of a flow"). Costs are
+rough, from OpenRouter's reported prices in late 2026.
+
+## Questions (a model answers)
+
+| Kind | Reads | Ports | Cost |
+|---|---|---|---|
+| **Jev yes/no** (`noul`) | title + abstract, full text, or what's wired in | `yes` / `no` at the node's threshold | All of a paper's Jev questions on the same text share one call: about $0.00003 per paper on an abstract |
+| **Jev choice** (`choice`) | same | one per option, plus `answer` (any option) | same call |
+| **Extraction** (`extract`) | full text by default (falls back to title + abstract), or what's wired in | `answered`; with **multi**, one item per answer and a port per value of an option field | one call per paper and text, about $0.001 on a full text |
+
+- Jev questions have a question, and criteria for each answer (yes/no) or option (choice). Jev returns probabilities.
+- Extraction answers must quote the passages they rely on; each quote gets a fuzzy-match score against the text
+  (100 = exact). With **multi**, the answer is a list of items, each with optional fields (free text, or one of a
+  fixed list of options).
+- A question wired from a multi-answer extraction's "each answer" port is asked once per item.
+- A stored answer is reused while the question's wording, options, input and model and the input text are unchanged.
+
+## You answer
+
+| Kind | What it does | Ports |
+|---|---|---|
+| **Manual** (`manual`) | Papers that reach it wait in its queue. Answer kinds: yes/no, choice, text, full text. **Board** view: circle cards and name groups; the group names become the options. A default answer lets unanswered papers pass. | per answer kind; choice also has `answer` |
+| **Full text** (`fulltext`) | Papers without full text wait for a PDF: upload one per paper, or a batch that FlowM matches to papers (GROBID header + first page). The text is extracted with GROBID. | `got`, `cannot` |
+
+## Structure (no model call)
+
+| Kind | Code | What it does |
+|---|---|---|
+| **Papers** (`source`) | P | All the project's papers. Holds the paper list and Run buttons. Port `papers`. |
+| **And** / **Or** (`and` / `join`) | A / R | Pass when every / any incoming arrow fires. And shows a table of which papers pass. "Run the N below" runs the questions downstream on the papers passing now. |
+| **Map** (`map`) | T | Rewrites values (e.g. yes → no); its ports are the output values. |
+| **Concatenate** (`concat`) | C | Joins the answers that reached it, per paper, into one text for a question to read. |
+| **Rank** (`rank`) | K | Orders papers by the product of the probabilities wired in; its `order` wire sorts a Manual or Full text queue. |
+| **Attribute** (`attr`) | V | One attribute of each paper from the store (e.g. its abstract, or a published coding), passed on as text. |
+| **Cluster** (`cluster`) | X | A pivot table: each wired node is a row, column or facet dimension; cells count papers (tap to list them). Wire a question and an Attribute to compare model answers with a published coding. |
+| **Citations** (`cites`) | L | The works most cited by (backward), or most citing (forward), the papers reaching it, outside the project. Backward links come from the store (`tools/fetch_openalex.py`); forward links from OpenAlex (one call per 200 citing works). "+ add" on a row puts that work in the project; a work that is already an item in the store (another project has it) is included as that item, not copied. A paper added by any "+ add" gets its OpenAlex references at once; the page re-reads the store when a paper is added. |
+| **OpenAlex search** (`search`) | Q | A title-and-abstract boolean query (words, "phrases", AND, OR, NOT, brackets). Checked against the project's papers as you type; **Search OpenAlex** (one call) shows the match count and top results; **+ add** puts a work into the project. |
+| **Citation list** (`citelist`) | B | Paste text with references in it (a reference list, notes, an email). **Read citations**: the extraction model splits it into papers (about $0.001; cached), and each paper's stretch of the text gets a color. **Find papers** (free): Crossref's citation search on each stretch's full text (better than the title alone), a DOI written in it, and an OpenAlex title search as a fallback; the candidate whose real title, authors, year, venue and DOI agree best with the citation wins, its agreeing fields shown in the paper's color, with a confidence (found ≥ 85%, check ≥ 60%). Marked: already in this project, or a repeat. **+ add** / **Add N found** put works into the project. |
+| **Sketch** (`sketch`) | S | A note: title and free text. Passes whatever reaches it. |
+
+## Every node
+
+- **Find a node** (Menu): searches codes, titles, questions and options, in this project and the others. Tap a result here to
+  zoom to it; **Copy here** brings a node from another project, linked with every copy of it. The copy comes without
+  wiring or answers: wire something into it to give it papers.
+- **Inactive** (⏸): not run, and hidden unless "Show inactive" is on.
+- **Linked**: copies of a node in several projects show ⇄ (with the number of copies when there are more than two), or a
+  dot when another copy changed or has new answers; tap it to compare, update from a project, take its answers, or keep
+  yours (see AGENTS.md).
+- Codes (N1, M2, A1…) are labels for people; ids are what edges and answers refer to.

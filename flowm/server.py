@@ -1,0 +1,530 @@
+#!/usr/bin/env python3
+"""FlowM's server: serves the editor page (web/flow.html) and keeps each project's documents.
+
+The page talks to a small document store (the shim in HEAD below gives it `claude.use("db")`, an API it had when it
+began life as a claude.ai artifact). Documents are JSON files in data/projects/<project>/docs/; the page polls them.
+    flows/flow        the flow: nodes, edges, panels                   (written by the page)
+    flows/additions   nodes/arrows/patches proposed from outside       (written by an agent; merged once each)
+    manual/answers    your answers at Manual nodes: {node: {paper: {...}}}  (written by the page)
+    runs/request      a run request; starts a run                       (written by the page)
+    runs/status       the current or last run and the queue             (written by the server)
+    runs/latest       results: answers, reached nodes, papers           (written by the runner)
+Every request names its project with ?project=<name> (the page adds it); none means the default project.
+Runs go one at a time across all projects (flowm/runner.py as a subprocess). API keys stay on the server.
+
+    python3 -m flowm.server [--host 127.0.0.1] [--port 8744]
+"""
+import argparse, datetime as dt, hashlib, json, os, queue, subprocess, sys, threading, traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
+from . import config, fulltext, store  # noqa: E402
+
+FLOW = "flows/flow"
+ALLOWED = {FLOW, "flows/additions", "runs/latest", "runs/request", "runs/status", "manual/answers"}
+LOCK = threading.Lock()
+RUNS = queue.Queue()
+PENDING = []          # requested runs not started yet, oldest first (shown on the page; removable while waiting)
+STATUS = {}           # each project's current or last run, as its runs/status shows it
+
+
+def project_names():
+    return [p["name"] for p in store.projects()]
+
+
+def project_dir(name):
+    return config.PROJECTS / name
+
+
+def doc_file(path, project):
+    return project_dir(project) / "docs" / (path.replace("/", "__") + ".json")
+
+
+def read_doc(path, project):
+    f = doc_file(path, project)
+    if not f.exists():
+        return {"exists": False, "version": None, "data": None}
+    data = json.loads(f.read_text())
+    return {"exists": True, "version": str(f.stat().st_mtime_ns), "data": data.get("data", data) if isinstance(data, dict) else data}
+
+
+def write_doc(path, data, project):
+    f = doc_file(path, project)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1))
+    os.replace(tmp, f)                              # atomic: a poll never sees half a file
+    return str(f.stat().st_mtime_ns)
+
+
+def paper_entry(p):
+    """A paper as the page's paper list shows it (runs/latest "papers")."""
+    pdf = config.PDFS / f"{p['id']}.pdf"
+    return {"id": p["id"], "title": p["title"], "abstract": p.get("abstract", ""), "pdf": f"/pdf/{p['id']}" if pdf.exists() else None,
+            "fullText": fulltext.has(p["id"]), "doi": p.get("doi", ""), "openalex": (p.get("openalex") or [""])[0]}
+
+
+def refresh_papers(project):
+    """Rewrite runs/latest's paper list from the store (after papers are added, a PDF uploaded, text converted).
+    Call with LOCK held."""
+    cur = read_doc("runs/latest", project)
+    d = cur["data"] if cur["exists"] else {"results": {}, "reached": {}, "paperRanAt": {}}
+    d["papers"] = [paper_entry(p) for p in store.project_papers(project)]
+    write_doc("runs/latest", d, project)
+
+
+def publish_status(project=None, **fields):
+    """Write each project's runs/status: its current or last run, its part of the queue, and which other project's run
+    is going (one run at a time across all projects). Call with LOCK held."""
+    if fields:
+        STATUS[project] = dict(fields)
+    busy = next((s for s, st in STATUS.items() if st.get("state") == "running"), None)
+    for s in project_names():
+        write_doc("runs/status", {**STATUS.get(s, {}), "queue": [{k: r.get(k) for k in ("at", "papers", "nodes")} for r in PENDING
+                                                                 if r.get("project") == s],
+                                  "project": s, "runningElsewhere": busy if busy and busy != s else None}, s)
+
+
+def apply_additions(flow, additions):
+    """Merge additions (nodes, arrows and field patches proposed from outside, e.g. by an agent, while you may be
+    editing) into a flow, once each: an addition already listed in flow["applied"] is never applied again, so nodes you
+    deleted stay deleted."""
+    applied = set(flow.get("applied") or [])
+    ids = {n["id"] for n in flow.get("nodes", [])}
+    eids = {e["id"] for e in flow.get("edges", [])}
+    for a in (additions or {}).get("items", []):
+        if a.get("id") in applied:
+            continue
+        flow.setdefault("nodes", []).extend(n for n in a.get("nodes", []) if n["id"] not in ids)
+        for pt in a.get("patches", []):              # set fields on an existing node (skipped if it was deleted)
+            node = next((n for n in flow["nodes"] if n["id"] == pt.get("node")), None)
+            if node:
+                node.update(pt.get("set", {}))
+        gone = set(a.get("removeEdges", []))            # arrows taken out (by id), e.g. when re-gating a node
+        flow["edges"] = [e for e in flow.get("edges", []) if e["id"] not in gone]
+        flow.setdefault("edges", []).extend(e for e in a.get("edges", []) if e["id"] not in eids)
+        ids |= {n["id"] for n in a.get("nodes", [])}; eids |= {e["id"] for e in a.get("edges", [])}
+        applied.add(a.get("id"))
+    flow["applied"] = sorted(applied)
+    return flow
+
+
+def now():
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def runner():
+    """One run at a time, in order: flowm.runner on the project's saved flow, results written to its runs/latest."""
+    while True:
+        req = RUNS.get()
+        with LOCK:
+            if not any(r is req for r in PENDING):     # taken off the queue while it waited
+                continue
+            PENDING[:] = [r for r in PENDING if r is not req]
+        papers = req.get("papers") or "all"
+        pr = req["project"]
+        pick = "all" if papers == "all" else ",".join(papers)
+        only = [x for x in (req.get("nodes") or []) if isinstance(x, str) and x.replace("-", "").replace("_", "").isalnum()]
+        started = now()
+        with LOCK:
+            publish_status(pr, state="running", papers=papers, nodes=only, startedAt=started)
+        logs = project_dir(pr) / "run-logs"; logs.mkdir(parents=True, exist_ok=True)
+        log_file = logs / f"run-{dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}.log"       # the whole output, timings included
+        try:
+            p = subprocess.Popen([sys.executable, "-u", "-m", "flowm.runner", f"--project={pr}", f"--papers={pick}"]
+                                 + ([f"--nodes={','.join(only)}"] if only else []),
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=config.ROOT)
+            timer = threading.Timer(1800, p.kill); timer.start()
+            lines = []
+            with open(log_file, "w") as lf:
+                for line in p.stdout:                  # "@progress {...}" lines: shown on the page as the run goes
+                    lf.write(line); lf.flush()
+                    if line.startswith("@progress "):
+                        try:
+                            prog = json.loads(line[10:])
+                        except ValueError:
+                            continue
+                        with LOCK:
+                            publish_status(pr, state="running", papers=papers, nodes=only, startedAt=started, progress=prog)
+                    else:
+                        lines.append(line.rstrip())
+            p.wait(); timer.cancel()
+            tail = [x for x in lines if x.strip()][-3:]
+            state = "done" if p.returncode == 0 else "failed"
+        except Exception:
+            state, tail = "failed", traceback.format_exc().splitlines()[-3:]
+        with LOCK:
+            publish_status(pr, state=state, papers=papers, nodes=only, startedAt=started, requestedAt=req.get("at"), finishedAt=now(), log=tail)
+
+
+def set_manual(node, paper, entry, project):
+    """Write one Manual-node answer (the page writes the rest of manual/answers itself)."""
+    with LOCK:
+        cur = read_doc("manual/answers", project)
+        data = cur["data"] if cur["exists"] and isinstance(cur["data"], dict) else {}
+        data.setdefault(node, {})[paper] = entry
+        write_doc("manual/answers", data, project)
+
+
+def convert(pdf, node, paper, project):
+    """An uploaded PDF: thePDFLocation is recorded in the store, the text extracted (flowm.fulltext), then the Manual
+    answer is marked ready or failed."""
+    try:
+        pr = store.project(project)
+        store.write(pr["set"], [(store.PDF, paper, f"pdfs/{pdf.name}", "str")], "PDF uploaded at a Full text node.")
+    except Exception:
+        traceback.print_exc()
+    try:
+        p = subprocess.run([sys.executable, "-m", "flowm.fulltext", str(pdf), paper], capture_output=True, text=True,
+                           timeout=900, cwd=config.ROOT)
+        ok, msg = p.returncode == 0, (p.stdout + p.stderr).strip().splitlines()[-1:] or [""]
+    except Exception as e:
+        ok, msg = False, [str(e)]
+    with LOCK:
+        refresh_papers(project)
+    set_manual(node, paper, {"value": "got", "status": "ready" if ok else "failed", "file": pdf.name, "at": now(), "by": "upload",
+                             **({} if ok else {"problem": msg[0][:300]})}, project)
+
+
+HEAD = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<script>window.LOCAL_MODE = true; window.FLOWM_USER = %USER%;</script>
+<script>
+// Which project this page shows: ?project=<name> in the address; every /api/ call carries it.
+(function () {
+  const q = new URLSearchParams(location.search);
+  if (q.has("save") && !q.has("project")) {          // addresses from before projects were called projects
+    q.set("project", q.get("save")); q.delete("save");
+    history.replaceState(null, "", location.pathname + "?" + q + location.hash);
+  }
+  const s = q.get("project") || "";
+  window.PROJECT = s;
+  const f = window.fetch.bind(window);
+  window.fetch = (u, o) => f(typeof u === "string" && u.startsWith("/api/") && s ? u + (u.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(s) : u, o);
+})();
+</script>
+<script>
+// The document store's API, backed by this server: doc(path).set(data) and doc(path).onSnapshot(next, error).
+(function () {
+  const api = p => "/api/doc?path=" + encodeURIComponent(p);
+  const db = { doc: path => ({
+    async set(data) {
+      const r = await fetch(api(path), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      if (!r.ok) { const e = new Error("save failed"); e.code = r.status === 403 ? "permission_denied" : r.status === 409 ? "conflict" : "unavailable"; throw e; }
+    },
+    onSnapshot(next, error) {
+      let last = null, stop = false, fails = 0;
+      const tick = async () => {
+        if (stop) return;
+        try {
+          const r = await fetch(api(path), { cache: "no-store" });
+          const d = await r.json(); fails = 0;
+          if (d.version !== last) { last = d.version; next({ exists: d.exists, data: () => d.data, metadata: { fromCache: false, hasPendingWrites: false } }); }
+        } catch (e) { if (++fails === 5 && error) error({ code: "unavailable" }); }
+        setTimeout(tick, document.hidden ? 8000 : 2000);
+      };
+      tick();
+      return () => { stop = true; };
+    },
+  }) };
+  window.claude = { use: async name => (name === "db" ? db : null) };
+})();
+</script></head><body>"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        if not self.path.startswith("/api/doc") or self.command != "GET":
+            sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+
+    def send(self, code, body, ctype="application/json"):
+        b = body if isinstance(body, bytes) else body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def arg(self, k, d=""):
+        return (parse_qs(urlparse(self.path).query).get(k) or [d])[0]
+
+    def project(self):
+        """The project this request is for (?project=), or None if there is no such project."""
+        s = self.arg("project") or store.default_project()
+        return s if s in project_names() else None
+
+    def doc_path(self):
+        path = self.arg("path")
+        return path if path in ALLOWED else None
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        if u.path in ("/", "/index.html"):
+            head = HEAD.replace("%USER%", json.dumps(config.get("FLOWM_USER", "me")).replace("<", "\\u003c"))
+            return self.send(200, head + (config.WEB / "flow.html").read_text() + "</body></html>", "text/html")
+        if u.path == "/api/projects":
+            return self.send(200, json.dumps({"projects": project_names(), "default": store.default_project(),
+                                              "titles": {p["name"]: p.get("title", "") for p in store.projects()}}))
+        pr = self.project()
+        if not pr:
+            return self.send(404, '{"error": "no such project"}')
+        if u.path.startswith("/pdf/"):
+            return self.local_pdf(u.path[5:])
+        if u.path == "/api/doc":
+            path = self.doc_path()
+            if not path:
+                return self.send(404, '{"error": "unknown document"}')
+            with LOCK:
+                if path == "runs/latest" and not doc_file(path, pr).exists():
+                    refresh_papers(pr)                 # a new project: its paper list, before any run
+                return self.send(200, json.dumps(read_doc(path, pr)))
+        if u.path in ("/api/search/check", "/api/search/run"):    # OpenAlex Search node (Q#)
+            from . import search_oa
+            q = self.arg("q")
+            if u.path == "/api/search/check":
+                return self.send(200, json.dumps(search_oa.check(q, store.project_papers(pr))))
+            try:
+                r = search_oa.run(q, self.arg("sort", "relevance"), max(1, min(200, int(self.arg("n", "25")))),
+                                  cached_only=self.arg("cached") == "1")
+            except (ValueError, RuntimeError) as e:
+                return self.send(400, json.dumps({"error": str(e)[:300]}))
+            if r:
+                have = store.known_openalex(pr)
+                r = {**r, "results": [{**x, "inSave": have.get(x["id"])} for x in r["results"]]}
+            return self.send(200, json.dumps(r))
+        if u.path == "/api/peer":                      # another project's nodes and Manual answers (linked nodes)
+            other = self.arg("peer")
+            if other not in project_names() or other == pr:
+                return self.send(404, '{"error": "no such project"}')
+            with LOCK:
+                f, a = read_doc(FLOW, other), read_doc("manual/answers", other)
+            return self.send(200, json.dumps({"project": other, "flow": {"nodes": (f["data"] or {}).get("nodes", [])},
+                                              "answers": a["data"] or {}, "papers": [x["id"] for x in store.project_papers(other)]}))
+        if u.path in ("/api/attrs", "/api/attr"):       # the papers' attributes in the store (Attribute node)
+            from . import attrs
+            al, values = attrs.load(pr)
+            return self.send(200, json.dumps(al if u.path == "/api/attrs" else values.get(self.arg("id"), {})))
+        if u.path == "/api/citers":                    # how many works cite one work (OpenAlex, paged; cached for the Citations node)
+            wid = self.arg("id")
+            if not (wid.startswith("W") and wid[1:].isdigit()):
+                return self.send(400, '{"error": "send an OpenAlex work ID"}')
+            from . import openalex
+            try:
+                return self.send(200, json.dumps({"count": len([c for c in openalex.citers(wid) if c != "W4285719527"])}))
+            except Exception as e:
+                return self.send(502, json.dumps({"error": str(e)[:200]}))
+        if u.path in ("/api/cites", "/api/works"):     # references (store) and citing works (OpenAlex): Citations node
+            from . import cites
+            try:
+                if u.path == "/api/cites":
+                    return self.send(200, json.dumps(cites.load(pr, forward=self.arg("forward") == "1")))
+                return self.send(200, json.dumps(cites.works([x for x in self.arg("ids").split(",") if x])))
+            except Exception as e:
+                traceback.print_exc()
+                return self.send(500, json.dumps({"error": str(e)[:200]}))
+        self.send(404, '{"error": "not found"}')
+
+    def local_pdf(self, name):
+        """GET /pdf/<paper id>: an uploaded PDF from data/pdfs/."""
+        pid = name[:-4] if name.endswith(".pdf") else name
+        f = config.PDFS / f"{pid}.pdf"
+        if not all(c.isalnum() or c == "-" for c in pid) or not f.exists():
+            return self.send(404, '{"error": "not found"}')
+        body = f.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Disposition", f"inline; filename={pid}.pdf")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_pdf_body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if not 0 < n <= 80 * 1024 * 1024:
+            return None, "send one PDF up to 80 MB"
+        body = self.rfile.read(n)
+        return (body, None) if body.startswith(b"%PDF") else (None, "that is not a PDF")
+
+    def do_POST(self):
+        """POST /api/projects/new {name, title, copyFrom?}   a new project (empty, or with a copy of another's flow)
+        GET /api/citers?id=W…   how many works cite it (after + add, so the Citations node has them cached)
+        POST /api/addpaper?id=W…[&via=citelist|cites]   an OpenAlex work joins the project ("+ add" on a Search, Citation list or Citations node)
+        POST /api/citelist/read {text, cached}, /api/citelist/match {cites: [{cite, doi, title}], cached}   Citation list node
+        POST /api/queue/remove?at=…          take a queued run off the queue
+        POST /api/match (PDF body)           keep the PDF in data/pdfs/inbox and say which paper it looks like
+        POST /api/upload?paper=&node=[&token=]   file a PDF under a paper (body, or a kept one by token); text it"""
+        u = urlparse(self.path)
+        if u.path == "/api/projects/new":
+            return self.new_project()
+        pr = self.project()
+        if not pr:
+            return self.send(404, '{"error": "no such project"}')
+        if u.path in ("/api/citelist/read", "/api/citelist/match"):      # Citation list node (B#)
+            from . import citelist
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except ValueError:
+                return self.send(400, '{"error": "send JSON"}')
+            cached = bool(body.get("cached"))
+            try:
+                if u.path == "/api/citelist/read":
+                    r = citelist.read(body.get("text") or "", only_cached=cached)
+                    return self.send(200, json.dumps(r or {"papers": None}))
+                cites = (body.get("cites") or [])[:25]
+                rs = [{"cite": c.get("cite") or "", **citelist.match(c.get("cite") or "", c.get("doi") or "", c.get("title") or "", cached)}
+                      for c in cites]
+            except (RuntimeError, OSError) as e:
+                return self.send(502, json.dumps({"error": str(e)[:300]}))
+            return self.send(200, json.dumps({"results": citelist.mark(rs, pr)}))
+        if u.path == "/api/addpaper":
+            wid = self.arg("id")
+            if not (wid.startswith("W") and wid[1:].isdigit()):
+                return self.send(400, '{"error": "send an OpenAlex work ID"}')
+            if wid in store.known_openalex(pr):
+                return self.send(409, '{"error": "already in this project"}')
+            try:
+                from . import search_oa
+                got = search_oa.add(pr, wid, {"citelist": "a Citation list node", "cites": "a Citations node"}.get(self.arg("via"), "an OpenAlex Search node"))
+            except Exception as e:
+                return self.send(502, json.dumps({"error": str(e)[:300]}))
+            with LOCK:
+                refresh_papers(pr)
+            ps = store.project_papers(pr)
+            pid = got["id"]
+            p = next(x for x in ps if x["id"] == pid)
+            return self.send(200, json.dumps({"ok": True, "paper": {"id": pid, "title": p["title"]}, "number": len(ps), "found": got}))
+        if u.path == "/api/queue/remove":
+            at = self.arg("at")
+            with LOCK:
+                k = len(PENDING); PENDING[:] = [r for r in PENDING if not (r.get("at") == at and r.get("project") == pr)]
+                gone = k - len(PENDING); publish_status()
+            return self.send(200 if gone else 404, json.dumps({"removed": gone}))
+        if u.path == "/api/match":
+            body, err = self.read_pdf_body()
+            if err:
+                return self.send(400, json.dumps({"error": err}))
+            token = hashlib.sha256(body).hexdigest()[:24]
+            f = config.PDFS / "inbox" / f"{token}.pdf"
+            f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(body)
+            try:
+                from . import pdf_match
+                m = pdf_match.match(f, store.project_papers(pr))
+            except Exception as e:
+                m = {"candidates": [], "sure": False, "pages": False, "problem": str(e)[:200]}
+            return self.send(200, json.dumps({"token": token, **m}))
+        paper, node, token = self.arg("paper"), self.arg("node"), self.arg("token")
+        if u.path != "/api/upload" or not all(c.isalnum() or c == "-" for c in paper + node + token) or not paper or not node:
+            return self.send(404, '{"error": "not found"}')
+        if paper not in {p["id"] for p in store.project_papers(pr)}:
+            return self.send(404, '{"error": "that paper is not in this project"}')
+        pdf = config.PDFS / f"{paper}.pdf"
+        pdf.parent.mkdir(parents=True, exist_ok=True)
+        if token:
+            kept = config.PDFS / "inbox" / f"{token}.pdf"
+            if not kept.exists():
+                return self.send(404, '{"error": "that PDF is no longer waiting; upload it again"}')
+            os.replace(kept, pdf)
+        else:
+            body, err = self.read_pdf_body()
+            if err:
+                return self.send(400, json.dumps({"error": err}))
+            pdf.write_bytes(body)
+        set_manual(node, paper, {"value": "got", "status": "converting", "file": pdf.name, "at": now(), "by": "upload"}, pr)
+        threading.Thread(target=convert, args=(pdf, node, paper, pr), daemon=True).start()
+        self.send(200, '{"ok": true}')
+
+    def new_project(self):
+        """A new project with a starter flow: a Papers node and an OpenAlex Search node to find papers with, or a copy of
+        another project's flow (nodes and wiring only: no answers, results or links)."""
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            return self.send(400, '{"error": "send JSON"}')
+        name, src = (body.get("name") or "").strip(), body.get("copyFrom") or ""
+        if src and not store.project(src):
+            return self.send(404, '{"error": "no project to copy from"}')
+        with LOCK:
+            try:
+                meta = store.new_project(name, body.get("title") or "")
+            except ValueError as e:
+                return self.send(400, json.dumps({"error": str(e)}))
+            stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+            if src:
+                f = read_doc("flows/flow", src)["data"] or {}
+                nodes = [{k: v for k, v in n.items() if k != "link"} for n in f.get("nodes", [])]
+                flow = {"name": meta["title"], "schema": f.get("schema", 2), "nodes": nodes, "edges": f.get("edges", []),
+                        "panels": f.get("panels", {}), "applied": [], "updated": stamp}
+            else:
+                flow = {"name": meta["title"], "schema": 2, "applied": [], "panels": {}, "updated": stamp, "edges": [],
+                        "nodes": [{"id": "src", "kind": "source", "code": "P1", "title": "Papers", "x": 0, "y": 0, "editedAt": stamp},
+                                  {"id": "search1", "kind": "search", "code": "Q1", "title": "Find papers", "question": "", "query": "",
+                                   "sort": "relevance", "topN": 25, "x": 0, "y": 260, "editedAt": stamp}]}
+            write_doc("flows/flow", flow, name)
+            refresh_papers(name)
+        return self.send(200, json.dumps({"ok": True, "project": name, "title": meta["title"]}))
+
+    def do_PUT(self):
+        path, pr = self.doc_path(), self.project()
+        if not pr:
+            return self.send(404, '{"error": "no such project"}')
+        if not path or path in ("runs/latest", "runs/status"):     # results and status are written by the server only
+            return self.send(403, '{"error": "read-only document"}')
+        try:
+            data = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+            assert isinstance(data, dict)
+        except Exception:
+            return self.send(400, '{"error": "send one JSON object"}')
+        with LOCK:
+            if path == FLOW:
+                cur = read_doc(path, pr)
+                base = data.pop("base", None)
+                if cur["exists"] and base != (cur["data"] or {}).get("updated"):
+                    # this device's copy is older than the saved flow (another device saved since): refuse, so a stale
+                    # page can never overwrite newer work; the page reloads to the newer flow
+                    return self.send(409, '{"error": "the flow changed on another device; reload"}')
+                if cur["exists"]:                      # every replaced version is kept (the last 500)
+                    hist = project_dir(pr) / "history"; hist.mkdir(exist_ok=True)
+                    (hist / f"flow-{dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}.json").write_text(json.dumps(cur["data"]))
+                    for old in sorted(hist.glob("flow-*.json"))[:-500]:
+                        old.unlink()
+                adds = read_doc("flows/additions", pr)  # a save from a page that hadn't seen an addition yet keeps it
+                if adds["exists"]:
+                    data = apply_additions(data, adds["data"])
+            if path == "runs/request":
+                data["project"] = pr
+            version = write_doc(path, data, pr)
+            if path == "flows/additions":             # applied straight away, whether or not a page is open
+                cur = read_doc(FLOW, pr)
+                if cur["exists"]:
+                    write_doc(FLOW, apply_additions(cur["data"], data), pr)
+        if path == "runs/request":
+            with LOCK:
+                PENDING.append(data); publish_status()
+            RUNS.put(data)
+        self.send(200, json.dumps({"version": version}))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default=config.HOST)
+    ap.add_argument("--port", type=int, default=config.PORT)
+    a = ap.parse_args()
+    if not store.projects():
+        raise SystemExit(f"no projects in {config.PROJECTS}: see README (Projects)")
+    for name in project_names():               # paper lists as the store has them now (fields may have been added)
+        with LOCK:
+            refresh_papers(name)
+    threading.Thread(target=runner, daemon=True).start()
+    print(f"FlowM on http://{a.host}:{a.port}/  (data: {config.DATA})", flush=True)
+    ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

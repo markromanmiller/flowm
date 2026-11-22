@@ -1,0 +1,460 @@
+#!/usr/bin/env python3
+"""Run a project's flow on its papers, the way the planner plans it:
+
+  in rounds, until nothing more can be asked: every Jev question that reads the same text goes in ONE Jev call per
+  paper, gated or not (Jev bills the text once and output is free, so a speculative question costs little); every
+  extraction question whose gates pass goes in ONE DeepSeek call per paper and text, answered with verbatim passages.
+  A question wired from a concatenation node reads that node's joined answers instead of the paper, so it waits for
+  them. Gates: route (any arrow), and (every arrow), concatenation (any; joins the reached answers).
+
+    python3 -m flowm.runner --project=<name> [--papers=all|<id>,<id>] [--nodes=<id>,<id>]
+
+It reads the project's flow (docs/flows__flow.json) and Manual answers (docs/manual__answers.json) and writes results to
+docs/runs__latest.json. A run of some papers replaces only their results and keeps the others. Results: answers, which
+nodes each paper reached, passages with fuzzy-match scores, cost. The server starts runs; "@progress {...}" lines on
+stdout report progress. Models: FLOWM_JEV_MODEL and FLOWM_EXTRACT_MODEL (a node's own Model field isn't used yet).
+"""
+import datetime as dt, json, os, re, sys, urllib.request
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
+from . import config, fulltext, store  # noqa: E402
+from . import quotes as Q  # noqa: E402  fuzzy matcher for quoted passages
+
+PROJECT = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--project=")), "") or store.default_project()
+PAPERS = store.project_papers(PROJECT)
+DOCS = config.PROJECTS / PROJECT / "docs"
+RULE = ("Each passage must be one continuous stretch of the paper's text, copied exactly, character for character, with "
+        "no paraphrasing and no \"...\". If the support comes from several places in the paper, give each place as its own "
+        "item in the list; never join separate stretches into one string. At most three passages per answer, each at most "
+        "two sentences.")
+
+
+def post(url, body):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {config.openrouter_key()}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return json.load(r)
+
+
+def text_of(p, which):
+    ab = f"Title: {p['title']}\n\nAbstract: {p['abstract']}"
+    if which == "title + abstract":
+        return ab, "title + abstract"
+    f = fulltext.path(p["id"])
+    return (f.read_text(), "full text") if f.exists() else (ab, "title + abstract (no full text)")
+
+
+def jev_round(nodes, state, used):
+    qs = {}
+    for n in nodes:
+        if n["kind"] == "noul":
+            qs[n["id"]] = {"type": "noul", "instructions": n.get("question") or n.get("title"),
+                           "criteria": {"true": n.get("trueCrit") or "yes", "false": n.get("falseCrit") or "no"}}
+        else:
+            opts = {o["name"]: o.get("criterion") or None for o in n.get("options", []) if o.get("name")}
+            qs[n["id"]] = {"type": "choice", "instructions": n.get("question") or n.get("title"), "criteria": opts}
+    r = post(config.OPENROUTER_URL + "/alpha/decisions", {"model": config.JEV_MODEL, "questions": qs, "state": state})
+    out = {}
+    for n in nodes:
+        a = r["answers"].get(n["id"], {})
+        out[n["id"]] = {"noul": a.get("noul")} if n["kind"] == "noul" else {"choice": a.get("choice"), "probabilities": a.get("probabilities")}
+        out[n["id"]].update(confidence=a.get("confidence"), input=used)
+    return out, (r.get("usage") or {}).get("cost", 0)
+
+
+def answer_schema(nodes):
+    """Strict JSON Schema for one extraction call: one required key per question id, each with exactly the answer shape
+    that question expects (a multi-answer question: items, each with text, passages and the question's item fields)."""
+    strs = {"type": "array", "items": {"type": "string"}}
+    obj = lambda props: {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+    props = {}
+    for n in nodes:
+        if n.get("multi"):
+            item = {"text": {"type": "string"}, "quotes": strs}
+            for f in n.get("itemFields", []):
+                if not f.get("name") or f["name"] in item:
+                    continue
+                opts = [o["name"] for o in f.get("options", []) if o.get("name")]
+                if opts:                               # a fixed list: exactly one of the options, or "other" + a name for it
+                    item[f["name"]] = {"type": "string", "enum": opts + ["other"]}
+                    item[f["name"] + "_other"] = {"type": "string"}
+                else:
+                    item[f["name"]] = {"type": "string"}
+            props[n["id"]] = obj({"items": {"type": "array", "items": obj(item)}})
+        else:
+            props[n["id"]] = obj({"answer": {"type": "string"}, "quotes": strs})
+    return obj(props)
+
+
+def extract_round(nodes, text, used):
+    lines = []
+    for n in nodes:
+        def field_desc(f):
+            opts = [o for o in f.get("options", []) if o.get("name")]
+            if not opts:
+                return f', "{f["name"]}": <{f.get("question") or f["name"]}>'
+            listing = "; ".join(f'"{o["name"]}" = {o.get("criterion") or o["name"]}' for o in opts)
+            return (f', "{f["name"]}": <{f.get("question") or f["name"]}: exactly one of {listing}; or "other" if none fits>'
+                    f', "{f["name"]}_other": <if "other": a short name for it; otherwise "">')
+        shape = ('{"items": [{"text": <one answer>, "quotes": [<passage>, ...]' +
+                 "".join(field_desc(f) for f in n.get("itemFields", []) if f.get("name")) +
+                 "}, ...]}") if n.get("multi") else '{"answer": <text>, "quotes": [<passage>, ...]}'
+        lines.append(f'{n["id"]}: {n.get("question") or n.get("title")}\n   reply shape: {shape}')
+    what = "research paper" if not used.startswith("concatenated") else "set of earlier answers about a research paper"
+    prompt = (f"Below is a {what}. Answer each question from it only, in plain descriptive sentences; if it does not say, "
+              "answer \"not stated\" with no passages. Support each answer with passages from it. " + RULE +
+              " Reply with one JSON object whose keys are the question ids.\n\nQUESTIONS:\n" + "\n".join(lines) +
+              "\n\nTEXT:\n" + text)
+    data, spent, err = None, 0.0, None
+    for attempt in range(2):                         # a cut-off or malformed answer is asked once more
+        r = post(config.OPENROUTER_URL + "/v1/chat/completions", {"model": config.EXTRACT_MODEL, "temperature": 0,
+                 "max_tokens": 8000, "reasoning": {"enabled": False}, "usage": {"include": True},
+                 # the provider enforces the exact shape; only providers that can do so, cheapest first
+                 "response_format": {"type": "json_schema", "json_schema": {"name": "answers", "strict": True, "schema": answer_schema(nodes)}},
+                 "provider": {"require_parameters": True, "sort": "price"},
+                 "messages": [{"role": "user", "content": prompt}]})
+        spent += (r.get("usage") or {}).get("cost", 0)
+        content = r["choices"][0]["message"].get("content") or "{}"
+        m = re.search(r"\{.*\}", content, re.S)
+        try:
+            data = json.loads(m.group(0)) if m else {}
+            break
+        except json.JSONDecodeError as e:
+            err = f"{e} (finish: {r['choices'][0].get('finish_reason')})"
+    if data is None:
+        return {n["id"]: ({"items": [], "error": err} if n.get("multi") else {"answer": f"[the model's answer could not be read: {err}]", "quotes": []})
+                for n in nodes}, spent
+    check = lambda qs: [{"quote": q, "score": Q.fuzzy(q, text)[0]} for q in (qs or []) if isinstance(q, str)]
+    out = {}
+    low = {str(k).lower(): v for k, v in data.items()}
+    for n in nodes:                                  # the model may key an answer by id or by code, in any case
+        v = data.get(n["id"]) or low.get(n["id"].lower()) or low.get(str(n.get("code", "")).lower()) or \
+            (next(iter(data.values())) if len(nodes) == 1 and len(data) == 1 else None) or {}
+        if n.get("multi"):
+            items = v.get("items", []) if isinstance(v, dict) else v if isinstance(v, list) else []   # wrapped or a bare list
+            out[n["id"]] = {"items": [{**{k: x for k, x in it.items() if k not in ("text", "quotes")}, "text": it.get("text"),
+                                       "quotes": check(it.get("quotes"))} for it in items if isinstance(it, dict)], "input": used}
+        else:
+            out[n["id"]] = {"answer": v.get("answer") if isinstance(v, dict) else v, "quotes": check((v or {}).get("quotes") if isinstance(v, dict) else []), "input": used}
+    return out, spent
+
+
+def passes(edge, src, res):
+    """Does the answer to src let this arrow fire?"""
+    a = res.get(src["id"])
+    if a is None:
+        return False
+    port = edge.get("port")
+    if src["kind"] in ("manual", "fulltext"):          # your answer at a Manual or Full text node
+        v = a.get("value")
+        if src.get("answerKind") == "full text" or src["kind"] == "fulltext":
+            return (v == "got" and a.get("status") == "ready") if port == "got" else v == "cannot"
+        if src.get("answerKind") == "text":
+            return bool(str(v or "").strip())
+        return bool(str(v or "").strip()) if port == "value" else v == port   # "answer" port: whichever option
+    if src["kind"] == "noul":
+        p = a.get("noul") or 0
+        th = float(src.get("threshold") or 0.5)
+        return p >= th if port == "yes" else p < th
+    if src["kind"] == "choice":
+        if port == "value":                            # the "answer" port: fires with whichever option it got
+            return bool(a.get("perItem")) if a.get("perItem") is not None else bool(a.get("choice"))
+        if a.get("perItem") is not None:              # asked of each answer: fires if ANY answer got this option
+            return any(it.get("choice") == port for it in a["perItem"])
+        return a.get("choice") == port
+    if src.get("multi"):
+        if port and "=" in port:                       # an option port: fires if ANY answer has that value
+            field, value = port.split("=", 1)
+            return any(it.get(field) == value for it in a.get("items", []))
+        return bool(a.get("items"))
+    ans = (a.get("answer") or "").strip().lower()
+    return bool(ans) and not ans.startswith("not stated")
+
+
+ASKED_WITH = {"noul": ("question", "title", "trueCrit", "falseCrit", "input", "model"),
+              "choice": ("question", "title", "options", "input", "model"),
+              "extract": ("question", "title", "target", "multi", "itemFields", "quotes", "input", "model")}
+
+
+def sig(n):
+    """What an answer depends on: the node's wording, input and model (not its position, arrows, threshold or notes).
+    A stored answer with the same signature is reused; wiring and thresholds are applied to stored answers."""
+    import hashlib
+    keys = ASKED_WITH.get(n["kind"], ())
+    return hashlib.sha1(json.dumps({k: n.get(k) for k in keys}, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def main():
+    only = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--nodes=")), "")
+    pick = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--papers=")), "all")
+    flow = json.loads((DOCS / "flows__flow.json").read_text())
+    flow = flow.get("data", flow)
+    out_path = DOCS / "runs__latest.json"
+    prev = json.loads(out_path.read_text()) if out_path.exists() else {}
+    prev = prev.get("data", prev)
+    mf = DOCS / "manual__answers.json"                               # answers given at Manual nodes
+    manual = json.loads(mf.read_text()) if mf.exists() else {}
+    manual = manual.get("data", manual) if isinstance(manual, dict) else {}
+    todo_papers = PAPERS if pick == "all" else [p for p in PAPERS if p["id"] in pick.split(",")]
+    off = {n["id"] for n in flow["nodes"] if n.get("inactive")}      # inactive nodes are not run, and their arrows are dropped
+    flow["nodes"] = [n for n in flow["nodes"] if n["id"] not in off]
+    flow["edges"] = [e for e in flow["edges"] if e["from"] not in off and e["to"] not in off]
+    nodes = {n["id"]: n for n in flow["nodes"]}
+    flow["edges"] = [e for e in flow["edges"] if nodes.get(e["from"], {}).get("kind") != "rank"]   # a Rank's order wire sorts a queue on the page; it never gates
+    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist")        # rank: ordered on the page, no call
+    norm = lambda v: str(v if v is not None else "").strip().lower()
+
+    allowed = set(nodes)                                      # --nodes: ask only these and what they wait on
+    if only:
+        allowed, stack = set(), [x for x in only.split(",") if x in nodes]
+        while stack:
+            x = stack.pop()
+            if x not in allowed:
+                allowed.add(x); stack += [e["from"] for e in flow["edges"] if e["to"] == x]
+    results, reached = dict(prev.get("results", {})), dict(prev.get("reached", {}))
+    paper_ran = dict(prev.get("paperRanAt", {}))
+    cost, calls = 0.0, 0
+    stamp = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+    sigs = {nid: sig(n) for nid, n in nodes.items()}
+    ins_of = lambda nid: [e for e in flow["edges"] if e["to"] == nid]
+    order = lambda es: sorted(es, key=lambda e: (nodes[e["from"]].get("y", 0), nodes[e["from"]].get("x", 0)))
+
+    def source_of(n):
+        """What a question reads: a concatenation node wired into it, else the paper (title + abstract or full text)."""
+        c = next((e["from"] for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "concat"), None)
+        if c:
+            return ("concat", c)
+        c = next((e["from"] for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "attr"), None)
+        if c:                                              # an Attribute node wired in: the question reads that attribute
+            return ("attr", c)
+        it = next((e["from"] for e in ins_of(n["id"]) if n["kind"] in ("noul", "choice") and nodes[e["from"]].get("multi")
+                   and nodes[e["from"]]["kind"] == "extract" and e.get("port") == "answered"), None)
+        return ("items", it) if it else ("paper", n.get("input") or ("full text" if n["kind"] == "extract" else "title + abstract"))
+
+    import time as _time
+
+    def save():
+        """Write everything so far to out_path (atomically: a temp file renamed over it), so a run stopped partway keeps
+        the papers it finished. Returns how long the write took, in ms."""
+        t0 = _time.perf_counter()
+        pdfs = {q["id"]: f"/pdf/{q['id']}" for q in PAPERS if (config.PDFS / f"{q['id']}.pdf").exists()}   # uploaded PDFs
+        out = {"ranAt": stamp, "flowUpdated": flow.get("updated"), "paperRanAt": paper_ran,
+               "papers": [{"id": q["id"], "title": q["title"], "abstract": q.get("abstract", ""), "pdf": pdfs.get(q["id"]), "fullText": fulltext.has(q["id"])} for q in PAPERS],
+               "results": results, "reached": reached, "lastCalls": calls, "lastCost": round(cost, 5),
+               "calls": prev.get("calls", 0) + calls, "cost": round(prev.get("cost", 0) + cost, 5)}
+        tmp = out_path.with_name(out_path.name + ".tmp")
+        tmp.write_text(json.dumps(out, indent=1))
+        os.replace(tmp, out_path)
+        return (_time.perf_counter() - t0) * 1000
+
+    attr_names, attr_values = {}, {}
+    if any(n["kind"] == "attr" for n in nodes.values()):     # Attribute nodes read the paper's attributes from the store
+        from . import attrs
+        _al, attr_values = attrs.load(PROJECT)
+        attr_names = {a["id"]: a["name"] for a in _al}
+    attr_label = lambda n: attr_names.get(n.get("attribute"), n.get("attrName") or "attribute")
+    run_t0, save_ms = _time.perf_counter(), []
+    print("@progress " + json.dumps({"done": 0, "total": len(todo_papers), "elapsedS": 0}), flush=True)
+    for i_paper, p in enumerate(todo_papers):
+        paper_t0, calls0 = _time.perf_counter(), calls
+        old = results.get(p["id"], {})
+        attr_vals = lambda n, p=p: attr_values.get(n.get("attribute"), {}).get(p["id"], [])
+        res = {}
+
+        def fires(e, seen):
+            """An arrow fires when its source is reached and the source's answer matches the arrow's port; the
+            arrows of route, and-gate and concatenation nodes fire whenever that node is reached."""
+            src = nodes[e["from"]]
+            if src["kind"] == "map":                       # fires on the port(s) the paper's value maps to; "value" on any
+                if not reach(src["id"], seen):
+                    return False
+                vals = map_values(src, seen)
+                return bool(vals) if e.get("port") == "value" else e.get("port") in vals
+            if src["kind"] in GATES:
+                return reach(src["id"], seen)
+            return passes(e, src, res) and reach(src["id"], seen)
+
+        def map_values(n, seen=()):
+            """The value(s) a paper leaves a Map node with. Plain: each arrow that fires in goes out on the first row
+            matching it. First match wins: the first row (top to bottom) whose arrow fires decides the one value;
+            otherwise the Otherwise row, if there is one."""
+            s2 = seen + (n["id"],)
+            fired = [f for f in ins_of(n["id"]) if f["from"] not in s2 and fires(f, s2)]
+            if not fired:
+                return []
+            out = lambda r: str(r.get("out") or "").strip()
+            rows = [r for r in n.get("map") or [] if not r.get("other") and out(r)]
+            hit = lambda r, f: norm(f.get("port")) == norm(r.get("in")) and (not r.get("from") or r["from"] == f["from"])
+            if n.get("first"):
+                r = next((r for r in rows if any(hit(r, f) for f in fired)), None)
+                if r:
+                    return [out(r)]
+                o = next((r for r in n.get("map") or [] if r.get("other") and out(r)), None)
+                return [out(o)] if o else []
+            vals = []
+            for f in fired:
+                r = next((r for r in rows if hit(r, f)), None)
+                if r and out(r) not in vals:
+                    vals.append(out(r))
+            return vals
+
+        def reach(nid, seen=()):
+            """A question: for every node with arrows into it, at least one of its arrows fires (arrows from one node
+            are alternatives, from different nodes all must fire). Route: any arrow fires. And: every arrow fires.
+            Concatenation: any arrow into it fires (it joins the answers of the nodes that were reached)."""
+            seen = seen + (nid,)
+            ins = [e for e in ins_of(nid) if e["from"] not in seen]
+            k = nodes[nid]["kind"]
+            if k in ("source", "cluster", "search", "citelist"):       # papers' source; a cluster, search or citation list (views on the page): always passes
+                return True
+            if k in ("join", "concat", "map", "rank"):
+                return any(fires(e, seen) for e in ins)
+            if k in ("attr", "cites"):                                # an attribute of the paper: passes what reaches it; alone, every paper
+                return not ins or any(fires(e, seen) for e in ins)
+            if k == "sketch":                              # a placeholder: passes whatever reaches it
+                return not ins or any(fires(e, seen) for e in ins)
+            if k == "and":
+                return bool(ins) and all(fires(e, seen) for e in ins)
+            by_src = {}
+            for e in ins:
+                by_src.setdefault(e["from"], []).append(e)
+            return all(any(fires(e, seen) for e in es) for es in by_src.values())
+
+        def settled(nid, seen=()):
+            """Is everything feeding this node known: answered, or never going to be reached?"""
+            if nid in seen:
+                return True
+            n = nodes[nid]
+            if n["kind"] in GATES:
+                return all(settled(e["from"], seen + (nid,)) for e in ins_of(nid))
+            return nid in res or not reach(nid)
+
+        def answer_text(n, a):
+            if n["kind"] == "attr":
+                return "\n".join(attr_vals(n)) or "none"
+            if n["kind"] == "map":
+                return ", ".join(map_values(n)) or "none"
+            if a.get("manual"):
+                return str(a.get("value"))
+            if a.get("perItem") is not None:
+                th = float(n.get("threshold") or 0.5)
+                return "\n".join("- " + str(it.get("text")) + ": " + (str(it.get("choice")) if n["kind"] == "choice" else
+                                  ("yes" if (it.get("noul") or 0) >= th else "no") + f" (P = {it.get('noul')})") for it in a["perItem"]) or "none"
+            if n["kind"] == "noul":
+                return ("yes" if (a.get("noul") or 0) >= float(n.get("threshold") or 0.5) else "no") + f" (P = {a.get('noul')})"
+            if n["kind"] == "choice":
+                return str(a.get("choice"))
+            if n.get("multi"):
+                return "\n".join("- " + str(it.get("text")) for it in a.get("items", [])) or "none"
+            return str(a.get("answer"))
+
+        def text_for(src):
+            """(text, label) a question would read now, or None if its concatenation still waits on answers."""
+            kind, key = src
+            if kind == "paper":
+                return text_of(p, key)
+            if kind == "attr":
+                return ("\n".join(attr_vals(nodes[key])), f"{attr_label(nodes[key])} ({nodes[key].get('code', key)})")
+            if kind == "items":                        # one Jev state per answer of a multi-answer extraction
+                if not settled(key):
+                    return None
+                src_n = nodes[key]
+                states = [item_state(src_n, it) for it in (res.get(key) or {}).get("items", [])] if reach(key) else []
+                return ("\n\n".join(states), f"each answer of {src_n.get('code', key)}", states)
+            if not settled(key):
+                return None
+            parts = [f"{nodes[e['from']].get('code', '')} {nodes[e['from']].get('title') or nodes[e['from']].get('question', '')}:\n"
+                     f"{answer_text(nodes[e['from']], res.get(e['from']))}" for e in order(ins_of(key)) if (e["from"] in res or nodes[e["from"]]["kind"] in ("map", "attr")) and reach(e["from"])]
+            return ("\n\n".join(parts), f"concatenated {nodes[key].get('code', key)}") if parts else ("", f"concatenated {nodes[key].get('code', key)} (empty)")
+
+        def item_state(src_n, it):
+            """What Jev reads for one answer: the paper's title, the answer, its fields, and its passages."""
+            fields = "".join(f"\n{k}: {v}" for k, v in it.items() if k not in ("text", "quotes") and v not in (None, ""))
+            quotes = "\n".join(f'- "{q["quote"]}"' for q in it.get("quotes", []) if isinstance(q, dict) and q.get("quote"))
+            return (f"Paper: {p['title']}\nOne {src_n.get('target') or 'answer'} this paper reports: {it.get('text')}{fields}" +
+                    (f"\nPassages from the paper:\n{quotes}" if quotes else ""))
+
+        import hashlib
+        h = lambda t: hashlib.sha1(t.encode()).hexdigest()[:12]
+
+        def cached(nid):
+            """A stored answer is reused when its question is worded exactly as when asked and it read the same text."""
+            a = old.get(nid)
+            if not a or a.get("sig") != sigs[nid]:
+                return None
+            got = text_for(source_of(nodes[nid]))
+            if got is None:
+                return None
+            if a.get("inputHash"):
+                return a if a["inputHash"] == h(got[0]) else None
+            return a if a.get("input") == got[1] else None        # answers stored before input hashes
+
+        for nid, n in nodes.items():                               # Manual nodes: your answer, if you've given one
+            a = (manual.get(nid) or {}).get(p["id"])
+            if n["kind"] == "fulltext" and fulltext.has(p["id"]):   # full text on file
+                res[nid] = {"manual": True, "value": "got", "status": "ready", "onFile": True}
+            elif n["kind"] in ("manual", "fulltext") and a and a.get("status") != "converting":
+                res[nid] = {"manual": True, **a}
+            elif n["kind"] == "manual" and n.get("defaultAnswer") and (n.get("answerKind") or "yes/no") in ("yes/no", "choice"):
+                res[nid] = {"manual": True, "value": n["defaultAnswer"], "isDefault": True}   # unanswered: passes on its default port
+        for nid in nodes:                                          # nodes outside --nodes keep their stored answer as is
+            if nid not in allowed and nid in old:
+                res[nid] = old[nid]
+        for _ in range(6):                                         # rounds: each asks what can be asked now
+            for nid in nodes:
+                if nid not in res and nodes[nid]["kind"] not in GATES and nodes[nid]["kind"] not in ("manual", "fulltext"):
+                    a = cached(nid)
+                    if a:
+                        res[nid] = a
+            groups = {}
+            for nid, n in nodes.items():
+                if nid in res or n["kind"] in GATES or n["kind"] in ("manual", "fulltext") or nid not in allowed:
+                    continue
+                src = source_of(n)
+                if n["kind"] == "extract" and not reach(nid):
+                    continue                                        # extraction runs only where its gates pass
+                got = text_for(src)
+                if got is None or (src[0] in ("concat", "items", "attr") and not got[0]):
+                    continue                                        # its concatenation waits, or has nothing in it
+                fam = "jev" if n["kind"] in ("noul", "choice") else "extract"
+                groups.setdefault((fam, src), {"nodes": [], "text": got})["nodes"].append(n)
+            if not groups:
+                break
+            for (fam, src), g in groups.items():
+                text, used = g["text"][:2]
+                if src[0] == "items":                      # one Jev call per answer; all questions on that answer share it
+                    per = {n["id"]: [] for n in g["nodes"]}
+                    for st, it in zip(g["text"][2], res[src[1]].get("items", [])):
+                        r, c = jev_round(g["nodes"], st, used)
+                        cost += c; calls += 1
+                        for nid, a in r.items():
+                            per[nid].append({**{k: v for k, v in a.items() if k != "input"}, "text": it.get("text")})
+                    for n in g["nodes"]:
+                        ps = per[n["id"]]
+                        res[n["id"]] = {"perItem": ps, "noul": max((x.get("noul") or 0 for x in ps), default=0) if n["kind"] == "noul" else None,
+                                        "input": used, "sig": sigs[n["id"]], "inputHash": h(text)}
+                    continue
+                r, c = (jev_round if fam == "jev" else extract_round)(g["nodes"], text, used)
+                cost += c; calls += 1
+                res.update({nid: {**a, "sig": sigs[nid], "inputHash": h(text)} for nid, a in r.items()})
+        results[p["id"]] = {**{k: v for k, v in old.items() if k not in nodes}, **{k: v for k, v in res.items() if not v.get("isDefault")}}   # defaults aren't answers   # inactive or deleted nodes keep theirs
+        reached[p["id"]] = [nid for nid in nodes if reach(nid)]
+        paper_ran[p["id"]] = stamp
+        print(p["title"][:60], "| reached:", [nodes[x].get("code") for x in reached[p["id"]]], flush=True)
+        paper_s = _time.perf_counter() - paper_t0
+        ms = save(); save_ms.append(ms)
+        print(f"  timing: paper {paper_s:.1f}s ({calls - calls0} calls), save {ms:.0f} ms", flush=True)
+        print("@progress " + json.dumps({"done": i_paper + 1, "total": len(todo_papers), "elapsedS": round(_time.perf_counter() - run_t0, 1),
+                                         "paper": p["title"][:80], "calls": calls, "cost": round(cost, 5), "saveMs": round(ms)}), flush=True)
+    if not todo_papers:
+        save()
+    if save_ms:
+        print(f"saves: {len(save_ms)}, mean {sum(save_ms) / len(save_ms):.0f} ms, max {max(save_ms):.0f} ms; "
+              f"run {_time.perf_counter() - run_t0:.0f}s", flush=True)
+    print(f"{calls} calls, ${cost:.4f} -> {out_path}")
+
+
+if __name__ == "__main__":
+    main()
