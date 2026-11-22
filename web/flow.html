@@ -2488,7 +2488,7 @@ if (window.LOCAL_MODE) fetch("/api/projects").then(r => r.ok ? r.json() : Promis
   $("saveName").textContent = cur; $("saveName").title = (d.titles || {})[cur] || cur; $("saveName").hidden = false; document.title = cur + " · FlowM";
   $("savePick").innerHTML = d.projects.map(s => `<option value="${esc(s)}"${s === cur ? " selected" : ""}>${esc(s)}${(d.titles || {})[s] ? " — " + esc(d.titles[s]) : ""}</option>`).join("");
   $("saveSec").hidden = false; $("savePick").hidden = d.projects.length < 2;
-  $("savePick").onchange = e => { const s = e.target.value; location.search = s === d.default ? "" : "?project=" + encodeURIComponent(s); };
+  $("savePick").onchange = e => { const s = e.target.value; location.search = "?project=" + encodeURIComponent(s); };   // always named: the plain address opens the last project
 }).catch(() => {});
 // Settings: the OpenRouter key, saved on the server (.env); the page only learns whether one is set.
 let keysKnown = null;
