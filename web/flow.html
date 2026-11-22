@@ -226,7 +226,9 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.join .lwho { padding: 0 6px 4px 36px; color: var(--muted); }
 .node.join .ldir { font: 11px var(--mono); white-space: nowrap; }
 .node.join .lrows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; } .node.join .lrows li .lrow { flex: 1; width: auto; min-width: 0; }
-.node.join .lrows li .lwho { flex-basis: 100%; } .node.join .ladd { flex: none; }
+.node.join .lrows li .lwho, .node.join .lrows li .lrej { flex-basis: 100%; }
+.node.join .lrej { display: flex; gap: 6px; padding: 2px 6px 6px 36px; } .node.join .lrej input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 4px 6px; }
+.node.join .lrejd summary { cursor: pointer; color: var(--muted); } .node.join .lrejd .lrows li { padding: 3px 6px; } .node.join .lrejd .lt { flex: 1; min-width: 0; } .node.join .ladd { flex: none; }
 .node.join .lhead select[data-ldir] { width: auto; font: 12px var(--sans); padding: 2px 4px; }
 .node.join .aand { padding: 4px 12px 8px; font-size: 12px; display: grid; gap: 6px; }
 .node.join .atab { border-collapse: collapse; width: 100%; }
@@ -1291,7 +1293,7 @@ function clusterBody(n) {
 // References come from the store (aCitedWork statements, written by tools/fetch_openalex.py); references to the
 // project's own papers are left out on the server. Titles: the store's name, else OpenAlex (cached on the server).
 GATE_NOTE.cites = "Lists the works most linked to the papers reaching it (all papers when nothing is wired in) that aren't in this review: backward, the works they cite (references in the store, from tools/fetch_openalex.py); forward, the works citing them (OpenAlex); or both, counting each link. Tap a work for its papers; + add puts it into this project. No call.";
-const citeDataBy = {}, citeAsked = {}, citeAdded = {}, citeUpd = {}; const workInfo = {}, workAsked = new Set(), citesOpen = {};
+const citeDataBy = {}, citeAsked = {}, citeAdded = {}, citeUpd = {}, citeRej = {}, citeRejDraft = {}; const workInfo = {}, workAsked = new Set(), citesOpen = {};
 function loadCites(fw) {                   // fw: also the works citing these papers (OpenAlex; one call per 200)
   papersFresh(); if (citeAsked[fw]) return; citeAsked[fw] = true;
   fetch("/api/cites?forward=" + fw).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { citeDataBy[fw] = d; }, () => { citeDataBy[fw] = { refs: {}, info: {}, missing: [], failed: true }; }).then(() => { delete citeUpd[fw]; if (!busy) render(); });
@@ -1378,17 +1380,19 @@ function citesBody(n) {
   const back = {}, fwd = {};          // work -> papers it is cited by / papers it cites
   if (dir !== "forward") ps.forEach(p => (citeData.refs[p.id] || []).forEach(k => (back[k] = back[k] || []).push(p.id)));
   if (dir !== "backward") ps.forEach(p => ((citeData.citedBy || {})[p.id] || []).forEach(k => (fwd[k] = fwd[k] || []).push(p.id)));
-  const keys = [...new Set([...Object.keys(back), ...Object.keys(fwd)])], links = k => (back[k] || []).length + (fwd[k] || []).length;
+  const rej = n.rejected || {}, keys = [...new Set([...Object.keys(back), ...Object.keys(fwd)])].filter(k => !rej[k]), links = k => (back[k] || []).length + (fwd[k] || []).length;
   const top = +(n.topN || 10), rows = keys.sort((a, b) => links(b) - links(a) || ((workInfo[b] || {}).citedBy || 0) - ((workInfo[a] || {}).citedBy || 0)).slice(0, top).map(k => [k, [...new Set([...(back[k] || []), ...(fwd[k] || [])])]]);
-  askWorks(rows.map(r => r[0]));
+  askWorks([...rows.map(r => r[0]), ...Object.keys(rej)]);
   const miss = new Set(dir === "backward" ? citeData.missing || [] : dir === "forward" ? citeData.noOpenAlex || [] : (citeData.missing || []).filter(x => (citeData.noOpenAlex || []).includes(x)));
   const noRefs = ps.filter(p => miss.has(p.id)), onlyIn = dir === "backward" ? ps.filter(p => !miss.has(p.id) && !(citeData.refs[p.id] || []).length) : [];
   return `<div class="lc"><div class="lhead">From <b>${ps.length}</b> paper${ps.length === 1 ? "" : "s"}${noRefs.length ? ` <span class="muted">(${noRefs.map(p => "P" + num[p.id]).join(", ")} ${noRefs.length === 1 ? "has" : "have"} ${dir === "forward" ? "no OpenAlex ID" : dir === "both" ? "neither" : "no references on file"})</span>` : ""}${onlyIn.length ? ` <span class="muted">(${onlyIn.map(p => "P" + num[p.id]).join(", ")} cite${onlyIn.length === 1 ? "s" : ""} only papers in this review)</span>` : ""} · ${keys.length} works ${dir === "backward" ? "cited" : dir === "forward" ? "citing them" : "linked"} outside this review${citeUpd[fw] ? ` <span class="muted">· updating for the new paper…</span>` : ""}
     <span class="sp"></span><select data-ldir${ro} title="Backward: works these papers cite. Forward: works that cite these papers. Both: either, counting each link">${[["backward", "← works they cite"], ["forward", "→ works citing them"], ["both", "↔ both"]].map(([v, l]) => `<option value="${v}"${v === dir ? " selected" : ""}>${l}</option>`).join("")}</select><label>Show <select data-ltop${ro}>${[10, 20, 50].map(x => `<option${x === top ? " selected" : ""}>${x}</option>`).join("")}</select></label></div>
     <ol class="lrows">${rows.map(([k, pids]) => { const w = workInfo[k] || {}, i = citeData.info[k] || {}, open = citesOpen[n.id] === k;
       const title = w.title || i.name || (w.gone ? "OpenAlex no longer has this record" : k.startsWith("W") ? "…" : k.slice(0, 8));
-      return `<li class="${open ? "on" : ""}"><button class="lrow" data-lw="${esc(k)}"><span class="lnum" title="${dir === "both" ? `cited by ${(back[k] || []).length}, cites ${(fwd[k] || []).length}` : ""}">${dir === "both" ? links(k) : pids.length}</span><span class="lt">${esc(title)}${w.year || w.authors ? ` <span class="muted">${esc([w.authors, w.year].filter(Boolean).join(", "))}</span>` : ""}${i.item ? ` <span class="ltag" title="Already an item in the store">in store</span>` : ""}</span>${dir === "both" ? `<span class="muted ldir">${(back[k] || []).length}← ${(fwd[k] || []).length}→</span>` : ""}</button>${k.startsWith("W") ? (citeAdded[k] ? `<span class="ltag ladd">added</span>` : `<button class="mini ladd" data-ladd="${esc(k)}"${ro} title="Add this work to this project's papers${i.item ? " (it is already an item in the store: that item joins this project)" : ""}">+ add</button>`) : ""}
-        ${open ? `<div class="lwho">${(back[k] || []).length ? `Cited by ${back[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${(back[k] || []).length && (fwd[k] || []).length ? " · " : ""}${(fwd[k] || []).length ? `Cites ${fwd[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${k.startsWith("W") ? ` · <a href="https://openalex.org/${esc(k)}" target="_blank" rel="noopener">OpenAlex ↗</a>` : ""}</div>` : ""}</li>`; }).join("")}</ol></div>`;
+      return `<li class="${open ? "on" : ""}"><button class="lrow" data-lw="${esc(k)}"><span class="lnum" title="${dir === "both" ? `cited by ${(back[k] || []).length}, cites ${(fwd[k] || []).length}` : ""}">${dir === "both" ? links(k) : pids.length}</span><span class="lt">${esc(title)}${w.year || w.authors ? ` <span class="muted">${esc([w.authors, w.year].filter(Boolean).join(", "))}</span>` : ""}${i.item ? ` <span class="ltag" title="Already an item in the store">in store</span>` : ""}</span>${dir === "both" ? `<span class="muted ldir">${(back[k] || []).length}← ${(fwd[k] || []).length}→</span>` : ""}</button>${k.startsWith("W") ? (citeAdded[k] ? `<span class="ltag ladd">added</span>` : `<button class="mini ladd" data-ladd="${esc(k)}"${ro} title="Add this work to this project's papers${i.item ? " (it is already an item in the store: that item joins this project)" : ""}">+ add</button>`) : ""}${citeAdded[k] ? "" : `<button class="mini ladd" data-lrej="${esc(k)}"${ro} title="Reject: not for this review. It leaves the list; you can give a reason">reject</button>`}
+        ${citeRej[n.id] === k ? `<div class="lrej"><input type="text" data-lrejwhy placeholder="Reason (optional)" value="${esc(citeRejDraft[n.id] || "")}" aria-label="Reason for rejecting (optional)"${ro}><button class="mini primary" data-lrejok${ro}>Reject</button><button class="mini" data-lrejno>Cancel</button></div>` : ""}
+        ${open ? `<div class="lwho">${(back[k] || []).length ? `Cited by ${back[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${(back[k] || []).length && (fwd[k] || []).length ? " · " : ""}${(fwd[k] || []).length ? `Cites ${fwd[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${k.startsWith("W") ? ` · <a href="https://openalex.org/${esc(k)}" target="_blank" rel="noopener">OpenAlex ↗</a>` : ""}</div>` : ""}</li>`; }).join("")}</ol>
+    ${Object.keys(rej).length ? `<details class="lrejd"><summary>Rejected · ${Object.keys(rej).length}</summary><ul class="lrows">${Object.entries(rej).map(([k, r]) => `<li><span class="lt">${esc((workInfo[k] || {}).title || r.title || k)}${r.reason ? ` <span class="muted">· ${esc(r.reason)}</span>` : ""}</span><button class="mini ladd" data-lunrej="${esc(k)}"${ro} title="Put it back on the list">Undo</button></li>`).join("")}</ul></details>` : ""}</div>`;
 }
 GATE_NOTE.search = "A title-and-abstract query (words, \"phrases\", AND, OR, NOT, brackets). As you type it is checked against this project's papers (an approximation: OpenAlex stems words a little more). Search asks OpenAlex once (about $0.001) how many works match and for the top ones; + add puts a work into this project. Not run with the flow.";
 const searchChk = {}, searchRes = {}, searchBusy = {}, searchAdded = {};
@@ -2009,7 +2013,25 @@ function bindNode(el, n) {
       const a = (attrList || []).find(x => x.id === s.value); n.attribute = s.value; if (a) { n.attrName = a.name; if (!n.title || n.title === n.attrNameOld) n.title = a.name; n.attrNameOld = a.name; } n.editedAt = now(); })); }
   }
   if (n.kind === "cites") {
-    el.querySelectorAll(".lc select, .lc button, .lc a").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+    el.querySelectorAll(".lc select, .lc button, .lc a, .lc input, .lc summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+    const titleOf = k => (workInfo[k] || {}).title || ((citeDataBy[(n.direction || "backward") === "backward" ? 0 : 1] || {}).info || {})[k]?.name || k;
+    const reject = (k, reason) => {
+      citeRej[n.id] = null; citeRejDraft[n.id] = "";
+      change(() => { n.rejected = { ...(n.rejected || {}), [k]: { title: titleOf(k), ...(reason ? { reason } : {}), at: now(), by: window.FLOWM_USER || "me" } }; });
+      const t = titleOf(k);
+      setStatusAct(`Rejected “${t.length > 50 ? t.slice(0, 50) + "…" : t}”${reason ? " (" + reason + ")" : ""} · tap to undo`, () => unreject(k));
+    };
+    const unreject = k => { change(() => { const r = { ...(n.rejected || {}) }; delete r[k]; if (Object.keys(r).length) n.rejected = r; else delete n.rejected; }); setStatus("Back on the list"); };
+    el.querySelectorAll("[data-lrej]").forEach(b => b.onclick = () => { citeRej[n.id] = citeRej[n.id] === b.dataset.lrej ? null : b.dataset.lrej; citeRejDraft[n.id] = ""; render();
+      const i = document.querySelector(`.node[data-id="${n.id}"] [data-lrejwhy]`); if (i) i.focus(); });
+    const why = el.querySelector("[data-lrejwhy]");
+    if (why) {
+      why.addEventListener("input", () => { citeRejDraft[n.id] = why.value; });
+      why.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); reject(citeRej[n.id], why.value.trim()); } if (e.key === "Escape") { citeRej[n.id] = null; render(); } });
+    }
+    const ok = el.querySelector("[data-lrejok]"); if (ok) ok.onclick = () => reject(citeRej[n.id], (why ? why.value : "").trim());
+    const no = el.querySelector("[data-lrejno]"); if (no) no.onclick = () => { citeRej[n.id] = null; render(); };
+    el.querySelectorAll("[data-lunrej]").forEach(b => b.onclick = () => unreject(b.dataset.lunrej));
     const t = el.querySelector("[data-ltop]"); if (t) t.addEventListener("change", () => change(() => { n.topN = +t.value; }));
     const dsel = el.querySelector("[data-ldir]"); if (dsel) dsel.addEventListener("change", () => change(() => { n.direction = dsel.value; n.editedAt = now(); }));
     el.querySelectorAll("[data-lw]").forEach(b => b.onclick = () => { citesOpen[n.id] = citesOpen[n.id] === b.dataset.lw ? null : b.dataset.lw; render(); });
