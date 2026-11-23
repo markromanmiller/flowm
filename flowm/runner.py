@@ -147,6 +147,8 @@ def passes(edge, src, res):
     if a is None:
         return False
     port = edge.get("port")
+    if src["kind"] == "sheet":                         # a Sheet column (col:<id>): fires when the paper's cell is filled
+        return bool(str((a.get("cells") or {}).get(str(port or "")[4:]) or "").strip())
     if src["kind"] in ("manual", "fulltext"):          # your answer at a Manual or Full text node
         v = a.get("value")
         if src.get("answerKind") == "full text" or src["kind"] == "fulltext":
@@ -336,6 +338,8 @@ def main():
             if nid in seen:
                 return True
             n = nodes[nid]
+            if n["kind"] == "sheet":                       # your cells: known now, filled or not
+                return True
             if n["kind"] in GATES:
                 return all(settled(e["from"], seen + (nid,)) for e in ins_of(nid))
             return nid in res or not reach(nid)
@@ -374,8 +378,14 @@ def main():
                 return ("\n\n".join(states), f"each answer of {src_n.get('code', key)}", states)
             if not settled(key):
                 return None
-            parts = [f"{nodes[e['from']].get('code', '')} {nodes[e['from']].get('title') or nodes[e['from']].get('question', '')}:\n"
-                     f"{answer_text(nodes[e['from']], res.get(e['from']))}" for e in order(ins_of(key)) if (e["from"] in res or nodes[e["from"]]["kind"] in ("map", "attr")) and reach(e["from"])]
+            def part(e):
+                m = nodes[e["from"]]
+                if m["kind"] == "sheet":                   # one column of a Sheet: its cell, under the column's name
+                    col = next((c for c in m.get("columns") or [] if "col:" + c.get("id", "") == e.get("port")), {})
+                    return f"{m.get('code', '')} {col.get('name', '')}:\n{str((res[e['from']].get('cells') or {}).get(col.get('id'), '')).strip()}"
+                return f"{m.get('code', '')} {m.get('title') or m.get('question', '')}:\n{answer_text(m, res.get(e['from']))}"
+            parts = [part(e) for e in order(ins_of(key)) if reach(e["from"]) and (
+                     passes(e, nodes[e["from"]], res) if nodes[e["from"]]["kind"] == "sheet" else e["from"] in res or nodes[e["from"]]["kind"] in ("map", "attr"))]
             return ("\n\n".join(parts), f"concatenated {nodes[key].get('code', key)}") if parts else ("", f"concatenated {nodes[key].get('code', key)} (empty)")
 
         def item_state(src_n, it):
@@ -404,7 +414,7 @@ def main():
             a = (manual.get(nid) or {}).get(p["id"])
             if n["kind"] == "fulltext" and fulltext.has(p["id"]):   # full text on file
                 res[nid] = {"manual": True, "value": "got", "status": "ready", "onFile": True}
-            elif n["kind"] in ("manual", "fulltext") and a and a.get("status") != "converting":
+            elif n["kind"] in ("manual", "fulltext", "sheet") and a and a.get("status") != "converting":
                 res[nid] = {"manual": True, **a}
             elif n["kind"] == "manual" and n.get("defaultAnswer") and (n.get("answerKind") or "yes/no") in ("yes/no", "choice"):
                 res[nid] = {"manual": True, "value": n["defaultAnswer"], "isDefault": True}   # unanswered: passes on its default port
@@ -413,13 +423,13 @@ def main():
                 res[nid] = old[nid]
         for _ in range(6):                                         # rounds: each asks what can be asked now
             for nid in nodes:
-                if nid not in res and nodes[nid]["kind"] not in GATES and nodes[nid]["kind"] not in ("manual", "fulltext"):
+                if nid not in res and nodes[nid]["kind"] not in GATES and nodes[nid]["kind"] not in ("manual", "fulltext", "sheet"):
                     a = cached(nid)
                     if a:
                         res[nid] = a
             groups = {}
             for nid, n in nodes.items():
-                if nid in res or n["kind"] in GATES or n["kind"] in ("manual", "fulltext") or nid not in allowed:
+                if nid in res or n["kind"] in GATES or n["kind"] in ("manual", "fulltext", "sheet") or nid not in allowed:
                     continue
                 src = source_of(n)
                 if n["kind"] == "extract" and not reach(nid):

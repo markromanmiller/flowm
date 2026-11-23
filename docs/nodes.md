@@ -24,6 +24,7 @@ rough, from OpenRouter's reported prices in late 2026.
 |---|---|---|
 | **Manual** (`manual`) | Papers that reach it wait in its queue. Answer kinds: yes/no, choice, text, full text. **Board** view: circle cards and name groups; the group names become the options. A default answer lets unanswered papers pass. | per answer kind; choice also has `answer` |
 | **Full text** (`fulltext`) | Papers without full text wait for a PDF: upload one per paper, or a batch that FlowM matches to papers (GROBID header + first page). The text is extracted with GROBID. | `got`, `cannot` |
+| **Sheet** (`sheet`) | A little spreadsheet: the papers that reach it are the rows (with nothing wired in, every paper); **+ column** adds a column of free text; a column's name is edited in its header, ✕ deletes it (and its cells, after asking). Cells are saved with Manual answers (`manual/answers`: node → paper → `{cells: {column id: text}}`); Enter moves down a column. A Concatenate node wired from a column reads that cell, headed by the column's name. | one per column (`col:<column id>`), carrying that column's text; fires for papers whose cell is filled |
 
 ## Structure (no model call)
 

@@ -279,6 +279,24 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .canvas.lod-low .port { font-size: 15px; }
 .node.jev { background: var(--jev-bg); color: var(--jev-fg); border-color: var(--jev-border); --field: var(--jev-field); }
 .node.extract { background: var(--ext-bg); color: var(--ext-fg); border-color: var(--ext-border); --field: var(--ext-field); }
+.node.sheet { background: var(--panel); color: var(--fg); border: 2px solid var(--accent); --field: var(--canvas); width: 720px; height: 520px; }
+.sw.sheet { background: var(--accent) !important; }
+.node.sheet .shnote { padding: 0 12px 6px; font: 12px var(--sans); color: var(--muted); }
+.node.sheet .shbd { margin: 0 10px 40px; border: 1px solid var(--line); border-radius: 6px; }
+.node.sheet table { border-collapse: separate; border-spacing: 0; font: 13px var(--sans); min-width: 100%; }
+.node.sheet th, .node.sheet td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 0; vertical-align: middle; }
+.node.sheet thead th { position: sticky; top: 0; background: var(--panel); z-index: 2; }
+.node.sheet th.pp { position: sticky; left: 0; background: var(--panel); z-index: 1; text-align: left; font-weight: 500; padding: 4px 8px; width: 190px; min-width: 190px; max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node.sheet thead th.pp { z-index: 3; color: var(--muted); font-weight: 600; }
+.node.sheet th.pp b { font-family: var(--mono); font-size: 11.5px; margin-right: 4px; }
+.node.sheet .colh { display: flex; align-items: center; gap: 2px; padding-right: 3px; }
+.node.sheet .colh input { font-weight: 600; }
+.node.sheet th.addc { border-right: 0; padding: 3px 6px; white-space: nowrap; }
+.node.sheet td input, .node.sheet .colh input { width: 100%; min-width: 130px; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 5px 7px; }
+.node.sheet td input:focus, .node.sheet .colh input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--field); }
+.node.sheet td.filled { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.node.sheet .shempty { padding: 14px; color: var(--muted); font: 13px var(--sans); }
+@media (pointer: coarse) { .node.sheet td input, .node.sheet .colh input { font-size: 16px; } }
 .node.multi { box-shadow: 6px 6px 0 -1.5px var(--ext-bg), 6px 6px 0 0 var(--ext-border), 12px 12px 0 -1.5px var(--ext-bg), 12px 12px 0 0 var(--ext-border); }
 .node.target-ok { outline: 3px solid var(--ok); outline-offset: 2px; }
 .node.edited .hd .tag-edit { display: inline; }
@@ -431,7 +449,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
         <div class="findres" id="findRes"></div></div>
       <div class="sec"><span>Add a node</span><div class="grid2">
         <button id="addNoul">Jev yes/no</button><button id="addChoice">Jev choice</button>
-        <button id="addExtract">Extraction</button><button id="addConcat" title="Joins the answers wired into it, grouped by paper">Concatenate</button><button id="addSketch" title="A placeholder: title and free notes, no call">Sketch</button><button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Map</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Rank</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
+        <button id="addExtract">Extraction</button><button id="addConcat" title="Joins the answers wired into it, grouped by paper">Concatenate</button><button id="addSketch" title="A placeholder: title and free notes, no call">Sketch</button><button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the papers that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Map</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Rank</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
         <button id="addAnd" title="Passes only when every arrow into it fires">And</button><button id="addJoin" title="Passes when any arrow into it fires">Or</button></div>
         <span style="text-transform:none;letter-spacing:0;font:12px var(--sans)">Or double-tap empty canvas, or drag from a port to empty canvas.</span></div>
       <div class="sec"><span>View</span><div class="grid2"><button id="toggleInactive" title="Inactive nodes are not run; show them to edit or reactivate">Show inactive</button></div></div>
@@ -469,7 +487,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 </div>
 <script>
 const FLOW_DOC = "flows/flow", RUN_DOC = "runs/latest", REQ_DOC = "runs/request";
-const KINDS = { noul: "Jev yes/no", choice: "Jev choice", extract: "Extraction", join: "Or", and: "And", concat: "Concatenate", sketch: "Sketch", source: "Papers", manual: "Manual", map: "Map", fulltext: "Full text", rank: "Rank", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list" };
+const KINDS = { noul: "Jev yes/no", choice: "Jev choice", extract: "Extraction", join: "Or", and: "And", concat: "Concatenate", sketch: "Sketch", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Map", fulltext: "Full text", rank: "Rank", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list" };
 const isManual = n => !!n && (n.kind === "manual" || n.kind === "fulltext");          // a node you answer, not a model
 const mkind = n => n.kind === "fulltext" ? "full text" : (n.answerKind || "yes/no");
 const defaultOf = n => n && n.kind === "manual" && n.defaultAnswer && ["yes/no", "choice"].includes(mkind(n)) && portsOf(n).some(p => p.key === n.defaultAnswer && p.key !== "value") ? n.defaultAnswer : null;   // unanswered papers pass on this port
@@ -751,6 +769,7 @@ function portsOf(n) {
   if (n.kind === "rank") return [{ key: "order", label: "order", cls: "" }];
   if (n.kind === "attr") return [{ key: "text", label: "text", cls: "" }];
   if (n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist") return [];     // wire to a Manual or Full text node: orders its queue, never gates
+  if (n.kind === "sheet") return (n.columns || []).map(c => ({ key: "col:" + c.id, label: c.name || "(unnamed)", cls: "" }));
   if (isManual(n)) {
     const k = mkind(n);
     if (k === "yes/no") return [{ key: "yes", label: "Yes", cls: "yes" }, { key: "no", label: "No", cls: "no" }];
@@ -839,7 +858,7 @@ function drawEdges(temp) {
   document.querySelectorAll(".viewer").forEach(x => x.remove());
   for (const e of flow.edges) {                    // a see-through section of each wire that carries a value
     const src = nodeById(e.from), dst = nodeById(e.to);
-    if (!src || !dst || hiddenNode(src) || hiddenNode(dst) || !VALUE_PORTS.includes(e.port)) continue;
+    if (!src || !dst || hiddenNode(src) || hiddenNode(dst) || !isValuePort(e.port)) continue;
     const a = portPoint(e.from, e.port), b = inPoint(e.to), dy = Math.max(40, Math.abs(b.y - a.y) / 2);
     const mx = (a.x + 3 * a.x + 3 * b.x + b.x) / 8, my = (a.y + 3 * (a.y + dy) + 3 * (b.y - dy) + b.y) / 8;
     const grain = edgeGrain(e), v = document.createElement("div");
@@ -858,6 +877,8 @@ function drawEdges(temp) {
 // Which nodes a paper reaches is worked out here from the stored answers and the current arrows and thresholds,
 // so rewiring needs no new calls. Rules match the runner: arrows into a question from one node are alternatives,
 // arrows from different nodes must all fire; a route node passes when any arrow into it fires.
+const sheetCell = (r, port) => String((((r || {}).cells) || {})[String(port || "").slice(4)] || "").trim();   // a Sheet's cell for a col:<id> port
+const sheetCol = (n, port) => (n.columns || []).find(c => "col:" + c.id === port) || {};
 function arrowFires(e, res, seen, memo) {
   const src = nodeById(e.from); if (!src) return false;
   if (src.kind === "map") {                          // fires when an arrow into the map fires on a port that maps to this one
@@ -866,6 +887,7 @@ function arrowFires(e, res, seen, memo) {
   }
   if (GATE(src.kind)) return reaches(src.id, res, seen, memo);
   const a = res[src.id] || (defaultOf(src) ? { manual: true, value: defaultOf(src), isDefault: true } : null); if (!a || !reaches(src.id, res, seen, memo)) return false;
+  if (src.kind === "sheet") return !!sheetCell(a, e.port);
   if (isManual(src)) { const k = mkind(src);
     if (k === "full text") return e.port === "got" ? a.value === "got" && a.status === "ready" : a.value === "cannot";
     if (k === "text") return !!String(a.value || "").trim();
@@ -992,7 +1014,8 @@ function arrowFor(colors) {     // an arrowhead per colour set; two colours spli
   }
   return `url(#${id})`;
 }
-const VALUE_PORTS = ["answered", "text", "papers", "value"];      // wires that carry a value, not just yes/no or an option
+const VALUE_PORTS = ["answered", "text", "papers", "value"];
+const isValuePort = port => VALUE_PORTS.includes(port) || String(port || "").startsWith("col:");     // col:<id>: a Sheet column      // wires that carry a value, not just yes/no or an option
 const openViewers = new Set();
 function edgeValue(e, src, pid) {                 // {ok, head, lines} for one paper on one wire
   const p = (run.papers || []).find(x => x.id === pid), res = (run.results || {})[pid] || {};
@@ -1001,6 +1024,7 @@ function edgeValue(e, src, pid) {                 // {ok, head, lines} for one p
   if (src.kind === "map") { const v = mapValues(src, res); return { ok: v.length > 0, head: v.join(", ") || "no match", lines: [] }; }
   if (src.kind === "attr") { const v = attrValsFor(src, pid); return v == null ? { ok: false, head: "loading…", lines: [] } : { ok: v.length > 0, head: v.length ? v[0] : "none", lines: v.slice(1) }; }
   if (src.kind === "concat") { const t = concatText(src, pid) || ""; return { ok: !!t.trim(), head: t.trim() ? t.trim().split("\n")[0] : "empty", lines: t.trim().split("\n").slice(1).filter(Boolean) }; }
+  if (src.kind === "sheet") { const v = sheetCell(res[src.id], e.port); return { ok: !!v, head: v || "empty", lines: [] }; }
   const r = res[src.id]; if (!r) return { ok: false, head: isManual(src) ? "waiting for you" : "not asked yet", lines: [] };
   if (r.manual) return { ok: true, head: String(r.value), lines: r.note ? [r.note] : [] };
   if (src.kind === "choice") { const c = r.perItem ? [...new Set(r.perItem.map(it => it.choice))] : [r.choice]; return { ok: c.some(Boolean), head: c.filter(Boolean).join(", ") || "none", lines: [] }; }
@@ -1026,10 +1050,11 @@ function concatSource(n) {
 }
 function concatText(n, pid) {
   const res = (run && run.results && run.results[pid]) || {}, reached = reachedFor(pid);
-  const ins = flow.edges.filter(e => e.to === n.id).map(e => nodeById(e.from)).filter(Boolean).sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  const ins = flow.edges.filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m).sort((a, b) => (a.m.y - b.m.y) || (a.m.x - b.m.x));
   const txt = (m, a) => m.kind === "attr" ? (attrValsFor(m, pid) || []).join("\n") || "none" : m.kind === "map" ? mapValues(m, res).join(", ") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
     : m.kind === "choice" ? String(a.choice) : m.multi ? (a.items || []).map(i => "- " + i.text).join("\n") : String(a.answer);
-  return ins.filter(m => (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id)).map(m => `${m.code} ${m.title || ""}:\n${txt(m, res[m.id])}`).join("\n\n") || "(nothing yet)";
+  return ins.filter(({ e, m }) => m.kind === "sheet" ? reached.has(m.id) && !!sheetCell(res[m.id], e.port) : (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id))
+    .map(({ e, m }) => m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetCell(res[m.id], e.port)}` : `${m.code} ${m.title || ""}:\n${txt(m, res[m.id])}`).join("\n\n") || "(nothing yet)";
 }
 function focusFor(n, pid) {
   const res = (run && run.results && run.results[pid]) || {}, r = res[n.id], reached = reachedFor(pid).has(n.id);
@@ -1438,7 +1463,7 @@ function manualQueue(n) {        // papers that reach this Manual node: waiting 
 function whyHtml(n, pid) {        // what came in on each wire, so you can see why this paper is here
   return flow.edges.filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => {
     const src = nodeById(e.from); let v = "";
-    if (VALUE_PORTS.includes(e.port)) { const ev = edgeValue(e, src, pid); v = ev.head + (ev.lines.length ? ": " + ev.lines.slice(0, 4).join("; ") : ""); }
+    if (isValuePort(e.port)) { const ev = edgeValue(e, src, pid); v = ev.head + (ev.lines.length ? ": " + ev.lines.slice(0, 4).join("; ") : ""); }
     else if (!GATE(src.kind)) { const f = focusFor(src, pid); v = f.list ? f.list.slice(0, 4).join("; ") : f.t; }
     else v = e.port;
     return `<div class="why"><b>${esc(src.code || "")}</b> ${esc(src.title || "")} <span class="muted">→</span> ${esc(v)}</div>`;
@@ -1521,7 +1546,7 @@ function cardInput(n, pid) {          // what came in on the wires for this pape
   for (const e of flow.edges.filter(e => e.to === n.id && nodeById(e.from))) {
     const src = nodeById(e.from);
     if (src.kind === "source") continue;
-    if (VALUE_PORTS.includes(e.port)) { const ev = edgeValue(e, src, pid); if (ev.ok) out.push(src.kind === "concat" ? [ev.head, ...ev.lines].join("\n") : ev.lines.length ? ev.lines.join("\n") : ev.head); }
+    if (isValuePort(e.port)) { const ev = edgeValue(e, src, pid); if (ev.ok) out.push(src.kind === "concat" ? [ev.head, ...ev.lines].join("\n") : ev.lines.length ? ev.lines.join("\n") : ev.head); }
     else if (!GATE(src.kind)) { const f = focusFor(src, pid); out.push(f.list ? f.list.join("\n") : f.t); }
   }
   return out.filter(Boolean).join("\n\n");
@@ -1859,7 +1884,69 @@ function bindManual(el, n) {
   };
   el.querySelectorAll(".mq input, .mq textarea, .mq button, .mq label, .mq select, .mq summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
 }
+const sheetRows = n => ((run && run.papers) || []).map((p, i) => ({ p, i })).filter(({ p }) => reachedFor(p.id).has(n.id));
+function sheetHtml(n) {
+  const ro = canWrite ? "" : " disabled", cols = n.columns || [], ans = manualAns[n.id] || {}, rows = sheetRows(n);
+  const wired = flow.edges.some(e => e.to === n.id && !isOrderWire(e));
+  let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS.sheet}</span><span class="sp"></span>
+    <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
+    <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
+    <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
+    <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
+    <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${wired ? "the papers that reach it" : "every paper: wire something in to narrow it"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port</div>
+    <div class="bd shbd">`;
+  if (!run || !run.papers || !run.papers.length) h += `<div class="shempty">No papers yet.</div>`;
+  else {
+    h += `<table><thead><tr><th class="pp">Paper</th>${cols.map(c => `<th><div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div></th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
+    h += rows.map(({ p, i }) => { const c = (ans[p.id] || {}).cells || {};
+      return `<tr><th class="pp" title="${esc(p.title)}"><b>P${i + 1}</b>${esc(p.title)}</th>${cols.map(col => `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><input type="text" data-cell="${p.id}|${col.id}" value="${esc(c[col.id] || "")}" aria-label="P${i + 1}, ${esc(col.name)}"${ro}></td>`).join("")}<td></td></tr>`; }).join("");
+    h += `</tbody></table>`;
+    if (!rows.length) h += `<div class="shempty">No paper reaches it yet.</div>`;
+  }
+  h += `</div><div class="ports">${portsOf(n).map(p => `<span class="port${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="This column's text, for papers whose cell is filled. Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("") || `<span class="muted">add a column to get ports</span>`}</div>`;
+  return h;
+}
+let sheetSaveT = null;
+function sheetSave() { clearTimeout(sheetSaveT); sheetSaveT = setTimeout(() => saveManual(true), 600); }
+function setCell(n, pid, cid, v) {                // cells live in manual/answers: {node: {paper: {cells: {column: text}}}}
+  const by = manualAns[n.id] = manualAns[n.id] || {}, cells = { ...((by[pid] || {}).cells || {}) };
+  if (String(v).trim()) cells[cid] = v; else delete cells[cid];
+  if (Object.keys(cells).length) by[pid] = { cells, at: now(), by: window.FLOWM_USER || "me" }; else delete by[pid];
+  remerge();
+}
+function bindSheet(el, n) {
+  const edit = fn => { if (!canWrite) return; fn(); n.editedAt = now(); flow.updated = now(); queueSave(); };   // as a card's text fields do
+  el.querySelectorAll(".shbd input, .shbd button").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  el.querySelectorAll("[data-colname]").forEach(x => {
+    x.addEventListener("focus", pushHistory, { once: true });
+    x.addEventListener("input", () => edit(() => { const c = (n.columns || []).find(c => c.id === x.dataset.colname); if (c) c.name = x.value; }));
+    x.addEventListener("change", () => render());                      // the port's label follows
+    x.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); x.blur(); } });
+  });
+  const add = el.querySelector("[data-coladd]");
+  if (add) add.onclick = () => { const id = uid("c"); change(() => { n.columns = [...(n.columns || []), { id, name: "Column " + ((n.columns || []).length + 1) }]; });
+    const i = document.querySelector(`.node[data-id="${n.id}"] [data-colname="${id}"]`); if (i) { i.focus(); i.select(); } };
+  el.querySelectorAll("[data-coldel]").forEach(b => b.onclick = () => {
+    const id = b.dataset.coldel, col = (n.columns || []).find(c => c.id === id) || {}, by = manualAns[n.id] || {};
+    const filled = Object.values(by).filter(a => String(((a || {}).cells || {})[id] || "").trim()).length;
+    if (filled && !confirm(`Delete the column “${col.name || "(unnamed)"}” and its ${filled} filled ${filled === 1 ? "cell" : "cells"}?`)) return;
+    change(() => { n.columns = (n.columns || []).filter(c => c.id !== id); flow.edges = flow.edges.filter(e => !(e.from === n.id && e.port === "col:" + id)); });
+    if (filled) { for (const pid of Object.keys(by)) setCell(n, pid, id, ""); saveManual(true); render(); }
+    setStatus(`Deleted the column “${col.name || "(unnamed)"}”${filled ? ` and ${filled} ${filled === 1 ? "cell" : "cells"}` : ""}`);
+  });
+  el.querySelectorAll("[data-cell]").forEach(x => {
+    const [pid, cid] = x.dataset.cell.split("|");
+    x.addEventListener("input", () => { setCell(n, pid, cid, x.value); x.parentElement.classList.toggle("filled", !!x.value.trim()); sheetSave(); });
+    x.addEventListener("change", () => { clearTimeout(sheetSaveT); saveManual(true); requestAnimationFrame(drawEdges); });
+    x.addEventListener("keydown", e => {                          // Enter / Shift+Enter: the same column, next / previous row
+      if (e.key !== "Enter") return; e.preventDefault();
+      const all = [...el.querySelectorAll(`[data-cell$="|${cid}"]`)], i = all.indexOf(x), t = all[i + (e.shiftKey ? -1 : 1)];
+      if (t) { t.focus(); t.select(); } else x.blur();
+    });
+  });
+}
 function nodeHtml(n) {
+  if (n.kind === "sheet") return sheetHtml(n);
   if (isManual(n)) return manualHtml(n);
   if (GATE(n.kind)) return joinHtml(n);
   const ro = canWrite ? "" : " disabled";
@@ -1913,6 +2000,9 @@ function nodeHtml(n) {
 function render() {
   if (!flow) return;
   if (runRaw) remerge();
+  const af = document.activeElement, keepNode = af && af.closest && af.closest(".node.sheet");
+  const keep = keepNode && (af.dataset.cell || af.dataset.colname) ? { node: keepNode.dataset.id, sel: af.dataset.cell ? `[data-cell="${af.dataset.cell}"]` : `[data-colname="${af.dataset.colname}"]`,
+    v: af.value, a: af.selectionStart, b: af.selectionEnd, cell: af.dataset.cell } : null;
   const box = $("items"); box.innerHTML = "";
   $("empty").hidden = !!flow.nodes.length; if (!flow.nodes.length) $("empty").firstElementChild.textContent = "No questions yet. Add one with the buttons above.";
   const papers = (run && run.papers) || [];
@@ -1924,14 +2014,17 @@ function render() {
     const el = document.createElement("div");
     const edited = run && n.editedAt && run.ranAt && tms(n.editedAt) > tms(run.ranAt);
     if (focusReached && !focusReached.has(n.id)) el.classList.add("dim");
-    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : "") : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
+    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
     el.dataset.id = n.id; el.style.left = n.x + "px"; el.style.top = n.y + "px";
     el.innerHTML = nodeHtml(n);
     linkBadge(el, n);
     if (!canWrite) el.querySelectorAll("textarea").forEach(t => t.disabled = true);
-    bindNode(el, n); if (isManual(n)) bindManual(el, n); box.appendChild(el);
+    bindNode(el, n); if (isManual(n)) bindManual(el, n); if (n.kind === "sheet") bindSheet(el, n); box.appendChild(el);
   }
   if (!$("runPanel").hidden) runPanel();
+  if (keep) { const x = document.querySelector(`.node[data-id="${keep.node}"] ${keep.sel}`);
+    if (x) { if (x.value !== keep.v) { x.value = keep.v; if (keep.cell) { const [pid, cid] = keep.cell.split("|"), n = nodeById(keep.node); if (n) { setCell(n, pid, cid, keep.v); sheetSave(); } } }
+             x.focus({ preventScroll: true }); try { x.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
   box.querySelectorAll("textarea").forEach(grow);
   requestAnimationFrame(() => { collapseChips(); holdSizes(); drawEdges(); });
   updateButtons(); inactiveLabel();
@@ -2216,12 +2309,13 @@ function addNode(kind, at, link) {
   if (kind === "citelist") Object.assign(n, { title: "", text: "" });
   if (kind === "map") Object.assign(n, { title: "Invert", map: [{ in: "yes", out: "no" }, { in: "no", out: "yes" }] });
   if (kind === "fulltext") Object.assign(n, { code: "F" + (flow.nodes.filter(x => x.kind === "fulltext").length + 1), title: "Get the full text" });
+  if (kind === "sheet") Object.assign(n, { code: "W" + (flow.nodes.filter(x => x.kind === "sheet").length + 1), columns: [{ id: uid("c"), name: "Column 1" }] });
   if (kind === "manual") Object.assign(n, { code: "M" + (flow.nodes.filter(x => x.kind === "manual").length + 1), answerKind: "yes/no" });
   if (kind === "extract") Object.assign(n, { target: "", multi: false, itemFields: [], quotes: true, input: "full text", model: "deepseek/deepseek-v4.1-flash" });
   if (GATE(kind)) Object.assign(n, { code: GATE_CODE[kind] + (flow.nodes.filter(x => x.kind === kind).length + 1), x: Math.round(c.x - (kind === "sketch" ? 220 : 140)) });
   if (!canWrite) { setStatus("Can't add: this page is read-only for you right now", true); return; }
   const used = new Set(flow.nodes.map(x => x.code));                 // a code nobody has yet
-  for (let i = 1; used.has(n.code); i++) n.code = (GATE_CODE[kind] || "N") + (flow.nodes.length + i);
+  for (let i = 1; used.has(n.code); i++) n.code = (GATE_CODE[kind] || (kind === "sheet" ? "W" : "N")) + (flow.nodes.length + i);
   if (at) { n.x = Math.round(c.x - (kind === "sketch" ? 220 : GATE(kind) ? 140 : 300)); n.y = Math.round(c.y); }        // top centre where you let go or tapped
   change(() => { flow.nodes.push(n); if (link) flow.edges.push({ id: uid("e"), from: link.from, port: link.port, to: n.id }); });
   if (at) { setStatus(`Added ${n.code}${link ? " after " + ((nodeById(link.from) || {}).code || "") : ""}`); const t = document.querySelector(`.node[data-id="${n.id}"] .ttl`); if (t && view.k >= READABLE) t.focus(); }
@@ -2240,7 +2334,7 @@ function freeSpot(n) {                // the free place nearest the middle of th
   n.x = Math.round(c[0] - w / 2); n.y = Math.round(c[1] - h / 2); render();
 }
 const MENU_ITEMS = [["noul", "Jev yes/no", "jev"], ["choice", "Jev choice", "jev"], ["extract", "Extraction", "extract"],
-                    ["concat", "Concatenate", "join"], ["and", "And", "join"], ["join", "Or", "join"], ["sketch", "Sketch", "sketch"], ["source", "Papers", "join"], ["manual", "Manual", "manual"], ["map", "Map", "join"], ["fulltext", "Full text", "manual"], ["rank", "Rank", "join"], ["attr", "Attribute", "join"], ["cluster", "Cluster", "join"], ["cites", "Citations", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"]];
+                    ["concat", "Concatenate", "join"], ["and", "And", "join"], ["join", "Or", "join"], ["sketch", "Sketch", "sketch"], ["source", "Papers", "join"], ["manual", "Manual", "manual"], ["sheet", "Sheet", "sheet"], ["map", "Map", "join"], ["fulltext", "Full text", "manual"], ["rank", "Rank", "join"], ["attr", "Attribute", "join"], ["cluster", "Cluster", "join"], ["cites", "Citations", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"]];
 function closeMenu(redraw = true) {            // closing the menu also drops the arrow left hanging from a port
   const had = document.querySelectorAll(".menu"); had.forEach(m => m.remove());
   if (had.length && redraw && !linkDrag) drawEdges();
@@ -2340,7 +2434,7 @@ async function copyHere(p, id) {
 }
 $("findQ").addEventListener("focus", findLoad);
 $("findQ").addEventListener("input", () => { findLoad(); findShow(); });
-$("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addSource").onclick = () => addNode("source"); $("addManual").onclick = () => addNode("manual"); $("addMap").onclick = () => addNode("map"); $("addFulltext").onclick = () => addNode("fulltext"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addCites").onclick = () => addNode("cites"); $("addSearch").onclick = () => addNode("search"); $("addCitelist").onclick = () => addNode("citelist");
+$("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addSource").onclick = () => addNode("source"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addFulltext").onclick = () => addNode("fulltext"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addCites").onclick = () => addNode("cites"); $("addSearch").onclick = () => addNode("search"); $("addCitelist").onclick = () => addNode("citelist");
 function inactiveLabel() { const k = flow ? flow.nodes.filter(n => n.inactive).length : 0; $("toggleInactive").textContent = (showInactive ? "Hide" : "Show") + " inactive" + (k ? ` (${k})` : ""); }
 $("toggleInactive").onclick = () => { showInactive = !showInactive; try { localStorage.setItem("flowm-show-inactive", showInactive ? "1" : "0"); } catch {} render(); };
 $("showJson").onclick = () => {
