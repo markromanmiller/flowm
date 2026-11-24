@@ -19,6 +19,10 @@ Extraction answers are also written to the project's set as Trunky statements (f
 the call the node's text makes, each item of a many-answer extraction as its own item, whose id goes on the item in
 runs/latest. When a new call answers a paper, the earlier call's answer moves to the answer's "old" list, which the
 node's "old" port carries.
+
+Pairs nodes make one item per ordered pair of papers reaching them (ids in the set, flowm/calls.py pair_ids); a Fill
+node fills its template in for each pair. Which papers pair up is known only once every paper's gates are, so questions
+reading a Fill are asked in a last pass over the papers that reach a Pairs node.
 """
 import datetime as dt, json, os, re, sys, urllib.request
 from pathlib import Path
@@ -223,7 +227,7 @@ def main():
         if n["kind"] in ASKED_WITH:
             n["model"] = config.model_of(n)
     flow["edges"] = [e for e in flow["edges"] if nodes.get(e["from"], {}).get("kind") != "rank"]   # a Rank's order wire sorts a queue on the page; it never gates
-    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match")        # rank: ordered on the page, no call
+    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match", "pairs", "fill")        # rank: ordered on the page, no call
     norm = lambda v: str(v if v is not None else "").strip().lower()
 
     allowed = set(nodes)                                      # --nodes: ask only these and what they wait on
@@ -268,6 +272,9 @@ def main():
         c = next((e["from"] for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "concat"), None)
         if c:
             return ("concat", c)
+        c = next((e["from"] for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "fill"), None)
+        if c and n["kind"] in ("noul", "choice"):          # a Fill node: once per pair, reading the pair's filled-in text
+            return ("fill", c)
         c = next((e["from"] for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "attr"), None)
         if c:                                              # an Attribute node wired in: the question reads that attribute
             return ("attritems", c) if n["kind"] in ("noul", "choice") and attr_items(nodes[c]) else ("attr", c)
@@ -305,9 +312,43 @@ def main():
         from . import attrs
         item_values = attrs.ItemValues()
     attr_label = lambda n: attr_names.get(n.get("attribute"), n.get("attrName") or "attribute")
+    by_id = {q["id"]: q for q in PAPERS}
+    fill_vals = store.values(list(by_id)) if any(n["kind"] == "fill" for n in nodes.values()) else {}
+    fill_names = {v.lower(): k for k, v in store.names().items()} if fill_vals else {}
+
+    def slot(pid, name):
+        """One slot of a Fill template: a paper's title, abstract, or any attribute it has in the store, by name."""
+        q, key = by_id.get(pid) or {}, name.strip().lower()
+        if key in ("title", "abstract"):
+            return str(q.get(key) or "").strip() or "none"
+        a = fill_names.get(key) or fill_names.get("the" + key)
+        return "; ".join((fill_vals.get(pid) or {}).get(a, [])) or "none"
+
+    def fill_text(n, it):
+        return re.sub(r"\{\s*(first|next)\.([^{}]+?)\s*\}", lambda m: slot(it[m.group(1)], m.group(2)), str(n.get("template") or ""))
+
+    pairs_of = lambda nid: next((e["from"] for e in ins_of(nid) if nodes[e["from"]]["kind"] == "pairs"), None)   # the Pairs node a Fill reads
+
+    def pair_mates(nid, pid):
+        """The papers paper pid pairs with at Pairs node nid: every other paper that reaches it, in project order."""
+        return [q["id"] for q in PAPERS if q["id"] != pid and nid in reached.get(q["id"], [])]
+
+    def pairs_stale():
+        """Papers whose pairs at some Pairs node were made before the set of papers reaching it changed."""
+        out = []
+        for nid, n in nodes.items():
+            if n["kind"] != "pairs":
+                continue
+            for q in PAPERS:
+                if nid in reached.get(q["id"], []) and ((results.get(q["id"]) or {}).get(nid) or {}).get("pairsWith") != pair_mates(nid, q["id"]) \
+                        and q not in out:
+                    out.append(q)
+        return out
     run_t0, save_ms = _time.perf_counter(), []
     print("@progress " + json.dumps({"done": 0, "total": len(todo_papers), "elapsedS": 0}), flush=True)
-    for i_paper, p in enumerate(todo_papers):
+    queue, i_paper, redone = list(todo_papers), -1, False
+    while i_paper + 1 < len(queue):
+        i_paper += 1; p = queue[i_paper]
         paper_t0, calls0 = _time.perf_counter(), calls
         old = results.get(p["id"], {})
         def attr_vals(n, p=p):
@@ -364,7 +405,7 @@ def main():
             k = nodes[nid]["kind"]
             if k in ("source", "cluster", "search", "citelist"):       # papers' source; a cluster, search or citation list (views on the page): always passes
                 return True
-            if k in ("join", "concat", "map", "rank", "match"):     # match: your links between old and current items (on the page)
+            if k in ("join", "concat", "map", "rank", "match", "pairs", "fill"):     # match: your links between old and current items (on the page)
                 return any(fires(e, seen) for e in ins)
             if k in ("attr", "cites"):                                # an attribute of the paper: passes what reaches it; alone, every paper
                 return not ins or any(fires(e, seen) for e in ins)
@@ -425,6 +466,11 @@ def main():
                           f"{attr_label(a_n)}: {'; '.join(item_values.get(a_n.get('attribute'), it.get('id'))) or 'none'}"
                           for it in items_of(*ai)] if reach(key) else []
                 return ("\n\n".join(states), f"{attr_label(a_n)} ({a_n.get('code', key)}) of each answer of {ex_n.get('code', ai[1])}", states)
+            if kind == "fill":                         # one Jev state per pair: the Fill node's template, filled in for it
+                if key not in res:
+                    return ("", f"{nodes[key].get('code', key)} (not reached)", []) if settled(key) and not reach(key) else None
+                states = [it["text"] for it in res[key]["items"]]
+                return ("\n\n".join(states), f"{nodes[key].get('code', key)} filled in for each pair of {nodes.get(pairs_of(key), {}).get('code', '?')}", states)
             if kind in ("items", "olditems"):          # one Jev state per answer of a multi-answer extraction
                 if not settled(key):
                     return None
@@ -505,6 +551,20 @@ def main():
             if nid not in allowed and nid in old:
                 res[nid] = old[nid]
         for _ in range(6):                                         # rounds: each asks what can be asked now
+            for nid, n in nodes.items():                           # Pairs: one item per other paper reaching it (ids in the set)
+                if n["kind"] == "pairs" and nid not in res and settled(nid) and reach(nid):
+                    mates = pair_mates(nid, p["id"])
+                    try:
+                        ids = C.pair_ids(PROJECT, [(p["id"], q) for q in mates])
+                    except Exception as ex:                    # the pairs still count; they just have no ids
+                        print(f"  couldn't write {n.get('code')}'s pairs as statements: {ex}", flush=True)
+                        ids = [None] * len(mates)
+                    res[nid] = {"items": [{"id": i, "first": p["id"], "next": q, "text": f"{p['title']} → {by_id[q]['title']}"}
+                                          for i, q in zip(ids, mates)], "pairsWith": mates}
+            for nid, n in nodes.items():                           # Fill: each pair's text, from the template
+                pr = pairs_of(nid) if n["kind"] == "fill" else None
+                if pr and nid not in res and pr in res and reach(nid):
+                    res[nid] = {"items": [{**it, "pair": it["text"], "text": fill_text(n, it)} for it in res[pr]["items"]]}
             for nid in nodes:
                 if nid not in res and nodes[nid]["kind"] not in GATES and nodes[nid]["kind"] not in ("manual", "fulltext", "sheet"):
                     a = cached(nid)
@@ -515,10 +575,12 @@ def main():
                 if nid in res or n["kind"] in GATES or n["kind"] in ("manual", "fulltext", "sheet") or nid not in allowed:
                     continue
                 src = source_of(n)
+                if src[0] == "fill" and not redone:
+                    continue                                        # pairs may still change: asked in the last pass
                 if n["kind"] == "extract" and not reach(nid):
                     continue                                        # extraction runs only where its gates pass
                 got = text_for(src)
-                if got is None or (src[0] in ("concat", "items", "olditems", "attr", "attritems") and not got[0]):
+                if got is None or (src[0] in ("concat", "items", "olditems", "attr", "attritems", "fill") and not got[0]):
                     continue                                        # its concatenation waits, or has nothing in it
                 fam = "jev" if n["kind"] in ("noul", "choice") else "extract"
                 groups.setdefault((fam, src, config.model_of(n)), {"nodes": [], "text": got})["nodes"].append(n)
@@ -526,13 +588,15 @@ def main():
                 break
             for (fam, src, _model), g in groups.items():
                 text, used = g["text"][:2]
-                if src[0] in ("items", "olditems", "attritems"):   # one Jev call per answer; all questions on that answer share it
+                if src[0] in ("items", "olditems", "attritems", "fill"):   # one Jev call per answer (or pair); all questions on it share it
                     per = {n["id"]: [] for n in g["nodes"]}
-                    for st, it in zip(g["text"][2], items_of(*attr_items(nodes[src[1]])) if src[0] == "attritems" else items_of(src[0], src[1])):
+                    its = res[src[1]]["items"] if src[0] == "fill" else items_of(*attr_items(nodes[src[1]])) if src[0] == "attritems" else items_of(src[0], src[1])
+                    for st, it in zip(g["text"][2], its):
                         r, c = jev_round(g["nodes"], st, used)
                         cost += c; calls += 1
                         for nid, a in r.items():
-                            per[nid].append({**{k: v for k, v in a.items() if k != "input"}, "text": it.get("text")})
+                            per[nid].append({**{k: v for k, v in a.items() if k != "input"}, "text": it.get("pair") or it.get("text"),
+                                             **{k: it[k] for k in ("id", "first", "next") if it.get(k)}})
                     for n in g["nodes"]:
                         ps = per[n["id"]]
                         res[n["id"]] = {"perItem": ps, "noul": max((x.get("noul") or 0 for x in ps), default=0) if n["kind"] == "noul" else None,
@@ -552,8 +616,15 @@ def main():
         paper_s = _time.perf_counter() - paper_t0
         ms = save(); save_ms.append(ms)
         print(f"  timing: paper {paper_s:.1f}s ({calls - calls0} calls), save {ms:.0f} ms", flush=True)
-        print("@progress " + json.dumps({"done": i_paper + 1, "total": len(todo_papers), "elapsedS": round(_time.perf_counter() - run_t0, 1),
+        print("@progress " + json.dumps({"done": i_paper + 1, "total": len(queue), "elapsedS": round(_time.perf_counter() - run_t0, 1),
                                          "paper": p["title"][:80], "calls": calls, "cost": round(cost, 5), "saveMs": round(ms)}), flush=True)
+        if i_paper + 1 == len(queue) and not redone:   # pairs are final once every paper's gates are known: ask about them now
+            redone = True
+            again = [q for q in queue if any(nodes[x]["kind"] == "pairs" for x in reached.get(q["id"], []))]
+            again += [q for q in pairs_stale() if q not in again]    # and papers whose pairs changed because others did
+            if again:
+                print(f"pairs: {len(again)} paper{'s' if len(again) != 1 else ''} again, now that the pairs are known", flush=True)
+                queue += again
     if not todo_papers:
         save()
     if save_ms:

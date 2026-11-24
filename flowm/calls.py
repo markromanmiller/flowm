@@ -21,6 +21,10 @@ MINTED = {   # FlowM's own terms that this module mints in the vocabulary set th
                     "Its criterion sits on this statement as theOptionCriterion.",
     "theOptionCriterion": "Placed on an aFieldOption statement (by its handle): what counts as that option, verbatim.",
     "ExtractedItem": "One item a many-answer FlowM extraction returned, when the extraction names no component of its own.",
+    "FlowMPair": "An ordered pair of two different papers, made by a FlowM Pairs node: theFirst, then theNext. The same two "
+                 "papers the other way round are another pair.",
+    "theFirst": "Placed on a FlowMPair: the pair's first paper.",
+    "theNext": "Placed on a FlowMPair: the pair's second paper (the one after theFirst).",
 }
 u = lambda: str(uuid.uuid4())
 utc_now = lambda: dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
@@ -170,3 +174,25 @@ def record(project, n, call, pid, answer):
     if st:
         store.write(store.project(project)["set"], st, f"FlowM: {n.get('code') or n['id']}'s answer for one paper.")
     return made
+
+
+def pair_ids(project, pairs):
+    """The FlowMPair item for each (first, next) of papers, in order: the one already in the sets, or a new one written
+    to the project's set. A pair is the same item in every project."""
+    rows, by_ent, ids = _index()
+    comp, first, nxt = (_term(x, ids, "") for x in ("FlowMPair", "theFirst", "theNext"))
+    have = {}
+    for e in {r["entity"] for r in rows if r["attribute"] == store.COMPONENT and r["value"] == comp}:
+        f = next((r["value"] for r in by_ent.get(e, []) if r["attribute"] == first), None)
+        x = next((r["value"] for r in by_ent.get(e, []) if r["attribute"] == nxt), None)
+        if f and x:
+            have.setdefault((f, x), e)
+    st, out = [], []
+    for f, x in pairs:
+        if (f, x) not in have:
+            m = have[(f, x)] = u()
+            st += [(store.COMPONENT, m, comp, "uuid"), (first, m, f, "uuid"), (nxt, m, x, "uuid")]
+        out.append(have[(f, x)])
+    if st:
+        store.write(store.project(project)["set"], st, f"FlowM: {len(st) // 3} new pair{'s' if len(st) > 3 else ''} of papers.")
+    return out
