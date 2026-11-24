@@ -223,7 +223,7 @@ def main():
         if n["kind"] in ASKED_WITH:
             n["model"] = config.model_of(n)
     flow["edges"] = [e for e in flow["edges"] if nodes.get(e["from"], {}).get("kind") != "rank"]   # a Rank's order wire sorts a queue on the page; it never gates
-    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist")        # rank: ordered on the page, no call
+    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match")        # rank: ordered on the page, no call
     norm = lambda v: str(v if v is not None else "").strip().lower()
 
     allowed = set(nodes)                                      # --nodes: ask only these and what they wait on
@@ -247,11 +247,21 @@ def main():
     ins_of = lambda nid: [e for e in flow["edges"] if e["to"] == nid]
     order = lambda es: sorted(es, key=lambda e: (nodes[e["from"]].get("y", 0), nodes[e["from"]].get("x", 0)))
 
+    def match_src(nid):
+        """The multi-answer extraction a Match node links the items of (its current items are what it passes on)."""
+        return next((e["from"] for e in ins_of(nid) if nodes[e["from"]]["kind"] == "extract" and nodes[e["from"]].get("multi")
+                     and e.get("port") in ("answered", "old")), None)
+
     def attr_items(n):
-        """(port kind, extraction id) when an Attribute node reads the items of a multi-answer extraction wired into it."""
-        e = next((e for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "extract" and nodes[e["from"]].get("multi")
-                  and e.get("port") in ("answered", "old")), None)
-        return ("items" if e["port"] == "answered" else "olditems", e["from"]) if e else None
+        """(port kind, extraction id) when an Attribute node reads the items of a multi-answer extraction wired into it
+        (straight, or through a Match node: then the extraction's current items)."""
+        for e in ins_of(n["id"]):
+            m = nodes[e["from"]]
+            if m["kind"] == "extract" and m.get("multi") and e.get("port") in ("answered", "old"):
+                return ("items" if e["port"] == "answered" else "olditems", e["from"])
+            if m["kind"] == "match" and match_src(m["id"]):
+                return ("items", match_src(m["id"]))
+        return None
 
     def source_of(n):
         """What a question reads: a concatenation node wired into it, else the paper (title + abstract or full text)."""
@@ -263,6 +273,10 @@ def main():
             return ("attritems", c) if n["kind"] in ("noul", "choice") and attr_items(nodes[c]) else ("attr", c)
         it = next((e for e in ins_of(n["id"]) if n["kind"] in ("noul", "choice") and nodes[e["from"]].get("multi")
                    and nodes[e["from"]]["kind"] == "extract" and e.get("port") in ("answered", "old")), None)
+        if not it and n["kind"] in ("noul", "choice"):    # straight from a Match node: once per current item
+            mm = next((e["from"] for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "match" and match_src(e["from"])), None)
+            if mm:
+                return ("items", match_src(mm))
         return ("items" if it["port"] == "answered" else "olditems", it["from"]) if it else ("paper", n.get("input") or ("full text" if n["kind"] == "extract" else "title + abstract"))
 
     import time as _time
@@ -350,7 +364,7 @@ def main():
             k = nodes[nid]["kind"]
             if k in ("source", "cluster", "search", "citelist"):       # papers' source; a cluster, search or citation list (views on the page): always passes
                 return True
-            if k in ("join", "concat", "map", "rank"):
+            if k in ("join", "concat", "map", "rank", "match"):     # match: your links between old and current items (on the page)
                 return any(fires(e, seen) for e in ins)
             if k in ("attr", "cites"):                                # an attribute of the paper: passes what reaches it; alone, every paper
                 return not ins or any(fires(e, seen) for e in ins)

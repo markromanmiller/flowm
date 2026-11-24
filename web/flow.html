@@ -279,6 +279,32 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .canvas.lod-low .port { font-size: 15px; }
 .node.jev { background: var(--jev-bg); color: var(--jev-fg); border-color: var(--jev-border); --field: var(--jev-field); }
 .node.extract { background: var(--ext-bg); color: var(--ext-fg); border-color: var(--ext-border); --field: var(--ext-field); }
+.node.match { background: var(--panel); color: var(--fg); border: 2px solid var(--accent); --field: var(--canvas); width: 760px; height: 600px; }
+.sw.match { background: var(--accent) !important; }
+.node.match .mxnote { padding: 0 12px 6px; font: 12px/1.4 var(--sans); color: var(--muted); }
+.node.match .mxpick { display: flex; gap: 8px; align-items: center; padding: 0 12px 8px; font: 13px var(--sans); }
+.node.match .mxpick select { flex: 1 1 auto; min-width: 0; font: inherit; padding: 4px 6px; background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; }
+.node.match .mxpick .mxleft { color: var(--muted); white-space: nowrap; } .node.match .mxpick .mxleft.ok { color: var(--yes); }
+.node.match .mxbd { margin: 0 10px 40px; position: relative; }
+.node.match .mxgrid { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 96px; padding: 4px 2px 10px; }
+.node.match .mxcol { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.node.match .mxh { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 2px 4px; }
+.node.match .mxk { position: relative; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; background: var(--canvas); font: 12.5px/1.35 var(--sans); }
+.node.match .mxk b { display: block; font-weight: 600; font-size: 13px; }
+.node.match .mxk span.t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
+.node.match .mxk.todo { border-color: var(--accent); border-style: dashed; }
+.node.match .mxk.sp { border-style: dashed; background: transparent; }
+.node.match .mxk.sp b { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.node.match .mxdot { position: absolute; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--panel); border: 2px solid var(--fg); cursor: crosshair; touch-action: none; z-index: 2; }
+.node.match .mxcol.L .mxdot { right: -9px; } .node.match .mxcol.R .mxdot { left: -9px; }
+.node.match .mxdot.on { background: var(--fg); } .node.match .mxdot.armed { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); }
+.node.match svg.mxl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
+.node.match svg.mxl path.ln { fill: none; stroke: var(--fg); stroke-width: 2; }
+.node.match svg.mxl path.ln.gone { stroke: var(--no); stroke-dasharray: 5 4; } .node.match svg.mxl path.ln.new { stroke: var(--yes); stroke-dasharray: 5 4; }
+.node.match svg.mxl path.hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.node.match svg.mxl path.hit:hover + path.ln, .node.match svg.mxl path.ln.hover { stroke-width: 4; }
+.node.match svg.mxl path.tmp { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
+.node.match .mxempty { padding: 12px; color: var(--muted); font: 13px var(--sans); }
 .node.sheet { background: var(--panel); color: var(--fg); border: 2px solid var(--accent); --field: var(--canvas); width: 720px; height: 520px; }
 .sw.sheet { background: var(--accent) !important; }
 .node.sheet .shnote { padding: 0 12px 6px; font: 12px var(--sans); color: var(--muted); }
@@ -456,7 +482,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
         <div class="findres" id="findRes"></div></div>
       <div class="sec"><span>Add a node</span><div class="grid2">
         <button id="addNoul">Jev yes/no</button><button id="addChoice">Jev choice</button>
-        <button id="addExtract">Extraction</button><button id="addConcat" title="Joins the answers wired into it, grouped by paper">Concatenate</button><button id="addSketch" title="A placeholder: title and free notes, no call">Sketch</button><button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the papers that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Map</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Rank</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
+        <button id="addExtract">Extraction</button><button id="addConcat" title="Joins the answers wired into it, grouped by paper">Concatenate</button><button id="addSketch" title="A placeholder: title and free notes, no call">Sketch</button><button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the papers that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Map</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Rank</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addMatch" title="Link an extraction's old results to its current items, paper by paper: which old item became which, and what was added or deleted">Match</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
         <button id="addAnd" title="Passes only when every arrow into it fires">And</button><button id="addJoin" title="Passes when any arrow into it fires">Or</button></div>
         <span style="text-transform:none;letter-spacing:0;font:12px var(--sans)">Or double-tap empty canvas, or drag from a port to empty canvas.</span></div>
       <div class="sec"><span>View</span><div class="grid2"><button id="toggleInactive" title="Inactive nodes are not run; show them to edit or reactivate">Show inactive</button></div></div>
@@ -501,22 +527,25 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 </div>
 <script>
 const FLOW_DOC = "flows/flow", RUN_DOC = "runs/latest", REQ_DOC = "runs/request";
-const KINDS = { noul: "Jev yes/no", choice: "Jev choice", extract: "Extraction", join: "Or", and: "And", concat: "Concatenate", sketch: "Sketch", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Map", fulltext: "Full text", rank: "Rank", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list" };
+const KINDS = { noul: "Jev yes/no", choice: "Jev choice", extract: "Extraction", join: "Or", and: "And", concat: "Concatenate", sketch: "Sketch", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Map", fulltext: "Full text", rank: "Rank", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", match: "Match" };
 const isManual = n => !!n && (n.kind === "manual" || n.kind === "fulltext");          // a node you answer, not a model
 const mkind = n => n.kind === "fulltext" ? "full text" : (n.answerKind || "yes/no");
 const defaultOf = n => n && n.kind === "manual" && n.defaultAnswer && ["yes/no", "choice"].includes(mkind(n)) && portsOf(n).some(p => p.key === n.defaultAnswer && p.key !== "value") ? n.defaultAnswer : null;   // unanswered papers pass on this port
-const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "source" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "cites" || k === "search" || k === "citelist";       // routing nodes: no call of their own
+const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "source" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "cites" || k === "search" || k === "citelist" || k === "match";       // routing nodes: no call of their own
 const GATE_NOTE = { join: "Passes when any arrow into it fires. No call.", and: "Passes only when every arrow into it fires. No call.",
   concat: "Joins the answers of the nodes wired into it, in top-to-bottom order. A question wired from here reads this text instead of the paper.",
   sketch: "A placeholder for a step not built yet. No call: it passes whatever reaches it.",
   source: "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection." };
-const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", source: "P", map: "T", rank: "K", attr: "V", cluster: "X", cites: "L", search: "Q", citelist: "B" };
+const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", source: "P", map: "T", rank: "K", attr: "V", cluster: "X", cites: "L", search: "Q", citelist: "B", match: "H" };
 GATE_NOTE.attr = "Passes one attribute on as text, read from the store in data/sets: of the paper, or, wired from a multi-answer extraction, of each of its items (one value per item, and the items carry on down the wire). Wire its text into a Manual node, a concatenation or a question. With nothing wired in, every paper passes. No call.";
 const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for papers
-function attrItemWire(n) {      // the wire bringing a multi-answer extraction's items into an Attribute node, if any
-  return n && n.kind === "attr" ? flow.edges.find(e => e.to === n.id && (e.port === "answered" || e.port === "old") && (nodeById(e.from) || {}).kind === "extract" && nodeById(e.from).multi) : null;
+function attrItemWire(n) {      // the wire bringing a multi-answer extraction's items into an Attribute node (straight, or through a Match node), if any
+  return n && n.kind === "attr" ? flow.edges.find(e => e.to === n.id && ((e.port === "answered" || e.port === "old") && (nodeById(e.from) || {}).kind === "extract" && nodeById(e.from).multi
+                                                                        || (nodeById(e.from) || {}).kind === "match" && matchSource(nodeById(e.from)))) : null;
 }
-function attrScope(n) { const w = attrItemWire(n); return w ? `&src=${encodeURIComponent(w.from)}&port=${w.port}` : ""; }
+function attrItemSrc(n) { const w = attrItemWire(n), m = w && nodeById(w.from); return !m ? null : m.kind === "match" ? matchSource(m) : m; }   // the extraction whose items it reads
+function attrScope(n) { const w = attrItemWire(n); if (!w) return ""; const m = nodeById(w.from);
+  return m.kind === "match" ? `&src=${encodeURIComponent(matchSource(m).id)}&port=answered` : `&src=${encodeURIComponent(w.from)}&port=${w.port}`; }
 let papersKey = null;                            // the paper list the store data below was read for
 function papersFresh() {                         // a paper was added since: read attributes and citations again
   const ps = (run && run.papers) || [], k = ps.length + ":" + (ps.length ? ps[ps.length - 1].id : "");
@@ -541,7 +570,7 @@ function attrValsFor(n, pid) {                   // values for one paper: its ow
   return vs.map(v => v.join(" · ") || "none");
 }
 function attrBody(n) {
-  const got = loadAttrs(n), w = attrItemWire(n), of = w ? nodeById(w.from) : null;
+  const got = loadAttrs(n), w = attrItemWire(n), of = w ? attrItemSrc(n) : null;
   const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [], list = got || [];
   const cur = list.find(a => a.id === n.attribute), num = pid => papers.findIndex(p => p.id === pid) + 1;
   const total = w ? papers.reduce((k, p) => k + itemsOn(w, p.id).filter(it => it.id).length, 0) : papers.length;
@@ -813,6 +842,7 @@ function portsOf(n) {
   if (n.kind === "attr") return [{ key: "text", label: "text", cls: "" }];
   if (n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist") return [];     // wire to a Manual or Full text node: orders its queue, never gates
   if (n.kind === "sheet") return (n.columns || []).map(c => ({ key: "col:" + c.id, label: c.name || "(unnamed)", cls: "" }));
+  if (n.kind === "match") return [{ key: "items", label: "items", cls: "" }];
   if (isManual(n)) {
     const k = mkind(n);
     if (k === "yes/no") return [{ key: "yes", label: "Yes", cls: "yes" }, { key: "no", label: "No", cls: "no" }];
@@ -952,7 +982,7 @@ function reaches(nid, res, seen = [], memo = {}) {
   const n = nodeById(nid); if (!n || n.inactive || seen.includes(nid)) return false;
   const s2 = [...seen, nid], ins = flow.edges.filter(e => e.to === nid && !s2.includes(e.from) && !isOrderWire(e));
   let ok;
-  if (n.kind === "join" || n.kind === "concat" || n.kind === "map" || n.kind === "rank") ok = ins.some(e => arrowFires(e, res, s2, memo));
+  if (n.kind === "join" || n.kind === "concat" || n.kind === "map" || n.kind === "rank" || n.kind === "match") ok = ins.some(e => arrowFires(e, res, s2, memo));
   else if (n.kind === "attr" || n.kind === "cites") ok = !ins.length || ins.some(e => arrowFires(e, res, s2, memo));     // alone, every paper passes
   else if (n.kind === "source" || n.kind === "cluster" || n.kind === "search" || n.kind === "citelist") ok = true;
   else if (n.kind === "sketch") ok = !ins.length || ins.some(e => arrowFires(e, res, s2, memo));   // passes anything; with nothing wired in, always
@@ -994,11 +1024,14 @@ function itemSource(n) {
   const e = flow.edges.find(x => x.to === n.id && x.port === "answered" && (nodeById(x.from) || {}).kind === "extract" && nodeById(x.from).multi);
   if (e) return nodeById(e.from);
   const a = flow.edges.find(x => x.to === n.id && attrItemWire(nodeById(x.from)));     // through an Attribute node reading items
-  return a ? nodeById(attrItemWire(nodeById(a.from)).from) : null;
+  if (a) return attrItemSrc(nodeById(a.from));
+  const m = flow.edges.find(x => x.to === n.id && (nodeById(x.from) || {}).kind === "match");      // straight from a Match node: its current items
+  return m ? matchSource(nodeById(m.from)) : null;
 }
 function unitOf(n) {
   if (n.kind === "extract" && n.multi) return "paper × " + (n.target || "item");
   const src = itemSource(n); if (src) return "paper × " + (src.target || "item");
+  if (n.kind === "match") { const m = matchSource(n); return m ? "paper × " + (m.target || "item") : "paper"; }
   const w = (n.kind === "attr" || isManual(n)) && flow.edges.find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && edgeGrain(e).length > 1);
   if (w) return edgeGrain(w).join(" × ");
   if (n.kind === "concat") return "group by " + (n.groupBy || "paper");
@@ -1062,6 +1095,7 @@ function grainColor(target) {
 function edgeGrain(e) {          // what one unit on this wire is: only an extraction's "each answer" carries items
   const src = nodeById(e.from);
   if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return edgeGrain(w); }
+  if (src && src.kind === "match") { const m = matchSource(src); return ["paper", (m && m.target) || "item"]; }
   if (src && src.kind === "extract" && e.port === "old") return src.multi ? ["paper", "call", src.target || "item"] : ["paper", "call"];
   if (src && src.kind === "extract" && src.multi && e.port === "answered") return ["paper", src.target || "item"];
   return ["paper"];
@@ -1692,6 +1726,8 @@ function itemWire(n) {       // a wire bringing one unit per item (an extraction
 }
 function itemsOn(e, pid) {   // the items one paper sends down such a wire
   const via = nodeById(e.from), w = attrItemWire(via);
+  if (via && via.kind === "match") { const L = matchLinks(via, pid);       // the current items, each with the old items linked to it
+    return matchItems(via, pid).cur.map(it => ({ ...it, from: L.filter(k => k[1] === it.id && k[0] !== "added").map(k => k[0]) })); }
   if (w) return itemsOn(w, pid).map(it => { const v = attrValsOf(via, it.id);     // through an Attribute node: the item, with that attribute
     return { id: it.id, text: it.text, [via.attrName || "attribute"]: v == null ? "loading…" : v.join(" · ") || "none" }; });
   const a = (((run && run.results) || {})[pid] || {})[e.from] || {};
@@ -1710,7 +1746,11 @@ function boardUnits(n) {     // the board's cards: papers, or one per item (id =
   });
   return { units, noId, of: (nodeById(e.from).target || "item") };
 }
-function unitAns(n, u) { const a = (manualAns[n.id] || {})[u.pid]; return u.item ? a && a.items && a.items[u.id] : a; }
+function unitAns(n, u) {      // an item's own answer, else (wired through a Match node) the answer of an old item linked to it
+  const a = (manualAns[n.id] || {})[u.pid]; if (!u.item) return a;
+  const own = a && a.items && a.items[u.id]; if (own || !a || !a.items) return own;
+  const f = (u.item.from || []).map(id => a.items[id]).find(x => x && x.value); return f ? { ...f, carried: true } : undefined;
+}
 function unitText(n, u) {    // a card's text: what came in for the paper, or the item's answer and fields
   if (!u.item) return cardInput(n, u.pid);
   const it = u.item, f = Object.entries(it).filter(([k, v]) => !["id", "text", "quotes", "theName"].includes(k) && v != null && v !== "").map(([k, v]) => `${k}: ${v}`);
@@ -2087,8 +2127,111 @@ function bindSheet(el, n) {
     });
   });
 }
+
+// ---- Match: an extraction's old items (left) and current items (right) for one paper at a time. A line between an old
+// item's dot (its right side) and a current item's dot (its left side) says they're the same thing; "Added" (left, dot
+// on its right) and "Deleted" (right, dot on its left) account for the rest. Saved with Manual answers
+// (manual/answers: node → paper → {links: [[old item id | "added", current item id | "deleted"], ...]}). Its "items" port
+// carries the current items, each knowing the old items linked to it, so a Manual board wired from it shows an old
+// item's answer on the current item linked to it until that item gets its own.
+GATE_NOTE.match = "Links an extraction's old results to its current items, paper by paper: drag from an old item's dot to the current item it became (one old item can become several, several can become one), or to Deleted; drag from Added to a current item that's new. Every item should be accounted for. Its items port carries the current items; a Manual board wired from it shows an old item's answer on the item it became.";
+const matchPick = {}; let matchArm = null;
+function matchWires(n) {
+  const ins = flow.edges.filter(e => e.to === n.id && !isOrderWire(e) && (nodeById(e.from) || {}).kind === "extract" && nodeById(e.from).multi);
+  return { cur: ins.find(e => e.port === "answered") || null, old: ins.find(e => e.port === "old") || null };
+}
+function matchSource(n) { const w = matchWires(n); return nodeById((w.cur || w.old || {}).from); }
+function matchItems(n, pid) {     // {cur, old}: the paper's current items and old items (each with the call it came from)
+  const w = matchWires(n), res = ((run && run.results) || {})[pid] || {};
+  const curSrc = (w.cur || w.old || {}).from, oldSrc = (w.old || w.cur || {}).from;
+  const cur = curSrc ? ((res[curSrc] || {}).items || []).filter(it => it.id) : [];
+  const old = oldSrc ? ((res[oldSrc] || {}).old || []).flatMap(o => (o.items || []).filter(it => it.id).map(it => ({ ...it, call: o.call }))) : [];
+  return { cur, old };
+}
+const matchLinks = (n, pid) => (((manualAns[n.id] || {})[pid] || {}).links || []);
+function matchLeft(n, pid, its) {  // how many items aren't accounted for yet
+  const L = matchLinks(n, pid), l = new Set(L.map(k => k[0])), r = new Set(L.map(k => k[1]));
+  its = its || matchItems(n, pid);
+  return its.old.filter(it => !l.has(it.id)).length + its.cur.filter(it => !r.has(it.id)).length;
+}
+function matchLink(n, pid, a, b) { // a: an old item or "added"; b: a current item or "deleted"
+  if (a === "added" && b === "deleted") return;
+  let L = matchLinks(n, pid).filter(k => !(k[0] === a && k[1] === b));
+  if (b === "deleted") L = L.filter(k => k[0] !== a); else if (a !== "added") L = L.filter(k => !(k[0] === a && k[1] === "deleted"));
+  if (a === "added") L = L.filter(k => k[1] !== b); else if (b !== "deleted") L = L.filter(k => !(k[0] === "added" && k[1] === b));
+  matchSave(n, pid, [...L, [a, b]]);
+}
+function matchSave(n, pid, L) {
+  const by = manualAns[n.id] = manualAns[n.id] || {};
+  if (L.length) by[pid] = { links: L, at: now(), by: window.FLOWM_USER || "me" }; else delete by[pid];
+  remerge(); saveManual(true); render();
+}
+function matchHtml(n) {
+  const ro = canWrite ? "" : " disabled", src = matchSource(n), w = matchWires(n), papers = (run && run.papers) || [];
+  let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS.match}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
+    <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
+    <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
+    <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
+    <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>`;
+  if (!src) return h + `<div class="mxnote">Wire in a multi-answer extraction's current items (its each-answer port) and its old results.</div><div class="bd"></div><div class="ports">${matchPorts(n)}</div>`;
+  const list = papers.map((p, i) => ({ p, i, its: matchItems(n, p.id) })).filter(x => x.its.cur.length || x.its.old.length);
+  const withOld = list.filter(x => x.its.old.length), left = x => matchLeft(n, x.p.id, x.its);
+  let pick = list.find(x => x.p.id === matchPick[n.id]) || withOld.find(x => left(x)) || withOld[0] || list[0];
+  const todo = withOld.filter(x => left(x)).length;
+  h += `<div class="mxnote">${esc(src.code || "")}'s old results (left) and current items (right). Drag between dots: an old item to what it became, or to Deleted; Added to a current item that's new. ${withOld.length ? `${todo ? `${todo} of ${withOld.length} papers with old results` : `All ${withOld.length} papers with old results`} ${todo ? "still have items to account for" : "are accounted for"}.` : "No paper has old results yet: they appear when the extraction is run again with new text."}${!w.cur || !w.old ? ` (Only ${w.cur ? "the current items are" : "the old results are"} wired in; the other side comes from the same node.)` : ""}</div>`;
+  if (!pick) return h + `<div class="bd"><div class="mxempty">No paper has items yet.</div></div><div class="ports">${matchPorts(n)}</div>`;
+  matchPick[n.id] = pick.p.id;
+  const opts = list.map(x => { const l = left(x); return `<option value="${x.p.id}"${x === pick ? " selected" : ""}>P${x.i + 1} · ${x.its.old.length} old, ${x.its.cur.length} current${x.its.old.length || l ? (l ? ` · ${l} to account for` : " · ✓") : ""} · ${esc(x.p.title.slice(0, 60))}</option>`; }).join("");
+  const l = left(pick), L = matchLinks(n, pick.p.id), on = new Set(L.flat());
+  const arm = id => matchArm && matchArm.node === n.id && matchArm.pid === pick.p.id && matchArm.id === id ? " armed" : "";
+  const card = (it, side) => `<div class="mxk${on.has(it.id) ? "" : " todo"}" title="${esc(it.text || "")}"><b>${esc(it.theName || "item")}</b><span class="t">${esc(it.text || "")}</span><span class="mxdot${on.has(it.id) ? " on" : ""}${arm(it.id)}" data-dot="${it.id}" data-side="${side}" role="button" aria-label="${side === "L" ? "Old" : "Current"} item ${esc(it.theName || "")}: drag to link"></span></div>`;
+  const sp = (id, side, name, what) => `<div class="mxk sp"><b>${name}</b><span class="t">${what}</span><span class="mxdot${on.has(id) ? " on" : ""}${arm(id)}" data-dot="${id}" data-side="${side}" role="button" aria-label="${name}: drag to link"></span></div>`;
+  h += `<div class="mxpick"><select data-mxpaper${ro} aria-label="Paper">${opts}</select><span class="mxleft${l ? "" : " ok"}">${l ? `${l} to account for` : "all accounted for ✓"}</span></div>
+    <div class="bd mxbd"><div class="mxgrid" data-mxgrid="${pick.p.id}"><svg class="mxl" aria-hidden="true"></svg>
+      <div class="mxcol L"><div class="mxh">Old results · ${pick.its.old.length}</div>${pick.its.old.map(it => card(it, "L")).join("") || `<div class="mxempty">none</div>`}${sp("added", "L", "Added", "new in the current call")}</div>
+      <div class="mxcol R"><div class="mxh">Current · ${pick.its.cur.length}</div>${pick.its.cur.map(it => card(it, "R")).join("") || `<div class="mxempty">none</div>`}${sp("deleted", "R", "Deleted", "not in the current call")}</div>
+    </div></div><div class="ports">${matchPorts(n)}</div>`;
+  return h;
+}
+function matchPorts(n) { return portsOf(n).map(p => `<span class="port${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="The current items, each knowing the old items linked to it. Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join(""); }
+function matchDraw(el, n) {        // the lines between linked dots, in the grid's own (unscaled) coordinates
+  const g = el.querySelector("[data-mxgrid]"); if (!g) return;
+  const svg = g.querySelector("svg.mxl"), pid = g.dataset.mxgrid, gr = g.getBoundingClientRect(), k = view.k || 1;
+  const at = (id, side) => { const d = g.querySelector(`[data-dot="${CSS.escape(id)}"][data-side="${side}"]`); if (!d) return null; const r = d.getBoundingClientRect(); return [(r.left + r.width / 2 - gr.left) / k, (r.top + r.height / 2 - gr.top) / k]; };
+  const curve = (a, b) => { const dx = Math.max(30, (b[0] - a[0]) / 2); return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`; };
+  svg.innerHTML = matchLinks(n, pid).map((L, i) => { const a = at(L[0], "L"), b = at(L[1], "R"); if (!a || !b) return "";
+    const d = curve(a, b), cls = L[1] === "deleted" ? " gone" : L[0] === "added" ? " new" : "";
+    return `<path class="hit" d="${d}" data-ln="${i}"><title>Tap to remove this link</title></path><path class="ln${cls}" d="${d}"></path>`; }).join("");
+  svg.querySelectorAll("path.hit").forEach(p => { p.addEventListener("pointerdown", e => e.stopPropagation());
+    p.addEventListener("click", () => { if (!canWrite) return; const L = matchLinks(n, pid).slice(); L.splice(+p.dataset.ln, 1); matchSave(n, pid, L); }); });
+  g._curve = curve; g._at = at;
+}
+function bindMatch(el, n) {
+  const sel = el.querySelector("[data-mxpaper]");
+  if (sel) { sel.addEventListener("pointerdown", e => e.stopPropagation()); sel.onchange = () => { matchPick[n.id] = sel.value; matchArm = null; render(); }; }
+  requestAnimationFrame(() => matchDraw(el, n));
+  const g = el.querySelector("[data-mxgrid]"); if (!g || !canWrite) return;
+  const pid = g.dataset.mxgrid;
+  const join = (x, y) => { const [a, b] = x.side === "L" ? [x.id, y.id] : [y.id, x.id]; matchArm = null; matchLink(n, pid, a, b); };
+  g.querySelectorAll("[data-dot]").forEach(d => d.addEventListener("pointerdown", e => {
+    e.stopPropagation(); e.preventDefault();
+    const from = { id: d.dataset.dot, side: d.dataset.side }, svg = g.querySelector("svg.mxl"), k = view.k || 1;
+    const tmp = document.createElementNS("http://www.w3.org/2000/svg", "path"); tmp.setAttribute("class", "tmp"); svg.appendChild(tmp);
+    let moved = false; const x0 = e.clientX, y0 = e.clientY;
+    const move = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 4) moved = true; if (!moved || !g._at) return;
+      const gr = g.getBoundingClientRect(), a = g._at(from.id, from.side), b = [(ev.clientX - gr.left) / k, (ev.clientY - gr.top) / k];
+      tmp.setAttribute("d", from.side === "L" ? g._curve(a, b) : g._curve(b, a)); };
+    const up = ev => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); tmp.remove();
+      const t = (document.elementFromPoint(ev.clientX, ev.clientY) || {}).closest?.("[data-dot]");
+      if (moved) { if (t && t.dataset.side !== from.side) join(from, { id: t.dataset.dot, side: t.dataset.side }); return; }
+      if (matchArm && matchArm.node === n.id && matchArm.pid === pid && matchArm.side !== from.side) return join(matchArm, from);   // tap, then tap the other side
+      matchArm = matchArm && matchArm.node === n.id && matchArm.id === from.id ? null : { node: n.id, pid, ...from }; render(); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  }));
+}
 function nodeHtml(n) {
   if (n.kind === "sheet") return sheetHtml(n);
+  if (n.kind === "match") return matchHtml(n);
   if (isManual(n)) return manualHtml(n);
   if (GATE(n.kind)) return joinHtml(n);
   const ro = canWrite ? "" : " disabled";
@@ -2158,12 +2301,12 @@ function render() {
     const el = document.createElement("div");
     const edited = ASKED_WITH[n.kind] ? staleAnswers(n) > 0 : run && n.editedAt && run.ranAt && tms(n.editedAt) > tms(run.ranAt);
     if (focusReached && !focusReached.has(n.id)) el.classList.add("dim");
-    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
+    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
     el.dataset.id = n.id; el.style.left = n.x + "px"; el.style.top = n.y + "px";
     el.innerHTML = nodeHtml(n);
     linkBadge(el, n);
     if (!canWrite) el.querySelectorAll("textarea").forEach(t => t.disabled = true);
-    bindNode(el, n); if (isManual(n)) bindManual(el, n); if (n.kind === "sheet") bindSheet(el, n); box.appendChild(el);
+    bindNode(el, n); if (isManual(n)) bindManual(el, n); if (n.kind === "sheet") bindSheet(el, n); if (n.kind === "match") bindMatch(el, n); box.appendChild(el);
   }
   if (!$("runPanel").hidden) runPanel();
   if (keep) { const x = document.querySelector(`.node[data-id="${keep.node}"] ${keep.sel}`);
@@ -2578,7 +2721,7 @@ async function copyHere(p, id) {
 }
 $("findQ").addEventListener("focus", findLoad);
 $("findQ").addEventListener("input", () => { findLoad(); findShow(); });
-$("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addSource").onclick = () => addNode("source"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addFulltext").onclick = () => addNode("fulltext"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addCites").onclick = () => addNode("cites"); $("addSearch").onclick = () => addNode("search"); $("addCitelist").onclick = () => addNode("citelist");
+$("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addSource").onclick = () => addNode("source"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addFulltext").onclick = () => addNode("fulltext"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addMatch").onclick = () => addNode("match"); $("addCites").onclick = () => addNode("cites"); $("addSearch").onclick = () => addNode("search"); $("addCitelist").onclick = () => addNode("citelist");
 function inactiveLabel() { const k = flow ? flow.nodes.filter(n => n.inactive).length : 0; $("toggleInactive").textContent = (showInactive ? "Hide" : "Show") + " inactive" + (k ? ` (${k})` : ""); }
 $("toggleInactive").onclick = () => { showInactive = !showInactive; try { localStorage.setItem("flowm-show-inactive", showInactive ? "1" : "0"); } catch {} render(); };
 $("showJson").onclick = () => {
