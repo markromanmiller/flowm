@@ -552,6 +552,9 @@ function papersFresh() {                         // a paper was added since: rea
   if (k === papersKey) return; const first = papersKey === null; papersKey = k; if (first) return;
   for (const k in attrListAsked) delete attrListAsked[k]; for (const a in attrAsked) delete attrAsked[a]; for (const f in citeAsked) { citeUpd[f] = true; delete citeAsked[f]; }
 }
+function storeFresh() {                          // a run saved answers (new items, new statements): read attributes again
+  for (const k in attrListAsked) delete attrListAsked[k]; for (const a in attrAsked) delete attrAsked[a];
+}
 function loadAttrs(n) {                          // the attribute list: whatever the store records about these papers (or items)
   papersFresh(); const k = attrScope(n); if (attrListAsked[k]) return attrLists[k]; attrListAsked[k] = true;
   fetch("/api/attrs?" + k.slice(1)).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(a => { attrLists[k] = a; if (!busy) render(); }).catch(() => { attrLists[k] = []; });
@@ -3014,7 +3017,7 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     if (pendingAdds) { const a = pendingAdds; pendingAdds = null; window.applyAdditions(a); }
   };
   refs.flow.onSnapshot(s => onFlowSnap(s), e => { clearTimeout(timer); setStatus("Lost the connection (" + e.code + "); reload to reconnect", true); });
-  refs.run.onSnapshot(s => { runRaw = s.exists ? s.data() : null; remerge(); if (flow) render(); }, () => {});
+  refs.run.onSnapshot(s => { const again = runRaw !== null; runRaw = s.exists ? s.data() : null; if (again) storeFresh(); remerge(); if (flow) render(); }, () => {});
   refs.man = db.doc("manual/answers");
   refs.man.onSnapshot(s => { manualAns = (s.exists && s.data()) || {}; remerge(); if (flow && !busy) render(); }, () => {});
   refs.req.onSnapshot(s => { request = s.exists ? s.data() : null; if (flow) render(); }, () => {});
