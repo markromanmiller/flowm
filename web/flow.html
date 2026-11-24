@@ -1828,9 +1828,15 @@ function boardAnswer(n, keys, value) {        // value = a group name, or null t
     if (Object.keys(a.items).length) { a.at = now(); a.by = who; } else delete by[u.pid]; }
   remerge(); saveManual();
 }
+function pinBoard(n, L) {      // grouped cards with no saved position are drawn under their group's lowest placed card, so they'd
+  // jump when another card moves: before a change, keep each where it's drawn now (cards in the unsorted strip still close up)
+  L = L || boardLayout(n); const pos = ((n.board = n.board || {}).pos = (n.board.pos || {}));
+  for (const c of L.cards) if (c.g && !pos[c.p.id]) pos[c.p.id] = { x: Math.round(c.x), y: Math.round(c.y) };
+}
 const keysIn = (n, name) => boardUnits(n).units.filter(u => (unitAns(n, u) || {}).value === name).map(u => u.id);
 function groupCards(n, pids, name, where) {
   name = name.trim(); if (!name || !pids.length) return;
+  pinBoard(n);
   boardAnswer(n, pids, name);
   // cards circled in the unsorted strip leave it, to sit together beside it; cards circled out on the board stay put
   const pos = (n.board && n.board.pos) || {}, fromTray = pids.filter(pid => !pos[pid] || pos[pid].x < BOARD.tray);
@@ -1950,6 +1956,7 @@ function bindBoard(el, n) {
       else if (mid[0] < BOARD.tray) next = null;
       else if (cur) { const g = L.groups.find(g => g.name === cur), near = g.members.some(c => c.p.id !== pid) && blob(g.members.filter(c => c.p.id !== pid).map(c => [c.x, c.y, c.w, c.h]), BOARD.pad + 70);
                       if (near && !inPoly(mid, near)) next = null; }
+      pinBoard(n, L);
       n.board = n.board || {}; (n.board.pos = n.board.pos || {})[pid] = { x: Math.round(x), y: Math.round(y) };
       past.push(dd.before); future = []; flow.updated = now(); queueSave(); updateButtons();
       if (next !== cur) boardAnswer(n, [pid], next);
