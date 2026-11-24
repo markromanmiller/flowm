@@ -1744,7 +1744,7 @@ function itemsOn(e, pid) {   // the items one paper sends down such a wire
   if (via && via.kind === "match") { const L = matchLinks(via, pid);       // the current items, each with the old items linked to it
     return matchItems(via, pid).cur.map(it => ({ ...it, from: L.filter(k => k[1] === it.id && k[0] !== "added").map(k => k[0]) })); }
   if (w) return itemsOn(w, pid).map(it => { const v = attrValsOf(via, it.id);     // through an Attribute node: the item, with that attribute
-    return { id: it.id, text: it.text, [via.attrName || "attribute"]: v == null ? "loading…" : v.join(" · ") || "none" }; });
+    return { id: it.id, text: it.text, theName: it.theName, from: it.from, [via.attrName || "attribute"]: v == null ? "loading…" : v.join(" · ") || "none" }; });   // from: the old items a Match node linked to it
   const a = (((run && run.results) || {})[pid] || {})[e.from] || {};
   return e.port === "old" ? (a.old || []).flatMap(o => o.items || []) : (a.items || []);
 }
