@@ -11,7 +11,7 @@ whose theRemovalTime has passed, and rows with an empty value. To change a value
 
 A project is a review item; its papers are the values of its anInclusion statements, in the order written.
 """
-import csv, datetime as dt, json, threading, uuid
+import csv, datetime as dt, fcntl, json, threading, uuid
 from pathlib import Path
 
 from . import config
@@ -129,15 +129,17 @@ def papers(review):
 def write(set_name, statements, note):
     """Append statements to data/sets/<set_name> with a ProvenanceInfo item (aNote, theRecordedTime) linked from each.
 
-    statements: [(attribute, entity, value, value_type)]; returns their handles."""
+    statements: [(attribute, entity, value, value_type)], or (handle, attribute, entity, value, value_type) when another
+    statement in the batch is about this one; returns their handles. Writers in other processes (the runner) take the
+    same file lock."""
     f = config.SETS / set_name
     prov = str(uuid.uuid4())
     stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     rows = [(str(uuid.uuid4()), COMPONENT, prov, PROVENANCE_INFO, "uuid"), (str(uuid.uuid4()), NOTE, prov, note, "str"),
             (str(uuid.uuid4()), RECORDED, prov, stamp, "str")]
     handles = []
-    for a, e, v, t in statements:
-        h = str(uuid.uuid4())
+    for st in statements:
+        h, a, e, v, t = st if len(st) == 5 else (str(uuid.uuid4()), *st)
         handles.append(h)
         rows.append((h, a, e, v, t))
         rows.append((str(uuid.uuid4()), PROVENANCE, h, prov, "uuid"))
@@ -145,6 +147,7 @@ def write(set_name, statements, note):
         f.parent.mkdir(parents=True, exist_ok=True)
         new = not f.exists()
         with open(f, "a", newline="", encoding="utf-8") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)                 # released when the file closes
             w = csv.writer(fh)
             if new:
                 w.writerow(COLUMNS)

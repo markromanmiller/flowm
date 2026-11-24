@@ -13,13 +13,18 @@ It reads the project's flow (docs/flows__flow.json) and Manual answers (docs/man
 docs/runs__latest.json. A run of some papers replaces only their results and keeps the others. Results: answers, which
 nodes each paper reached, passages with fuzzy-match scores, cost. The server starts runs; "@progress {...}" lines on
 stdout report progress. Models: FLOWM_JEV_MODEL and FLOWM_EXTRACT_MODEL (a node's own Model field isn't used yet).
+
+Extraction answers are also written to the project's set as Trunky statements (flowm/calls.py): each fresh answer under
+the call the node's text makes, each item of a many-answer extraction as its own item, whose id goes on the item in
+runs/latest. When a new call answers a paper, the earlier call's answer moves to the answer's "old" list, which the
+node's "old" port carries.
 """
 import datetime as dt, json, os, re, sys, urllib.request
 from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import config, fulltext, store  # noqa: E402
+from . import calls as C, config, fulltext, store  # noqa: E402
 from . import quotes as Q  # noqa: E402  fuzzy matcher for quoted passages
 
 PROJECT = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--project=")), "") or store.default_project()
@@ -149,6 +154,11 @@ def passes(edge, src, res):
     port = edge.get("port")
     if src["kind"] == "sheet":                         # a Sheet column (col:<id>): fires when the paper's cell is filled
         return bool(str((a.get("cells") or {}).get(str(port or "")[4:]) or "").strip())
+    if src["kind"] == "manual" and isinstance(a.get("items"), dict):   # sorted per item: fires if ANY item has it
+        vs = [str((x or {}).get("value") or "").strip() for x in a["items"].values()]
+        return any(vs) if port in ("value", "answered") or src.get("answerKind") == "text" else port in vs
+    if src["kind"] == "extract" and port == "old":     # the answers of the node's earlier calls
+        return any(o.get("items") if src.get("multi") else str(o.get("answer") or "").strip() for o in a.get("old") or [])
     if src["kind"] in ("manual", "fulltext"):          # your answer at a Manual or Full text node
         v = a.get("value")
         if src.get("answerKind") == "full text" or src["kind"] == "fulltext":
@@ -227,6 +237,7 @@ def main():
     results, reached = dict(prev.get("results", {})), dict(prev.get("reached", {}))
     paper_ran = dict(prev.get("paperRanAt", {}))
     cost, calls = 0.0, 0
+    call_of = {}                                            # node id -> the call its text makes (flowm/calls.py)
     stamp = dt.datetime.now().astimezone().isoformat(timespec="seconds")
     sigs = {nid: sig(n) for nid, n in nodes.items()}
     ins_of = lambda nid: [e for e in flow["edges"] if e["to"] == nid]
@@ -240,9 +251,9 @@ def main():
         c = next((e["from"] for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "attr"), None)
         if c:                                              # an Attribute node wired in: the question reads that attribute
             return ("attr", c)
-        it = next((e["from"] for e in ins_of(n["id"]) if n["kind"] in ("noul", "choice") and nodes[e["from"]].get("multi")
-                   and nodes[e["from"]]["kind"] == "extract" and e.get("port") == "answered"), None)
-        return ("items", it) if it else ("paper", n.get("input") or ("full text" if n["kind"] == "extract" else "title + abstract"))
+        it = next((e for e in ins_of(n["id"]) if n["kind"] in ("noul", "choice") and nodes[e["from"]].get("multi")
+                   and nodes[e["from"]]["kind"] == "extract" and e.get("port") in ("answered", "old")), None)
+        return ("items" if it["port"] == "answered" else "olditems", it["from"]) if it else ("paper", n.get("input") or ("full text" if n["kind"] == "extract" else "title + abstract"))
 
     import time as _time
 
@@ -349,6 +360,8 @@ def main():
                 return "\n".join(attr_vals(n)) or "none"
             if n["kind"] == "map":
                 return ", ".join(map_values(n)) or "none"
+            if a.get("manual") and isinstance(a.get("items"), dict):
+                return "\n".join(f"- {(x or {}).get('label') or k}: {(x or {}).get('value')}" for k, x in a["items"].items()) or "none"
             if a.get("manual"):
                 return str(a.get("value"))
             if a.get("perItem") is not None:
@@ -370,12 +383,12 @@ def main():
                 return text_of(p, key)
             if kind == "attr":
                 return ("\n".join(attr_vals(nodes[key])), f"{attr_label(nodes[key])} ({nodes[key].get('code', key)})")
-            if kind == "items":                        # one Jev state per answer of a multi-answer extraction
+            if kind in ("items", "olditems"):          # one Jev state per answer of a multi-answer extraction
                 if not settled(key):
                     return None
                 src_n = nodes[key]
-                states = [item_state(src_n, it) for it in (res.get(key) or {}).get("items", [])] if reach(key) else []
-                return ("\n\n".join(states), f"each answer of {src_n.get('code', key)}", states)
+                states = [item_state(src_n, it) for it in items_of(kind, key)] if reach(key) else []
+                return ("\n\n".join(states), f"{'each answer' if kind == 'items' else 'each old answer'} of {src_n.get('code', key)}", states)
             if not settled(key):
                 return None
             def part(e):
@@ -383,20 +396,48 @@ def main():
                 if m["kind"] == "sheet":                   # one column of a Sheet: its cell, under the column's name
                     col = next((c for c in m.get("columns") or [] if "col:" + c.get("id", "") == e.get("port")), {})
                     return f"{m.get('code', '')} {col.get('name', '')}:\n{str((res[e['from']].get('cells') or {}).get(col.get('id'), '')).strip()}"
+                if e.get("port") == "old":                  # the node's earlier calls' answers
+                    olds = (res.get(e["from"]) or {}).get("old") or []
+                    body = "\n".join("- " + str(it.get("text")) for o in olds for it in o.get("items") or []) if m.get("multi") else \
+                        "\n".join("- " + str(o.get("answer")) for o in olds)
+                    return f"{m.get('code', '')} {m.get('title') or m.get('question', '')} (earlier answers):\n{body or 'none'}"
                 return f"{m.get('code', '')} {m.get('title') or m.get('question', '')}:\n{answer_text(m, res.get(e['from']))}"
             parts = [part(e) for e in order(ins_of(key)) if reach(e["from"]) and (
-                     passes(e, nodes[e["from"]], res) if nodes[e["from"]]["kind"] == "sheet" else e["from"] in res or nodes[e["from"]]["kind"] in ("map", "attr"))]
+                     passes(e, nodes[e["from"]], res) if nodes[e["from"]]["kind"] == "sheet" or e.get("port") == "old" else e["from"] in res or nodes[e["from"]]["kind"] in ("map", "attr"))]
             return ("\n\n".join(parts), f"concatenated {nodes[key].get('code', key)}") if parts else ("", f"concatenated {nodes[key].get('code', key)} (empty)")
+
+        def items_of(kind, key):
+            a = res.get(key) or {}
+            return a.get("items", []) if kind == "items" else [it for o in a.get("old") or [] for it in o.get("items") or []]
 
         def item_state(src_n, it):
             """What Jev reads for one answer: the paper's title, the answer, its fields, and its passages."""
-            fields = "".join(f"\n{k}: {v}" for k, v in it.items() if k not in ("text", "quotes") and v not in (None, ""))
+            fields = "".join(f"\n{k}: {v}" for k, v in it.items() if k not in ("text", "quotes", "id") and v not in (None, ""))
             quotes = "\n".join(f'- "{q["quote"]}"' for q in it.get("quotes", []) if isinstance(q, dict) and q.get("quote"))
             return (f"Paper: {p['title']}\nOne {src_n.get('target') or 'answer'} this paper reports: {it.get('text')}{fields}" +
                     (f"\nPassages from the paper:\n{quotes}" if quotes else ""))
 
         import hashlib
         h = lambda t: hashlib.sha1(t.encode()).hexdigest()[:12]
+
+        def keep_call(n, a, before):
+            """Write a fresh extraction answer to the project's set under the node's call; give its items their ids;
+            carry the earlier answers (of other calls) in "old"."""
+            try:
+                if n["id"] not in call_of:
+                    call_of[n["id"]] = C.call_for(PROJECT, n)
+                call = call_of[n["id"]]
+                made = C.record(PROJECT, n, call, p["id"], a)
+            except Exception as ex:                         # the answer still counts; the statements didn't get written
+                print(f"  couldn't write {n.get('code')}'s answer as statements: {ex}", flush=True)
+                return {**a, "old": (before or {}).get("old") or []}
+            if made:
+                a = {**a, "items": [{**it, "id": m} for it, m in zip(a.get("items") or [], made)]}
+            olds = list((before or {}).get("old") or [])
+            if before and not before.get("error") and (before.get("call") != call if before.get("call") else before.get("sig") != a.get("sig")) and \
+                    (before.get("items") if n.get("multi") else str(before.get("answer") or "").strip()):
+                olds.append({k: v for k, v in before.items() if k != "old"})
+            return {**a, "call": call, "old": olds}
 
         def cached(nid):
             """A stored answer is reused when its question is worded exactly as when asked and it read the same text."""
@@ -435,7 +476,7 @@ def main():
                 if n["kind"] == "extract" and not reach(nid):
                     continue                                        # extraction runs only where its gates pass
                 got = text_for(src)
-                if got is None or (src[0] in ("concat", "items", "attr") and not got[0]):
+                if got is None or (src[0] in ("concat", "items", "olditems", "attr") and not got[0]):
                     continue                                        # its concatenation waits, or has nothing in it
                 fam = "jev" if n["kind"] in ("noul", "choice") else "extract"
                 groups.setdefault((fam, src), {"nodes": [], "text": got})["nodes"].append(n)
@@ -445,7 +486,7 @@ def main():
                 text, used = g["text"][:2]
                 if src[0] == "items":                      # one Jev call per answer; all questions on that answer share it
                     per = {n["id"]: [] for n in g["nodes"]}
-                    for st, it in zip(g["text"][2], res[src[1]].get("items", [])):
+                    for st, it in zip(g["text"][2], items_of(src[0], src[1])):
                         r, c = jev_round(g["nodes"], st, used)
                         cost += c; calls += 1
                         for nid, a in r.items():
@@ -457,7 +498,11 @@ def main():
                     continue
                 r, c = (jev_round if fam == "jev" else extract_round)(g["nodes"], text, used)
                 cost += c; calls += 1
-                res.update({nid: {**a, "sig": sigs[nid], "inputHash": h(text)} for nid, a in r.items()})
+                for nid, a in r.items():
+                    a = {**a, "sig": sigs[nid], "inputHash": h(text)}
+                    if fam == "extract" and not a.get("error"):
+                        a = keep_call(nodes[nid], a, old.get(nid))
+                    res[nid] = a
         results[p["id"]] = {**{k: v for k, v in old.items() if k not in nodes}, **{k: v for k, v in res.items() if not v.get("isDefault")}}   # defaults aren't answers   # inactive or deleted nodes keep theirs
         reached[p["id"]] = [nid for nid in nodes if reach(nid)]
         paper_ran[p["id"]] = stamp

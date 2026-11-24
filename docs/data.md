@@ -45,6 +45,23 @@ cites), `thePDFLocation`, and `anInclusion` (review → paper: which papers a pr
 attribute on a paper shows up in Attribute nodes; the example has Sereno et al.'s `theCollaborationSpace`,
 `theCollaborationTime`, `theRoleSymmetry`, `theTechnologySymmetry`, `anOutputDevice`, `anInputModality`.
 
+## Calls and answers as statements
+
+Extraction answers are also written to the project's set (`flowm/calls.py`), in the vocabulary of
+`flowm-vocabulary.csv`:
+
+- the node: a `FlowMNode` item with `theFlowMNodeID` (`<project>/<node id>`), `aCall` for each call it has had,
+  `theCurrentCall` and `theLastRunCall`;
+- a call: a `FlowMExtraction` item (tagged `FlowMQuestion`, as `JevNoulCall` is) with `theInstructions`, `theModel`,
+  `theInputSection`, `theQuotePolicy`, and for a many-answer extraction `theItemComponent` and an `anItemField`
+  statement per field (its prompt as `theFieldInstructions` on that statement, options as `aFieldOption`);
+- answers use the call as the attribute: `<call> of <paper> is <answer>`, or `is <item>` for each item; an item has its
+  component, its fields, `theAnswerText`, and `aSupportingQuote` pointing to `VerbatimFromPaper` items (the quote in
+  `theDescription`, its `theQuoteMatchScore`). A single answer's quotes sit on its statement's handle.
+
+Asking the same call of a paper again ends its earlier answers there (`theRemovalTime`); a new call leaves the old
+call's answers in place. A field or item component with a name the store doesn't know yet is minted in the vocabulary.
+
 ## Adding papers
 
 - **From the editor**: an OpenAlex Search node's **+ add** writes a new paper item (title, authors, year, venue, DOI,

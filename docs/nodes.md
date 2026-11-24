@@ -9,7 +9,7 @@ rough, from OpenRouter's reported prices in late 2026.
 |---|---|---|---|
 | **Jev yes/no** (`noul`) | title + abstract, full text, or what's wired in | `yes` / `no` at the node's threshold | All of a paper's Jev questions on the same text share one call: about $0.00003 per paper on an abstract |
 | **Jev choice** (`choice`) | same | one per option, plus `answer` (any option) | same call |
-| **Extraction** (`extract`) | full text by default (falls back to title + abstract), or what's wired in | `answered`; with **multi**, one item per answer and a port per value of an option field | one call per paper and text, about $0.001 on a full text |
+| **Extraction** (`extract`) | full text by default (falls back to title + abstract), or what's wired in | `answered`; with **multi**, one item per answer and a port per value of an option field; **old results** (bottom right): the answers of the node's earlier calls (paper × call × item) | one call per paper and text, about $0.001 on a full text |
 
 - Jev questions have a question, and criteria for each answer (yes/no) or option (choice). Jev returns probabilities.
 - Extraction answers must quote the passages they rely on; each quote gets a fuzzy-match score against the text
@@ -22,7 +22,7 @@ rough, from OpenRouter's reported prices in late 2026.
 
 | Kind | What it does | Ports |
 |---|---|---|
-| **Manual** (`manual`) | Papers that reach it wait in its queue. Answer kinds: yes/no, choice, text, full text. **Board** view: circle cards and name groups; the group names become the options. A default answer lets unanswered papers pass. | per answer kind; choice also has `answer` |
+| **Manual** (`manual`) | Papers that reach it wait in its queue. Answer kinds: yes/no, choice, text, full text. **Board** view: circle cards and name groups; the group names become the options. A default answer lets unanswered papers pass. Wired from an item port (an extraction's each answer or old results), the board has one card per item instead of one per paper, and each item is sorted on its own (`manual/answers`: node → paper → `{items: {item id: {value, label}}}`); a port fires for a paper if any of its items has that answer. | per answer kind; choice also has `answer` |
 | **Full text** (`fulltext`) | Papers without full text wait for a PDF: upload one per paper, or a batch that FlowM matches to papers (GROBID header + first page). The text is extracted with GROBID. | `got`, `cannot` |
 | **Sheet** (`sheet`) | A little spreadsheet: the papers that reach it are the rows (with nothing wired in, every paper); **+ column** adds a column of free text; a column's name is edited in its header, ✕ deletes it (and its cells, after asking). Values wired into it (a text answer, a concatenation, an attribute, another Sheet's column…) show as read-only columns before yours, headed by their source. Cells are saved with Manual answers (`manual/answers`: node → paper → `{cells: {column id: text}}`); Enter moves down a column. A Concatenate node wired from a column reads that cell, headed by the column's name. | one per column (`col:<column id>`), carrying that column's text; fires for papers whose cell is filled |
 
@@ -52,3 +52,12 @@ rough, from OpenRouter's reported prices in late 2026.
   dot when another copy changed or has new answers; tap it to compare, update from a project, take its answers, or keep
   yours (see AGENTS.md).
 - Codes (N1, M2, A1…) are labels for people; ids are what edges and answers refer to.
+
+## Calls and old results
+
+A node and a call are two things. A call is one exact way of asking: an extraction's instructions, model, input, item
+component, quote policy and item fields. When a run answers with text no earlier call of the node had, that's a new
+call; text an earlier call had reuses that call. Each fresh extraction answer is written to the project's set as
+Trunky statements (`flowm/calls.py`; see docs/data.md), and each item gets its own id, kept on the item in runs/latest.
+When a new call answers a paper, the earlier call's answer moves to the node's **old results** port. A question node
+whose answers were asked with other text than it has now says "answers from earlier text" until it's run again.
