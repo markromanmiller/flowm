@@ -1143,7 +1143,7 @@ function arrowFor(colors) {     // an arrowhead per colour set; two colours spli
   }
   return `url(#${id})`;
 }
-const VALUE_PORTS = ["answered", "text", "papers", "value", "old"];
+const VALUE_PORTS = ["answered", "text", "papers", "value", "old", "items"];
 const isValuePort = port => VALUE_PORTS.includes(port) || String(port || "").startsWith("col:");     // col:<id>: a Sheet column      // wires that carry a value, not just yes/no or an option
 const openViewers = new Set();
 function edgeValue(e, src, pid) {                 // {ok, head, lines} for one paper on one wire
@@ -1151,7 +1151,11 @@ function edgeValue(e, src, pid) {                 // {ok, head, lines} for one p
   if (src.kind === "source") return { ok: true, head: p ? p.title : pid, lines: p && p.abstract ? [p.abstract] : [] };
   if (!arrowFires(e, res, [], {})) return { ok: false, head: "not reached", lines: [] };
   if (src.kind === "map") { const v = mapValues(src, res); return { ok: v.length > 0, head: v.join(", ") || "no match", lines: [] }; }
-  if (src.kind === "attr") { const v = attrValsFor(src, pid); return v == null ? { ok: false, head: "loading…", lines: [] } : { ok: v.length > 0, head: v.length ? v[0] : "none", lines: v.slice(1) }; }
+  if (src.kind === "attr") { const v = attrValsFor(src, pid); if (v == null) return { ok: false, head: "loading…", lines: [] };
+    if (attrItemWire(src)) { const g = edgeGrain(e); return { ok: v.length > 0, head: v.length ? `${v.length} ${grainName(g[g.length - 1], v.length)}` : "none", lines: v }; }   // one value per item
+    return { ok: v.length > 0, head: v.length ? v[0] : "none", lines: v.slice(1) }; }
+  if (src.kind === "match") { const its = itemsOn(e, pid), g = edgeGrain(e);      // the current items it passes on
+    return { ok: its.length > 0, head: its.length ? `${its.length} ${grainName(g[g.length - 1], its.length)}` : "none", lines: its.map(it => it.theName || it.text || "item") }; }
   if (src.kind === "concat") { const t = concatText(src, pid) || ""; return { ok: !!t.trim(), head: t.trim() ? t.trim().split("\n")[0] : "empty", lines: t.trim().split("\n").slice(1).filter(Boolean) }; }
   if (src.kind === "sheet") { const v = sheetCell(res[src.id], e.port); return { ok: !!v, head: v || "empty", lines: [] }; }
   const r = res[src.id]; if (!r) return { ok: false, head: isManual(src) ? "waiting for you" : "not asked yet", lines: [] };
@@ -1175,8 +1179,15 @@ function viewerHtml(e, src) {
     return cap + `<div class="vh${v.ok ? "" : " muted"}">${esc(v.head)}</div>${li(v.lines)}`;
   }
   const vs = papers.map(p => edgeValue(e, src, p.id)), ok = vs.filter(v => v.ok).length;
-  const head = src.kind === "source" ? nPapers(papers.length) : src.multi ? `${ok} of ${nPapers(papers.length)} · ${vs.reduce((t, v) => t + (v.ok ? v.lines.length : 0), 0)} items` : `${ok} of ${nPapers(papers.length)}`;
-  return cap + `<div class="vh">${esc(head)}</div><ul class="per">${papers.map((p, i) => `<li class="${vs[i].ok ? "" : "muted"}"><b>P${i + 1}</b> ${esc(src.kind === "source" ? p.title : vs[i].head)}${vs[i].ok && vs[i].lines.length && src.multi ? ": " + esc(vs[i].lines.join("; ")) : ""}</li>`).join("")}</ul>`;
+  let head = src.kind === "source" ? nPapers(papers.length) : `${ok} of ${nPapers(papers.length)}`;
+  if (src.kind !== "source" && grain.length > 1) {   // finest grain first, then each coarser one: "32 Human Subjects Data Sources; 2 of 216 papers"
+    const fin = grain[grain.length - 1], items = papers.reduce((t, p, i) => t + (vs[i].ok ? itemsOn(e, p.id).length : 0), 0), parts = [`${items} ${grainName(fin, items)}`];
+    if (grain.includes("call")) { const calls = new Set();
+      papers.forEach((p, i) => { if (vs[i].ok) (((run.results[p.id] || {})[e.from] || {}).old || []).forEach(o => calls.add(o.call || "?")); });
+      parts.push(`${calls.size} ${grainName("call", calls.size)}`); }
+    head = parts.join(" · ") + "; " + head;
+  }
+  return cap + `<div class="vh">${esc(head)}</div><ul class="per">${papers.map((p, i) => `<li class="${vs[i].ok ? "" : "muted"}"><b>P${i + 1}</b> ${esc(src.kind === "source" ? p.title : vs[i].head)}${vs[i].ok && vs[i].lines.length && grain.length > 1 ? ": " + esc(vs[i].lines.join("; ")) : ""}</li>`).join("")}</ul>`;
 }
 function itemLabel(n) { const f = (n.itemFields || []).find(x => x.name && (x.options || []).some(o => o.name)); return f ? f.name : null; }
 function concatSource(n) {
@@ -1249,6 +1260,10 @@ async function addWork(wid, via, show) {   // "+ add": the paper, then the works
   return { ...d, citers };
 }
 const nPapers = k => k + (k === 1 ? " paper" : " papers");
+function grainName(g, k) {     // a grain as words, for k of it: "paper"/"papers", "call"/"calls", HumanSubjectsDataSource → "Human Subjects Data Sources"
+  const s = g === "paper" || g === "call" || g === "item" ? g : String(g).replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  return k === 1 || /s$/.test(s) ? s : s + "s";
+}
 const paperLinks = p => { const d = (p.doi || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""), w = (p.openalex || "").replace(/^https?:\/\/openalex\.org\//, "");
   return [w ? `<a href="https://openalex.org/${esc(w)}" target="_blank" rel="noopener" title="This work's record on OpenAlex: authors, venue, references, citing works">OpenAlex ↗</a>` : "",
     d ? `<a href="https://doi.org/${esc(d)}" target="_blank" rel="noopener" title="The publisher's page, by DOI">Publisher ↗</a>` : ""].filter(Boolean).join(" · "); };
