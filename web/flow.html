@@ -511,35 +511,51 @@ const GATE_NOTE = { join: "Passes when any arrow into it fires. No call.", and: 
   sketch: "A placeholder for a step not built yet. No call: it passes whatever reaches it.",
   source: "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection." };
 const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", source: "P", map: "T", rank: "K", attr: "V", cluster: "X", cites: "L", search: "Q", citelist: "B" };
-GATE_NOTE.attr = "Passes one attribute of the paper on as text, read from the store in data/sets (any attribute recorded about these papers). Wire its text into a Manual node, a concatenation or a question. With nothing wired in, every paper passes. No call.";
-let attrList = null, attrListAsked = false; const attrVals = {}, attrAsked = {};
+GATE_NOTE.attr = "Passes one attribute on as text, read from the store in data/sets: of the paper, or, wired from a multi-answer extraction, of each of its items (one value per item, and the items carry on down the wire). Wire its text into a Manual node, a concatenation or a question. With nothing wired in, every paper passes. No call.";
+const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for papers
+function attrItemWire(n) {      // the wire bringing a multi-answer extraction's items into an Attribute node, if any
+  return n && n.kind === "attr" ? flow.edges.find(e => e.to === n.id && (e.port === "answered" || e.port === "old") && (nodeById(e.from) || {}).kind === "extract" && nodeById(e.from).multi) : null;
+}
+function attrScope(n) { const w = attrItemWire(n); return w ? `&src=${encodeURIComponent(w.from)}&port=${w.port}` : ""; }
 let papersKey = null;                            // the paper list the store data below was read for
 function papersFresh() {                         // a paper was added since: read attributes and citations again
   const ps = (run && run.papers) || [], k = ps.length + ":" + (ps.length ? ps[ps.length - 1].id : "");
   if (k === papersKey) return; const first = papersKey === null; papersKey = k; if (first) return;
-  attrListAsked = false; for (const a in attrAsked) delete attrAsked[a]; for (const f in citeAsked) { citeUpd[f] = true; delete citeAsked[f]; }
+  for (const k in attrListAsked) delete attrListAsked[k]; for (const a in attrAsked) delete attrAsked[a]; for (const f in citeAsked) { citeUpd[f] = true; delete citeAsked[f]; }
 }
-function loadAttrs() {                           // the attribute list: whatever the store records about these papers
-  papersFresh(); if (attrListAsked) return; attrListAsked = true;
-  fetch("/api/attrs").then(r => r.ok ? r.json() : Promise.reject(r.status)).then(a => { attrList = a; if (!busy) render(); }).catch(() => { attrList = []; });
+function loadAttrs(n) {                          // the attribute list: whatever the store records about these papers (or items)
+  papersFresh(); const k = attrScope(n); if (attrListAsked[k]) return attrLists[k]; attrListAsked[k] = true;
+  fetch("/api/attrs?" + k.slice(1)).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(a => { attrLists[k] = a; if (!busy) render(); }).catch(() => { attrLists[k] = []; });
+  return attrLists[k];
 }
-function attrValsFor(n, pid) {                   // values of n's attribute for one paper; null while loading
+function attrValsOf(n, id) {                     // values of n's attribute for one paper or item; null while loading
   const a = n.attribute; if (!a) return [];
-  papersFresh();
-  if (!attrAsked[a]) { attrAsked[a] = "pending"; fetch("/api/attr?id=" + encodeURIComponent(a)).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(v => { attrVals[a] = v; }).catch(() => { attrVals[a] = attrVals[a] || {}; }).then(() => { attrAsked[a] = "done"; if (!busy) render(); }); }
-  if (!attrVals[a] || (!(pid in attrVals[a]) && attrAsked[a] === "pending")) return null;     // a new paper: loading until read again
-  return attrVals[a][pid] || [];
+  papersFresh(); const k = a + attrScope(n);
+  if (!attrAsked[k]) { attrAsked[k] = "pending"; fetch("/api/attr?id=" + encodeURIComponent(a) + attrScope(n)).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(v => { attrVals[k] = v; }).catch(() => { attrVals[k] = attrVals[k] || {}; }).then(() => { attrAsked[k] = "done"; if (!busy) render(); }); }
+  if (!attrVals[k] || (!(id in attrVals[k]) && attrAsked[k] === "pending")) return null;     // a new paper: loading until read again
+  return attrVals[k][id] || [];
+}
+function attrValsFor(n, pid) {                   // values for one paper: its own, or one line per item it sends; null while loading
+  const w = attrItemWire(n); if (!w) return attrValsOf(n, pid);
+  const vs = itemsOn(w, pid).map(it => attrValsOf(n, it.id)); if (vs.some(v => v == null)) return null;
+  return vs.map(v => v.join(" · ") || "none");
 }
 function attrBody(n) {
-  loadAttrs();
-  const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [], list = attrList || [];
+  const got = loadAttrs(n), w = attrItemWire(n), of = w ? nodeById(w.from) : null;
+  const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [], list = got || [];
   const cur = list.find(a => a.id === n.attribute), num = pid => papers.findIndex(p => p.id === pid) + 1;
-  const opts = (n.attribute && !cur ? [`<option value="${esc(n.attribute)}" selected>${esc(n.attrName || n.attribute.slice(0, 8))}</option>`] : [])
-    .concat(list.map(a => `<option value="${esc(a.id)}"${a.id === n.attribute ? " selected" : ""}>${esc(a.name)} · ${a.papers} of ${papers.length || "?"}</option>`));
-  const show = (focusPaper ? papers.filter(p => p.id === focusPaper) : papers.slice(0, 3));
-  const prev = !n.attribute ? `<p class="muted">Pick an attribute.</p>` : show.map(p => { const v = attrValsFor(n, p.id);
-    return `<div class="at-p"><b>P${num(p.id)}</b> ${v == null ? `<span class="muted">loading…</span>` : v.length ? esc(v.join(" · ").slice(0, 220)) + (v.join(" · ").length > 220 ? "…" : "") : `<span class="muted">none</span>`}</div>`; }).join("");
-  return `<div class="at"><label class="f"><span>Attribute (from the store)</span><select data-attr${ro}>${n.attribute ? "" : `<option value="" selected>${attrList ? "pick one…" : "loading…"}</option>`}${opts.join("")}</select></label>${prev}</div>`;
+  const total = w ? papers.reduce((k, p) => k + itemsOn(w, p.id).filter(it => it.id).length, 0) : papers.length;
+  const opts = (n.attribute && !cur ? [`<option value="${esc(n.attribute)}" selected>${esc(n.attrName || n.attribute.slice(0, 8))}${w ? " (not on these items)" : ""}</option>`] : [])
+    .concat(list.map(a => `<option value="${esc(a.id)}"${a.id === n.attribute ? " selected" : ""}>${esc(a.name)} · ${a.papers} of ${total || "?"}${w ? " " + esc(of.target || "item") + "s" : ""}</option>`));
+  const show = (focusPaper ? papers.filter(p => p.id === focusPaper) : w ? papers.filter(p => itemsOn(w, p.id).length).slice(0, 2) : papers.slice(0, 3));
+  const clip = t => esc(t.slice(0, 220)) + (t.length > 220 ? "…" : "");
+  const prev = !n.attribute ? `<p class="muted">Pick an attribute.</p>` : show.map(p => {
+    if (w) return itemsOn(w, p.id).slice(0, 4).map(it => { const v = attrValsOf(n, it.id);
+      return `<div class="at-p"><b>P${num(p.id)}</b> <span class="muted">${esc(String(it.text || "item").slice(0, 60))}:</span> ${v == null ? `<span class="muted">loading…</span>` : v.length ? clip(v.join(" · ")) : `<span class="muted">none</span>`}</div>`; }).join("");
+    const v = attrValsFor(n, p.id);
+    return `<div class="at-p"><b>P${num(p.id)}</b> ${v == null ? `<span class="muted">loading…</span>` : v.length ? clip(v.join(" · ")) : `<span class="muted">none</span>`}</div>`; }).join("");
+  const label = w ? `Attribute of each ${esc(of.target || "item")} of ${esc(of.code || "the extraction")} (from the store)` : "Attribute (from the store)";
+  return `<div class="at"><label class="f"><span>${label}</span><select data-attr${ro}>${n.attribute ? "" : `<option value="" selected>${got ? "pick one…" : "loading…"}</option>`}${opts.join("")}</select></label>${prev}</div>`;
 }
 GATE_NOTE.rank = "Orders every paper by the product of the answers wired in: a yes/no wire counts P(that answer); wires from one choice node add up their options' probabilities (e.g. synchronous + both). Uses the stored answers of every paper, whatever the gates say. No call; ▶ Run asks the questions it needs on all papers.";
 function rankScore(n, pid) {     // {score, parts}: score is null when some wired question has no answer yet for this paper
@@ -966,18 +982,21 @@ function chipFor(n, p, i) {
 function itemSource(n) {
   if (n.kind !== "noul" && n.kind !== "choice" || concatSource(n)) return null;
   const e = flow.edges.find(x => x.to === n.id && x.port === "answered" && (nodeById(x.from) || {}).kind === "extract" && nodeById(x.from).multi);
-  return e ? nodeById(e.from) : null;
+  if (e) return nodeById(e.from);
+  const a = flow.edges.find(x => x.to === n.id && attrItemWire(nodeById(x.from)));     // through an Attribute node reading items
+  return a ? nodeById(attrItemWire(nodeById(a.from)).from) : null;
 }
 function unitOf(n) {
   if (n.kind === "extract" && n.multi) return "paper × " + (n.target || "item");
   const src = itemSource(n); if (src) return "paper × " + (src.target || "item");
+  const w = (n.kind === "attr" || isManual(n)) && flow.edges.find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && edgeGrain(e).length > 1);
+  if (w) return edgeGrain(w).join(" × ");
   if (n.kind === "concat") return "group by " + (n.groupBy || "paper");
   return "paper";
 }
 function unitHtml(n) {
-  const u = unitOf(n), m = /^paper × (.+)$/.exec(u);
-  if (!m) return u === "paper" ? `<b style="color:var(--grain-paper);font-weight:inherit">paper</b>` : esc(u);
-  return `<b style="color:var(--grain-paper);font-weight:inherit">paper</b> × <b style="color:${grainColor(m[1])};font-weight:inherit">${esc(m[1])}</b>`;
+  const u = unitOf(n); if (!/^paper( × |$)/.test(u)) return esc(u);
+  return u.split(" × ").map(g => `<b style="color:${g === "paper" ? "var(--grain-paper)" : g === "call" ? "var(--grain-call)" : grainColor(g)};font-weight:inherit">${esc(g)}</b>`).join(" × ");
 }
 // ---- wire colour = unit of analysis. paper is blue; each item entity gets the next hue in a fixed order
 // (active extractions first, in flow order), so a wire carrying paper × item is two strands twisted together.
@@ -1032,6 +1051,7 @@ function grainColor(target) {
 }
 function edgeGrain(e) {          // what one unit on this wire is: only an extraction's "each answer" carries items
   const src = nodeById(e.from);
+  if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return edgeGrain(w); }
   if (src && src.kind === "extract" && e.port === "old") return src.multi ? ["paper", "call", src.target || "item"] : ["paper", "call"];
   if (src && src.kind === "extract" && src.multi && e.port === "answered") return ["paper", src.target || "item"];
   return ["paper"];
@@ -1661,6 +1681,9 @@ function itemWire(n) {       // a wire bringing one unit per item (an extraction
   return flow.edges.find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && edgeGrain(e).length > 1);
 }
 function itemsOn(e, pid) {   // the items one paper sends down such a wire
+  const via = nodeById(e.from), w = attrItemWire(via);
+  if (w) return itemsOn(w, pid).map(it => { const v = attrValsOf(via, it.id);     // through an Attribute node: the item, with that attribute
+    return { id: it.id, text: it.text, [via.attrName || "attribute"]: v == null ? "loading…" : v.join(" · ") || "none" }; });
   const a = (((run && run.results) || {})[pid] || {})[e.from] || {};
   return e.port === "old" ? (a.old || []).flatMap(o => o.items || []) : (a.items || []);
 }
@@ -2092,7 +2115,9 @@ function nodeHtml(n) {
   }
   const cat = concatSource(n);
   const isrc = itemSource(n);
-  if (!cat && isrc) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer), with the paper's title and the answer's passages</span></label></div>`;
+  const viaAttr = isrc && flow.edges.map(x => x.to === n.id && nodeById(x.from)).find(m => m && attrItemWire(m));
+  if (!cat && viaAttr) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">${esc(viaAttr.attrName || "the attribute")} (${esc(viaAttr.code || "V")}) of each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer), with the paper's title and the answer</span></label></div>`;
+  else if (!cat && isrc) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer), with the paper's title and the answer's passages</span></label></div>`;
   else if (cat) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">the joined answers of ${esc(cat.code || "the concatenation")} (wired in), not the paper</span></label>
     <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}" placeholder="${esc(modelOf({ kind: n.kind }))}" title="The model this question is asked with; empty: your default (Menu → Settings)"${ro}></label></div>`;
   else h += `<div class="row full"><label class="f"><span>Reads</span><select data-k="input"${ro}>${INPUTS.map(x => `<option${(n.input || (n.kind === "extract" ? "full text" : "title + abstract")) === x ? " selected" : ""}>${x}</option>`).join("")}</select></label>
@@ -2212,7 +2237,7 @@ function bindNode(el, n) {
   if (n.kind === "attr") {
     const s = el.querySelector("[data-attr]");
     if (s) { s.addEventListener("pointerdown", e => e.stopPropagation()); s.addEventListener("change", () => change(() => {
-      const a = (attrList || []).find(x => x.id === s.value); n.attribute = s.value; if (a) { n.attrName = a.name; if (!n.title || n.title === n.attrNameOld) n.title = a.name; n.attrNameOld = a.name; } n.editedAt = now(); })); }
+      const a = (attrLists[attrScope(n)] || []).find(x => x.id === s.value); n.attribute = s.value; if (a) { n.attrName = a.name; if (!n.title || n.title === n.attrNameOld) n.title = a.name; n.attrNameOld = a.name; } n.editedAt = now(); })); }
   }
   if (n.kind === "cites") {
     el.querySelectorAll(".lc select, .lc button, .lc a, .lc input, .lc summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));

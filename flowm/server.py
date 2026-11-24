@@ -335,7 +335,11 @@ class Handler(BaseHTTPRequestHandler):
                                               "answers": a["data"] or {}, "papers": [x["id"] for x in store.project_papers(other)]}))
         if u.path in ("/api/attrs", "/api/attr"):       # the papers' attributes in the store (Attribute node)
             from . import attrs
-            al, values = attrs.load(pr)
+            if self.arg("src"):                        # wired from a multi-answer extraction: its items' attributes
+                ids = attrs.item_ids((read_doc("runs/latest", pr)["data"] or {}).get("results"), self.arg("src"), self.arg("port"))
+                al, values = attrs.load_items(ids)
+            else:
+                al, values = attrs.load(pr)
             return self.send(200, json.dumps(al if u.path == "/api/attrs" else values.get(self.arg("id"), {})))
         if u.path == "/api/citers":                    # how many works cite one work (OpenAlex, paged; cached for the Citations node)
             wid = self.arg("id")

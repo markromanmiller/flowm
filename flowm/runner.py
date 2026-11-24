@@ -247,6 +247,12 @@ def main():
     ins_of = lambda nid: [e for e in flow["edges"] if e["to"] == nid]
     order = lambda es: sorted(es, key=lambda e: (nodes[e["from"]].get("y", 0), nodes[e["from"]].get("x", 0)))
 
+    def attr_items(n):
+        """(port kind, extraction id) when an Attribute node reads the items of a multi-answer extraction wired into it."""
+        e = next((e for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "extract" and nodes[e["from"]].get("multi")
+                  and e.get("port") in ("answered", "old")), None)
+        return ("items" if e["port"] == "answered" else "olditems", e["from"]) if e else None
+
     def source_of(n):
         """What a question reads: a concatenation node wired into it, else the paper (title + abstract or full text)."""
         c = next((e["from"] for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "concat"), None)
@@ -254,7 +260,7 @@ def main():
             return ("concat", c)
         c = next((e["from"] for e in ins_of(n["id"]) if nodes[e["from"]]["kind"] == "attr"), None)
         if c:                                              # an Attribute node wired in: the question reads that attribute
-            return ("attr", c)
+            return ("attritems", c) if n["kind"] in ("noul", "choice") and attr_items(nodes[c]) else ("attr", c)
         it = next((e for e in ins_of(n["id"]) if n["kind"] in ("noul", "choice") and nodes[e["from"]].get("multi")
                    and nodes[e["from"]]["kind"] == "extract" and e.get("port") in ("answered", "old")), None)
         return ("items" if it["port"] == "answered" else "olditems", it["from"]) if it else ("paper", n.get("input") or ("full text" if n["kind"] == "extract" else "title + abstract"))
@@ -279,14 +285,23 @@ def main():
     if any(n["kind"] == "attr" for n in nodes.values()):     # Attribute nodes read the paper's attributes from the store
         from . import attrs
         _al, attr_values = attrs.load(PROJECT)
-        attr_names = {a["id"]: a["name"] for a in _al}
+        attr_names = {a["id"]: a["name"] for a in _al} | {k: v for k, v in store.names().items() if k not in attr_names}
+    item_values = None
+    if any(n["kind"] == "attr" and attr_items(n) for n in nodes.values()):   # ... or the items of an extraction
+        from . import attrs
+        item_values = attrs.ItemValues()
     attr_label = lambda n: attr_names.get(n.get("attribute"), n.get("attrName") or "attribute")
     run_t0, save_ms = _time.perf_counter(), []
     print("@progress " + json.dumps({"done": 0, "total": len(todo_papers), "elapsedS": 0}), flush=True)
     for i_paper, p in enumerate(todo_papers):
         paper_t0, calls0 = _time.perf_counter(), calls
         old = results.get(p["id"], {})
-        attr_vals = lambda n, p=p: attr_values.get(n.get("attribute"), {}).get(p["id"], [])
+        def attr_vals(n, p=p):
+            """An Attribute node's values for this paper: the paper's, or one line per item of the extraction it reads."""
+            ai = attr_items(n)
+            if not ai:
+                return attr_values.get(n.get("attribute"), {}).get(p["id"], [])
+            return [" · ".join(item_values.get(n.get("attribute"), it.get("id"))) or "none" for it in items_of(*ai)]
         res = {}
 
         def fires(e, seen):
@@ -387,6 +402,15 @@ def main():
                 return text_of(p, key)
             if kind == "attr":
                 return ("\n".join(attr_vals(nodes[key])), f"{attr_label(nodes[key])} ({nodes[key].get('code', key)})")
+            if kind == "attritems":                    # one Jev state per item: an Attribute node's value for that item
+                a_n = nodes[key]; ai = attr_items(a_n)
+                if not settled(ai[1]):
+                    return None
+                ex_n = nodes[ai[1]]
+                states = [f"Paper: {p['title']}\nOne {ex_n.get('target') or 'answer'} this paper reports: {it.get('text')}\n"
+                          f"{attr_label(a_n)}: {'; '.join(item_values.get(a_n.get('attribute'), it.get('id'))) or 'none'}"
+                          for it in items_of(*ai)] if reach(key) else []
+                return ("\n\n".join(states), f"{attr_label(a_n)} ({a_n.get('code', key)}) of each answer of {ex_n.get('code', ai[1])}", states)
             if kind in ("items", "olditems"):          # one Jev state per answer of a multi-answer extraction
                 if not settled(key):
                     return None
@@ -480,7 +504,7 @@ def main():
                 if n["kind"] == "extract" and not reach(nid):
                     continue                                        # extraction runs only where its gates pass
                 got = text_for(src)
-                if got is None or (src[0] in ("concat", "items", "olditems", "attr") and not got[0]):
+                if got is None or (src[0] in ("concat", "items", "olditems", "attr", "attritems") and not got[0]):
                     continue                                        # its concatenation waits, or has nothing in it
                 fam = "jev" if n["kind"] in ("noul", "choice") else "extract"
                 groups.setdefault((fam, src, config.model_of(n)), {"nodes": [], "text": got})["nodes"].append(n)
@@ -488,9 +512,9 @@ def main():
                 break
             for (fam, src, _model), g in groups.items():
                 text, used = g["text"][:2]
-                if src[0] == "items":                      # one Jev call per answer; all questions on that answer share it
+                if src[0] in ("items", "olditems", "attritems"):   # one Jev call per answer; all questions on that answer share it
                     per = {n["id"]: [] for n in g["nodes"]}
-                    for st, it in zip(g["text"][2], items_of(src[0], src[1])):
+                    for st, it in zip(g["text"][2], items_of(*attr_items(nodes[src[1]])) if src[0] == "attritems" else items_of(src[0], src[1])):
                         r, c = jev_round(g["nodes"], st, used)
                         cost += c; calls += 1
                         for nid, a in r.items():
