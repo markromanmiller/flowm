@@ -111,7 +111,7 @@ def read(text, only_cached=False):
     def ask():
         if only_cached:
             return None
-        d = _post({"model": config.EXTRACT_MODEL, "temperature": 0, "max_tokens": 16000, "reasoning": {"enabled": False},
+        d = _post({"model": config.extract_model(), "temperature": 0, "max_tokens": 16000, "reasoning": {"enabled": False},
                    "usage": {"include": True}, "provider": {"require_parameters": True, "sort": "price"},
                    "response_format": {"type": "json_schema", "json_schema": {"name": "papers", "strict": True, "schema": SCHEMA}},
                    "messages": [{"role": "user", "content": PROMPT + text}]})
@@ -120,8 +120,8 @@ def read(text, only_cached=False):
         if not m:
             raise RuntimeError(f"the model's answer could not be read (finish: {d['choices'][0].get('finish_reason')})")
         return {"papers": json.loads(m.group(0)).get("papers", []), "cost": (d.get("usage") or {}).get("cost", 0),
-                "model": config.EXTRACT_MODEL, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
-    v, hit = _cached("read", config.EXTRACT_MODEL + "\n" + text, ask)
+                "model": config.extract_model(), "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+    v, hit = _cached("read", config.extract_model() + "\n" + text, ask)
     if v is None:
         return None
     spans(v["papers"], text)

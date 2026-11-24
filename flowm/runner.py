@@ -12,7 +12,8 @@
 It reads the project's flow (docs/flows__flow.json) and Manual answers (docs/manual__answers.json) and writes results to
 docs/runs__latest.json. A run of some papers replaces only their results and keeps the others. Results: answers, which
 nodes each paper reached, passages with fuzzy-match scores, cost. The server starts runs; "@progress {...}" lines on
-stdout report progress. Models: FLOWM_JEV_MODEL and FLOWM_EXTRACT_MODEL (a node's own Model field isn't used yet).
+stdout report progress. Models: each question node's own Model field; an empty one
+uses this FlowM's default (FLOWM_JEV_MODEL, FLOWM_EXTRACT_MODEL; Menu → Settings).
 
 Extraction answers are also written to the project's set as Trunky statements (flowm/calls.py): each fresh answer under
 the call the node's text makes, each item of a many-answer extraction as its own item, whose id goes on the item in
@@ -51,7 +52,7 @@ def text_of(p, which):
     return (f.read_text(), "full text") if f.exists() else (ab, "title + abstract (no full text)")
 
 
-def jev_round(nodes, state, used):
+def jev_round(nodes, state, used):        # nodes: all asked with one model (groups are split by model)
     qs = {}
     for n in nodes:
         if n["kind"] == "noul":
@@ -60,7 +61,7 @@ def jev_round(nodes, state, used):
         else:
             opts = {o["name"]: o.get("criterion") or None for o in n.get("options", []) if o.get("name")}
             qs[n["id"]] = {"type": "choice", "instructions": n.get("question") or n.get("title"), "criteria": opts}
-    r = post(config.OPENROUTER_URL + "/alpha/decisions", {"model": config.JEV_MODEL, "questions": qs, "state": state})
+    r = post(config.OPENROUTER_URL + "/alpha/decisions", {"model": config.model_of(nodes[0]), "questions": qs, "state": state})
     out = {}
     for n in nodes:
         a = r["answers"].get(n["id"], {})
@@ -114,7 +115,7 @@ def extract_round(nodes, text, used):
               "\n\nTEXT:\n" + text)
     data, spent, err = None, 0.0, None
     for attempt in range(2):                         # a cut-off or malformed answer is asked once more
-        r = post(config.OPENROUTER_URL + "/v1/chat/completions", {"model": config.EXTRACT_MODEL, "temperature": 0,
+        r = post(config.OPENROUTER_URL + "/v1/chat/completions", {"model": config.model_of(nodes[0]), "temperature": 0,
                  "max_tokens": 8000, "reasoning": {"enabled": False}, "usage": {"include": True},
                  # the provider enforces the exact shape; only providers that can do so, cheapest first
                  "response_format": {"type": "json_schema", "json_schema": {"name": "answers", "strict": True, "schema": answer_schema(nodes)}},
@@ -218,6 +219,9 @@ def main():
     flow["nodes"] = [n for n in flow["nodes"] if n["id"] not in off]
     flow["edges"] = [e for e in flow["edges"] if e["from"] not in off and e["to"] not in off]
     nodes = {n["id"]: n for n in flow["nodes"]}
+    for n in nodes.values():                                  # an empty Model field: this FlowM's default (as the page shows it)
+        if n["kind"] in ASKED_WITH:
+            n["model"] = config.model_of(n)
     flow["edges"] = [e for e in flow["edges"] if nodes.get(e["from"], {}).get("kind") != "rank"]   # a Rank's order wire sorts a queue on the page; it never gates
     GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist")        # rank: ordered on the page, no call
     norm = lambda v: str(v if v is not None else "").strip().lower()
@@ -479,10 +483,10 @@ def main():
                 if got is None or (src[0] in ("concat", "items", "olditems", "attr") and not got[0]):
                     continue                                        # its concatenation waits, or has nothing in it
                 fam = "jev" if n["kind"] in ("noul", "choice") else "extract"
-                groups.setdefault((fam, src), {"nodes": [], "text": got})["nodes"].append(n)
+                groups.setdefault((fam, src, config.model_of(n)), {"nodes": [], "text": got})["nodes"].append(n)
             if not groups:
                 break
-            for (fam, src), g in groups.items():
+            for (fam, src, _model), g in groups.items():
                 text, used = g["text"][:2]
                 if src[0] == "items":                      # one Jev call per answer; all questions on that answer share it
                     per = {n["id"]: [] for n in g["nodes"]}

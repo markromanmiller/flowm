@@ -73,8 +73,25 @@ PORT = int(get("FLOWM_PORT", "8744"))
 DEFAULT_PROJECT = get("FLOWM_DEFAULT_PROJECT", "")          # empty: the first project, alphabetically
 
 OPENROUTER_URL = get("OPENROUTER_URL", "https://openrouter.ai/api")
-JEV_MODEL = get("FLOWM_JEV_MODEL", "typesafe/jev-1.14")      # yes/no and choice questions (OpenRouter decisions endpoint)
-EXTRACT_MODEL = get("FLOWM_EXTRACT_MODEL", "deepseek/deepseek-v4.1-flash")   # extraction questions (chat completions)
+# The models a new question node starts with (its Model field), and the one a node with an empty Model field uses: this
+# FlowM's own setting (Menu → Settings, kept in .env), so each person's FlowM has its own defaults.
+MODEL_DEFAULTS = {"FLOWM_JEV_MODEL": "typesafe/jev-1.14",              # yes/no and choice questions (OpenRouter decisions endpoint)
+                  "FLOWM_EXTRACT_MODEL": "deepseek/deepseek-v4.1-flash"}  # extraction questions (chat completions)
+JEV_MODEL = get("FLOWM_JEV_MODEL", MODEL_DEFAULTS["FLOWM_JEV_MODEL"])
+EXTRACT_MODEL = get("FLOWM_EXTRACT_MODEL", MODEL_DEFAULTS["FLOWM_EXTRACT_MODEL"])
+
+
+def jev_model():
+    return get("FLOWM_JEV_MODEL") or MODEL_DEFAULTS["FLOWM_JEV_MODEL"]
+
+
+def extract_model():
+    return get("FLOWM_EXTRACT_MODEL") or MODEL_DEFAULTS["FLOWM_EXTRACT_MODEL"]
+
+
+def model_of(n):
+    """The model a question node is asked with: its own Model field, or this FlowM's default for its kind."""
+    return str(n.get("model") or "").strip() or (extract_model() if n.get("kind") == "extract" else jev_model())
 
 GROBID_URL = get("GROBID_URL", "http://127.0.0.1:8070")
 GROBID_IMAGE = get("GROBID_IMAGE", "lfoppiano/grobid:0.8.1")

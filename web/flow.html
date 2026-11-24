@@ -471,7 +471,14 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
           <span class="nperr" id="npErr" role="alert"></span>
         </form></div>
       <div class="sec" id="keySec"><span>Settings</span><div class="keyst" id="keySt">Checking keys…</div>
-        <div class="grid2"><button id="keyBtn" aria-expanded="false" aria-controls="keyForm">OpenRouter key…</button></div>
+        <div class="grid2"><button id="keyBtn" aria-expanded="false" aria-controls="keyForm">OpenRouter key…</button><button id="modelBtn" aria-expanded="false" aria-controls="modelForm">Default models…</button></div>
+        <form class="newproj" id="modelForm" hidden>
+          <label>Extraction questions<input id="modelEx" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <label>Jev yes/no and choice<input id="modelJev" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <div class="grid2"><button type="submit" id="modelSave">Save</button><button type="button" id="modelCancel">Cancel</button></div>
+          <span class="nperr" id="modelErr" role="alert"></span>
+          <span class="keyhelp">OpenRouter model ids. A new question node starts with these in its Model field, and a node whose Model field is empty is asked with them. They're kept in the .env file of this FlowM, so each person's FlowM has its own. Empty: FlowM's own default.</span>
+        </form>
         <form class="newproj" id="keyForm" hidden>
           <label>OpenRouter key<input id="keyOR" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="sk-or-v1-…"></label>
           <div class="grid2"><button type="submit" id="keySave">Save key</button><button type="button" id="keyDel">Remove key</button></div>
@@ -1003,7 +1010,10 @@ function sha1hex(str) {          // SHA-1 of an ASCII string (crypto.subtle need
 }
 const ASKED_WITH = { noul: ["question", "title", "trueCrit", "falseCrit", "input", "model"], choice: ["question", "title", "options", "input", "model"],
                      extract: ["question", "title", "target", "multi", "itemFields", "quotes", "input", "model"] };   // as in runner.py
-function nodeSig(n) { const ks = ASKED_WITH[n.kind]; if (!ks) return null; const o = {}; ks.forEach(k => o[k] = n[k] === undefined ? null : n[k]); return sha1hex(pyDumps(o)).slice(0, 12); }
+// This FlowM's default models (Menu → Settings): what a new question node starts with; an empty Model field uses them.
+let MODELS = { jev: "typesafe/jev-1.14", extract: "deepseek/deepseek-v4.1-flash" };
+const modelOf = n => String(n.model || "").trim() || (n.kind === "extract" ? MODELS.extract : MODELS.jev);   // as config.model_of
+function nodeSig(n) { const ks = ASKED_WITH[n.kind]; if (!ks) return null; const o = {}; ks.forEach(k => o[k] = k === "model" ? modelOf(n) : n[k] === undefined ? null : n[k]); return sha1hex(pyDumps(o)).slice(0, 12); }
 function staleAnswers(n) {       // how many papers show answers asked with other text than the node has now
   if (!run || !run.results || !ASKED_WITH[n.kind]) return 0;
   const cur = nodeSig(n); let k = 0;
@@ -2084,9 +2094,9 @@ function nodeHtml(n) {
   const isrc = itemSource(n);
   if (!cat && isrc) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer), with the paper's title and the answer's passages</span></label></div>`;
   else if (cat) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">the joined answers of ${esc(cat.code || "the concatenation")} (wired in), not the paper</span></label>
-    <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}"${ro}></label></div>`;
+    <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}" placeholder="${esc(modelOf({ kind: n.kind }))}" title="The model this question is asked with; empty: your default (Menu → Settings)"${ro}></label></div>`;
   else h += `<div class="row full"><label class="f"><span>Reads</span><select data-k="input"${ro}>${INPUTS.map(x => `<option${(n.input || (n.kind === "extract" ? "full text" : "title + abstract")) === x ? " selected" : ""}>${x}</option>`).join("")}</select></label>
-    <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}"${ro}></label></div>`;
+    <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}" placeholder="${esc(modelOf({ kind: n.kind }))}" title="The model this question is asked with; empty: your default (Menu → Settings)"${ro}></label></div>`;
   h += `<label class="f full${(n.open || "").trim() ? " open" : ""}"><span>Open question</span>${ta("open", n.open, "none")}</label>`;
   h += `<label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label>`;
   const shown = openChip[n.id] === undefined ? focusPaper : openChip[n.id];   // zoomed in, the selected paper's detail opens
@@ -2400,8 +2410,8 @@ function showRuns(on) {
 function addNode(kind, at, link) {
   const r = cv.getBoundingClientRect(), c = at || toLayer(r.left + r.width / 2, r.top + r.height / 3);
   const n = { id: uid("n"), kind, code: "N" + (flow.nodes.length + 1), title: "", question: "", x: Math.round(c.x - 300), y: Math.round(c.y), editedAt: now() };
-  if (kind === "noul") Object.assign(n, { trueCrit: "", falseCrit: "", threshold: "0.5", input: "title + abstract", model: "typesafe/jev-1.14" });
-  if (kind === "choice") Object.assign(n, { options: [{ name: "option 1", criterion: "" }, { name: "option 2", criterion: "" }], input: "title + abstract", model: "typesafe/jev-1.14" });
+  if (kind === "noul") Object.assign(n, { trueCrit: "", falseCrit: "", threshold: "0.5", input: "title + abstract", model: MODELS.jev });
+  if (kind === "choice") Object.assign(n, { options: [{ name: "option 1", criterion: "" }, { name: "option 2", criterion: "" }], input: "title + abstract", model: MODELS.jev });
   if (kind === "rank") Object.assign(n, { title: "Full-text priority" });
   if (kind === "attr") Object.assign(n, { title: "" });
   if (kind === "search") Object.assign(n, { title: "", query: "", sort: "relevance", topN: 25 });
@@ -2410,7 +2420,7 @@ function addNode(kind, at, link) {
   if (kind === "fulltext") Object.assign(n, { code: "F" + (flow.nodes.filter(x => x.kind === "fulltext").length + 1), title: "Get the full text" });
   if (kind === "sheet") Object.assign(n, { code: "W" + (flow.nodes.filter(x => x.kind === "sheet").length + 1), columns: [{ id: uid("c"), name: "Column 1" }] });
   if (kind === "manual") Object.assign(n, { code: "M" + (flow.nodes.filter(x => x.kind === "manual").length + 1), answerKind: "yes/no" });
-  if (kind === "extract") Object.assign(n, { target: "", multi: false, itemFields: [], quotes: true, input: "full text", model: "deepseek/deepseek-v4.1-flash" });
+  if (kind === "extract") Object.assign(n, { target: "", multi: false, itemFields: [], quotes: true, input: "full text", model: MODELS.extract });
   if (GATE(kind)) Object.assign(n, { code: GATE_CODE[kind] + (flow.nodes.filter(x => x.kind === kind).length + 1), x: Math.round(c.x - (kind === "sketch" ? 220 : 140)) });
   if (!canWrite) { setStatus("Can't add: this page is read-only for you right now", true); return; }
   const used = new Set(flow.nodes.map(x => x.code));                 // a code nobody has yet
@@ -2713,7 +2723,23 @@ function showKeys(d, announce) {
   st.classList.toggle("warn", !d.openrouter); $("menuBtn").classList.toggle("dot", !d.openrouter); $("keyDel").hidden = !d.openrouter;
   if (announce && !d.openrouter) setStatus("No OpenRouter key yet: questions can't run. Menu → Settings to add one (tap to dismiss)", true, true);
 }
-if (window.LOCAL_MODE) fetch("/api/settings").then(r => r.json()).then(d => showKeys(d, true)).catch(() => { $("keySt").textContent = "Couldn't check the keys."; });
+function takeModels(d) { if (d && d.extractModel) MODELS = { jev: d.jevModel, extract: d.extractModel }; }
+if (window.LOCAL_MODE) fetch("/api/settings").then(r => r.json()).then(d => { takeModels(d); showKeys(d, true); render(); }).catch(() => { $("keySt").textContent = "Couldn't check the keys."; });
+{
+  const f = $("modelForm"), show = on => { f.hidden = !on; $("modelBtn").setAttribute("aria-expanded", String(on)); $("modelErr").textContent = "";
+    if (on) { $("modelEx").value = MODELS.extract; $("modelJev").value = MODELS.jev; $("modelEx").focus(); } };
+  $("modelBtn").onclick = e => { e.preventDefault(); show(f.hidden); };
+  $("modelCancel").onclick = e => { e.preventDefault(); show(false); };
+  f.onsubmit = async e => {
+    e.preventDefault(); $("modelSave").disabled = true; $("modelErr").textContent = "";
+    try {
+      const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ extractModel: $("modelEx").value.trim(), jevModel: $("modelJev").value.trim() }) });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Couldn't save them (" + r.status + ")");
+      takeModels(d); show(false); render(); setStatus(`Default models: ${MODELS.extract} (extraction), ${MODELS.jev} (Jev)`);
+    } catch (err) { $("modelErr").textContent = err.message; }
+    $("modelSave").disabled = false;
+  };
+}
 {
   const f = $("keyForm"), show = on => { f.hidden = !on; $("keyBtn").setAttribute("aria-expanded", String(on)); $("keyErr").textContent = ""; if (on) $("keyOR").focus(); };
   $("keyBtn").onclick = e => { e.preventDefault(); show(f.hidden); };
@@ -2762,7 +2788,7 @@ for (const t of ["pointerdown", "pointerup", "wheel"]) $("runPanel").addEventLis
 $("runPanel").addEventListener("keydown", e => { if (e.key === "Escape") showRuns(false); });
 $("hudMenu").addEventListener("pointerdown", e => e.stopPropagation());
 $("hudMenu").addEventListener("pointerup", e => e.stopPropagation());
-$("hudMenu").addEventListener("click", e => { if (e.target.closest("button") && e.target.id !== "menuBtn" && !e.target.closest("#undo, #redo, #newProjBtn, #newProj")) { $("hudMenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); } });
+$("hudMenu").addEventListener("click", e => { if (e.target.closest("button") && e.target.id !== "menuBtn" && !e.target.closest("#undo, #redo, #newProjBtn, #newProj, #keyBtn, #keyForm, #modelBtn, #modelForm")) { $("hudMenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); } });
 document.querySelector(".hud").addEventListener("pointerdown", e => e.stopPropagation());
 for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(t, e => e.preventDefault(), { passive: false });
 (async () => {

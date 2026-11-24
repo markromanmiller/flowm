@@ -88,7 +88,6 @@ its `sets/`. The example project stays in the repo's `data/`.
 ## Status and known issues
 
 - No login or users; one person, on a private network.
-- A node's Model field isn't used yet: models come from `FLOWM_JEV_MODEL` and `FLOWM_EXTRACT_MODEL`.
 - The page is one large hand-written HTML file (`web/flow.html`, no build step). It is meant to be edited by an agent.
 - Papers that haven't been run show as "gate failed" (rather than "not run yet") in Cluster tables.
 - The store reads Trunky's format but only part of its semantics (current statements; no permissions or Systems).

@@ -11,6 +11,9 @@ rough, from OpenRouter's reported prices in late 2026.
 | **Jev choice** (`choice`) | same | one per option, plus `answer` (any option) | same call |
 | **Extraction** (`extract`) | full text by default (falls back to title + abstract), or what's wired in | `answered`; with **multi**, one item per answer and a port per value of an option field; **old results** (bottom right): the answers of the node's earlier calls (paper × call × item) | one call per paper and text, about $0.001 on a full text |
 
+- Each question is asked with the model in its **Model** field (an OpenRouter model id; Jev questions need a Jev model).
+  A new node starts with your default model, and an empty field uses it: Menu → Settings → Default models, kept in
+  `.env` as `FLOWM_EXTRACT_MODEL` and `FLOWM_JEV_MODEL`. Changing a node's model changes its call, so it's asked again.
 - Jev questions have a question, and criteria for each answer (yes/no) or option (choice). Jev returns probabilities.
 - Extraction answers must quote the passages they rely on; each quote gets a fuzzy-match score against the text
   (100 = exact). With **multi**, the answer is a list of items, each with optional fields (free text, or one of a

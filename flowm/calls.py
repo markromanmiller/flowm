@@ -54,7 +54,7 @@ INTENT = "9ca34038-1a65-4ede-88c5-1492ab4bc249"     # theIntention
 def node_def(n):
     """What a call of this node would be, in the terms call_def reads back from the statements."""
     multi = bool(n.get("multi"))
-    return {"instructions": str(n.get("question") or n.get("title") or "").strip(), "model": config.EXTRACT_MODEL,
+    return {"instructions": str(n.get("question") or n.get("title") or "").strip(), "model": config.model_of(n),
             "input": n.get("input") or "full text",
             "component": (str(n.get("target") or "").strip() or "ExtractedItem") if multi else None,
             "quotes": "no quotes" if n.get("quotes") is False else "supporting quotes required",

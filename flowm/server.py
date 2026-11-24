@@ -113,6 +113,12 @@ def apply_additions(flow, additions):
     return flow
 
 
+def models():
+    """This FlowM's default models (Menu → Settings): what a new question node starts with and an empty Model field uses."""
+    return {"jevModel": config.jev_model(), "extractModel": config.extract_model(),
+            "builtinModels": {"jev": config.MODEL_DEFAULTS["FLOWM_JEV_MODEL"], "extract": config.MODEL_DEFAULTS["FLOWM_EXTRACT_MODEL"]}}
+
+
 def now():
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -288,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, head + (config.WEB / "flow.html").read_text() + "</body></html>", "text/html")
         if u.path == "/api/settings":                  # which keys are set (never the keys themselves)
             return self.send(200, json.dumps({"openrouter": bool(config.get("OPENROUTER_API_KEY")),
-                                              "openalex": bool(config.get("OPENALEX_API_KEY"))}))
+                                              "openalex": bool(config.get("OPENALEX_API_KEY")), **models()}))
         if u.path == "/api/projects":
             return self.send(200, json.dumps({"projects": project_names(), "default": store.default_project(),
                                               "titles": {p["name"]: p.get("title", "") for p in store.projects()}}))
@@ -463,13 +469,22 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, '{"ok": true}')
 
     def settings(self):
-        """Save keys given in Menu → Settings. The page never gets a key back: only whether one is set and whether OpenRouter
-        accepts it (GET https://openrouter.ai/api/v1/key, free)."""
+        """Save keys and default models given in Menu → Settings. The page never gets a key back: only whether one is set and
+        whether OpenRouter accepts it (GET https://openrouter.ai/api/v1/key, free). A default model given empty goes back to
+        FlowM's own default."""
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         except ValueError:
             return self.send(400, '{"error": "send JSON"}')
         out = {}
+        for field, name in (("jevModel", "FLOWM_JEV_MODEL"), ("extractModel", "FLOWM_EXTRACT_MODEL")):
+            if field not in body:
+                continue
+            v = str(body[field] or "").strip()
+            if any(c.isspace() for c in v) or len(v) > 120:
+                return self.send(400, json.dumps({"error": "A model id has no spaces, like deepseek/deepseek-v4.1-flash."}))
+            with LOCK:
+                config.set_key(name, v)
         for field, name in (("openrouter", "OPENROUTER_API_KEY"), ("openalex", "OPENALEX_API_KEY")):
             if field not in body:
                 continue
@@ -491,7 +506,7 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 config.set_key(name, v)
         return self.send(200, json.dumps({"ok": True, **out, "openrouter": bool(config.get("OPENROUTER_API_KEY")),
-                                          "openalex": bool(config.get("OPENALEX_API_KEY"))}))
+                                          "openalex": bool(config.get("OPENALEX_API_KEY")), **models()}))
 
     def new_project(self):
         """A new project with a starter flow: a Papers node and an OpenAlex Search node to find papers with, or a copy of
