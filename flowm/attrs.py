@@ -14,10 +14,11 @@ def values_of(ids, rows=None):
     return values
 
 
-def listing(values):
-    """[{id, name, papers}] most-covered first ("papers": how many of the things have it, papers or items)."""
+def listing(values, with_ids=False):
+    """[{id, name, papers}] most-covered first ("papers": how many of the things have it, papers or items; with_ids:
+    "ids", which ones, so the page can count only the items that still reach the node)."""
     names = store.names()
-    return sorted(({"id": a, "name": names.get(a) or a[:8], "papers": len(v)} for a, v in values.items()),
+    return sorted(({"id": a, "name": names.get(a) or a[:8], "papers": len(v), **({"ids": list(v)} if with_ids else {})} for a, v in values.items()),
                   key=lambda x: (-x["papers"], x["name"].lower()))
 
 
@@ -40,7 +41,7 @@ def item_ids(results, node, port):
 def load_items(ids):
     """(attrs, values) for items: values = {attr id: {item id: [values]}}."""
     values = values_of(ids)
-    return listing(values), values
+    return listing(values, with_ids=True), values
 
 
 class ItemValues:

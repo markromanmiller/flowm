@@ -580,10 +580,12 @@ function attrBody(n) {
   const got = loadAttrs(n), w = attrItemWire(n), of = w ? attrItemSrc(n) : null;
   const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [], list = got || [];
   const cur = list.find(a => a.id === n.attribute), num = pid => papers.findIndex(p => p.id === pid) + 1;
-  const total = w ? papers.reduce((k, p) => k + itemsOn(w, p.id).filter(it => it.id).length, 0) : papers.length;
+  const on = w ? papers.filter(p => arrowFires(w, (run.results || {})[p.id] || {}, [], {})) : papers;     // papers whose items still reach it
+  const wired = w ? new Set(on.flatMap(p => itemsOn(w, p.id).map(it => it.id).filter(Boolean))) : null, total = w ? wired.size : papers.length;
+  const have = a => a.ids && wired ? a.ids.filter(id => wired.has(id)).length : a.papers;
   const opts = (n.attribute && !cur ? [`<option value="${esc(n.attribute)}" selected>${esc(n.attrName || n.attribute.slice(0, 8))}${w ? " (not on these items)" : ""}</option>`] : [])
-    .concat(list.map(a => `<option value="${esc(a.id)}"${a.id === n.attribute ? " selected" : ""}>${esc(a.name)} · ${a.papers} of ${total || "?"}${w ? " " + esc(of.target || "item") + "s" : ""}</option>`));
-  const show = (focusPaper ? papers.filter(p => p.id === focusPaper) : w ? papers.filter(p => itemsOn(w, p.id).length).slice(0, 2) : papers.slice(0, 3));
+    .concat(list.map(a => `<option value="${esc(a.id)}"${a.id === n.attribute ? " selected" : ""}>${esc(a.name)} · ${have(a)} of ${total || "?"}${w ? " " + esc(of.target || "item") + "s" : ""}</option>`));
+  const show = (focusPaper ? papers.filter(p => p.id === focusPaper) : w ? on.filter(p => itemsOn(w, p.id).length).slice(0, 2) : papers.slice(0, 3));
   const clip = t => esc(t.slice(0, 220)) + (t.length > 220 ? "…" : "");
   const prev = !n.attribute ? `<p class="muted">Pick an attribute.</p>` : show.map(p => {
     if (w) return itemsOn(w, p.id).slice(0, 4).map(it => { const v = attrValsOf(n, it.id);
@@ -1797,12 +1799,11 @@ function itemsOn(e, pid) {   // the items one paper sends down such a wire
 }
 function boardUnits(n) {     // the board's cards: papers, or one per item (id = the item's id in the store)
   const papers = (run && run.papers) || [], mine = manualAns[n.id] || {}, e = itemWire(n);
-  if (!e) return { units: papers.filter(p => (mine[p.id] && mine[p.id].value) || reachedFor(p.id).has(n.id))
+  if (!e) return { units: papers.filter(p => reachedFor(p.id).has(n.id))     // only papers that reach it: your answers for others are kept, not shown
                      .map(p => ({ id: p.id, pid: p.id, paper: p, title: p.title, num: papers.indexOf(p) + 1 })) };
   const units = []; let noId = 0;
   papers.forEach((p, i) => {
-    const got = (mine[p.id] && mine[p.id].items) || {};
-    if (!reachedFor(p.id).has(n.id) && !Object.keys(got).length) return;
+    if (!reachedFor(p.id).has(n.id)) return;           // a paper that no longer reaches it: its items' answers are kept, not shown
     itemsOn(e, p.id).forEach(it => { if (!it.id) { noId++; return; }
       units.push({ id: it.id, pid: p.id, paper: p, num: i + 1, title: it.theName || it.text || "item", item: it }); });
   });
