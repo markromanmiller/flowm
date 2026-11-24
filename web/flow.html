@@ -294,6 +294,11 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.sheet th.addc { border-right: 0; padding: 3px 6px; white-space: nowrap; }
 .node.sheet td input, .node.sheet .colh input { width: 100%; min-width: 130px; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 5px 7px; }
 .node.sheet td input:focus, .node.sheet .colh input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--field); }
+.node.sheet th.inc, .node.sheet td.inc { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.node.sheet th.inc { text-align: left; padding: 4px 8px; font-weight: 600; white-space: nowrap; color: var(--muted); }
+.node.sheet td.inc { padding: 5px 8px; }
+.node.sheet td.inc div { width: 280px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.node.sheet td.inc.none div { color: var(--muted); }
 .node.sheet td.filled { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .node.sheet .shempty { padding: 14px; color: var(--muted); font: 13px var(--sans); }
 @media (pointer: coarse) { .node.sheet td input, .node.sheet .colh input { font-size: 16px; } }
@@ -1888,18 +1893,23 @@ const sheetRows = n => ((run && run.papers) || []).map((p, i) => ({ p, i })).fil
 function sheetHtml(n) {
   const ro = canWrite ? "" : " disabled", cols = n.columns || [], ans = manualAns[n.id] || {}, rows = sheetRows(n);
   const wired = flow.edges.some(e => e.to === n.id && !isOrderWire(e));
+  const ins = flow.edges.filter(e => e.to === n.id && !isOrderWire(e) && isValuePort(e.port) && nodeById(e.from))     // wired-in values: read-only columns
+    .map(e => { const m = nodeById(e.from), port = (portsOf(m).find(x => x.key === e.port) || {}).label || e.port;
+                return { e, m, label: `${m.code || "?"} · ${m.kind === "sheet" ? sheetCol(m, e.port).name || port : m.title || port}` }; });
   let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS.sheet}</span><span class="sp"></span>
     <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
-    <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${wired ? "the papers that reach it" : "every paper: wire something in to narrow it"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port</div>
+    <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${wired ? "the papers that reach it" : "every paper: wire something in to narrow it"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port${ins.length ? ` · ${ins.length} wired in (read-only)` : ""}</div>
     <div class="bd shbd">`;
   if (!run || !run.papers || !run.papers.length) h += `<div class="shempty">No papers yet.</div>`;
   else {
-    h += `<table><thead><tr><th class="pp">Paper</th>${cols.map(c => `<th><div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div></th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
+    h += `<table><thead><tr><th class="pp">Paper</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}</th>`).join("")}${cols.map(c => `<th><div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div></th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
     h += rows.map(({ p, i }) => { const c = (ans[p.id] || {}).cells || {};
-      return `<tr><th class="pp" title="${esc(p.title)}"><b>P${i + 1}</b>${esc(p.title)}</th>${cols.map(col => `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><input type="text" data-cell="${p.id}|${col.id}" value="${esc(c[col.id] || "")}" aria-label="P${i + 1}, ${esc(col.name)}"${ro}></td>`).join("")}<td></td></tr>`; }).join("");
+      const inc = ins.map(x => { const v = edgeValue(x.e, x.m, p.id), t = v.ok ? [v.head, ...v.lines].join(" · ") : "";
+        return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("");
+      return `<tr><th class="pp" title="${esc(p.title)}"><b>P${i + 1}</b>${esc(p.title)}</th>${inc}${cols.map(col => `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><input type="text" data-cell="${p.id}|${col.id}" value="${esc(c[col.id] || "")}" aria-label="P${i + 1}, ${esc(col.name)}"${ro}></td>`).join("")}<td></td></tr>`; }).join("");
     h += `</tbody></table>`;
     if (!rows.length) h += `<div class="shempty">No paper reaches it yet.</div>`;
   }
