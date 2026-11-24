@@ -672,16 +672,26 @@ function applyView() {
   if (cv.classList.contains("lod-low") !== low) { if (low) holdSizes(); cv.classList.toggle("lod-low", low); holdSizes(); document.querySelectorAll(".node textarea").forEach(grow); drawEdges();
     lodDirty = true; if (!busy && flow) { lodDirty = false; render(); } }   // chips change size: decide again whether they collapse to counts
 }
-function zoomAt(f, cx, cy) {
-  const r = $("canvas").getBoundingClientRect(); cx = cx ?? r.width / 2; cy = cy ?? r.height / 2;
-  const k = Math.max(0.2, Math.min(2.2, view.k * f)); view.x = cx - (cx - view.x) * (k / view.k); view.y = cy - (cy - view.y) * (k / view.k); view.k = k; applyView();
-}
-function fit() {
-  const els = [...$("items").children]; if (!els.length) return;
+function contentBox() {          // the flow's extent on the canvas (unscaled), or null when empty
+  const els = [...$("items").children]; if (!els.length) return null;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const el of els) { const x = el.offsetLeft, y = el.offsetTop; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + el.offsetWidth); y1 = Math.max(y1, y + el.offsetHeight); }
+  return { x0, y0, x1, y1 };
+}
+function minZoom(want) {         // zoomed out as far as the whole flow filling 1/10 × 1/10 of the screen (never less far than 0.2)
+  if (want >= 0.2) return 0.2;   // only measured when the zoom would go past 0.2
+  const b = contentBox(), r = $("canvas").getBoundingClientRect(); if (!b) return 0.2;
+  return Math.min(0.2, Math.min(r.width * 0.1 / Math.max(1, b.x1 - b.x0), r.height * 0.1 / Math.max(1, b.y1 - b.y0)));
+}
+function zoomAt(f, cx, cy) {
+  const r = $("canvas").getBoundingClientRect(); cx = cx ?? r.width / 2; cy = cy ?? r.height / 2;
+  const k = Math.max(minZoom(view.k * f), Math.min(2.2, view.k * f)); view.x = cx - (cx - view.x) * (k / view.k); view.y = cy - (cy - view.y) * (k / view.k); view.k = k; applyView();
+}
+function fit() {
+  const b = contentBox(); if (!b) return; const { x0, y0, x1, y1 } = b;
   const r = $("canvas").getBoundingClientRect(), pad = 30, top = Math.max(pad, document.querySelector(".hud").getBoundingClientRect().bottom - r.top + 12);
-  view.k = Math.max(0.2, Math.min(1.1, Math.min((r.width - pad * 2) / (x1 - x0), (r.height - pad - top) / (y1 - y0))));
+  const k = Math.min(1.1, Math.min((r.width - pad * 2) / (x1 - x0), (r.height - pad - top) / (y1 - y0)));
+  view.k = Math.max(minZoom(k), k);
   view.x = pad - x0 * view.k + ((r.width - pad * 2) - (x1 - x0) * view.k) / 2; view.y = top - y0 * view.k; applyView();
 }
 $("zoomFit").onclick = fit; $("zoomIn").onclick = () => zoomAt(1.2); $("zoomOut").onclick = () => zoomAt(1 / 1.2);
@@ -710,7 +720,7 @@ cv.addEventListener("touchmove", e => {
   if (!pinch || e.touches.length !== 2) return; e.preventDefault();
   const [a, b] = e.touches, r = cv.getBoundingClientRect();
   const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
-  const k = Math.max(0.2, Math.min(2.2, pinch.k * d / pinch.d));
+  const k = Math.max(minZoom(pinch.k * d / pinch.d), Math.min(2.2, pinch.k * d / pinch.d));
   const cx = pinch.mx - r.left, cy = pinch.my - r.top;
   view.x = cx - (cx - pinch.x) * (k / pinch.k) + (mx - pinch.mx); view.y = cy - (cy - pinch.y) * (k / pinch.k) + (my - pinch.my); view.k = k; applyView();
 }, { passive: false });
