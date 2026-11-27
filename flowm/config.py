@@ -76,7 +76,8 @@ OPENROUTER_URL = get("OPENROUTER_URL", "https://openrouter.ai/api")
 # The models a new question node starts with (its Model field), and the one a node with an empty Model field uses: this
 # FlowM's own setting (Menu → Settings, kept in .env), so each person's FlowM has its own defaults.
 MODEL_DEFAULTS = {"FLOWM_JEV_MODEL": "typesafe/jev-1.14",              # yes/no and choice questions (OpenRouter decisions endpoint)
-                  "FLOWM_EXTRACT_MODEL": "deepseek/deepseek-v4.1-flash"}  # extraction questions (chat completions)
+                  "FLOWM_EXTRACT_MODEL": "deepseek/deepseek-v4.1-flash",  # extraction questions (chat completions)
+                  "FLOWM_EMBED_MODEL": "qwen/qwen3-embedding-8b"}         # Embed nodes (embeddings endpoint)
 JEV_MODEL = get("FLOWM_JEV_MODEL", MODEL_DEFAULTS["FLOWM_JEV_MODEL"])
 EXTRACT_MODEL = get("FLOWM_EXTRACT_MODEL", MODEL_DEFAULTS["FLOWM_EXTRACT_MODEL"])
 
@@ -89,9 +90,13 @@ def extract_model():
     return get("FLOWM_EXTRACT_MODEL") or MODEL_DEFAULTS["FLOWM_EXTRACT_MODEL"]
 
 
+def embed_model():
+    return get("FLOWM_EMBED_MODEL") or MODEL_DEFAULTS["FLOWM_EMBED_MODEL"]
+
+
 def model_of(n):
-    """The model a question node is asked with: its own Model field, or this FlowM's default for its kind."""
-    return str(n.get("model") or "").strip() or (extract_model() if n.get("kind") == "extract" else jev_model())
+    """The model a question or Embed node is asked with: its own Model field, or this FlowM's default for its kind."""
+    return str(n.get("model") or "").strip() or {"extract": extract_model, "embed": embed_model}.get(n.get("kind"), jev_model)()
 
 GROBID_URL = get("GROBID_URL", "http://127.0.0.1:8070")
 GROBID_IMAGE = get("GROBID_IMAGE", "lfoppiano/grobid:0.8.1")

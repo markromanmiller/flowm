@@ -14,7 +14,7 @@ Runs go one at a time across all projects (flowm/runner.py as a subprocess). API
 
     python3 -m flowm.server [--host 127.0.0.1] [--port 8744]
 """
-import argparse, datetime as dt, hashlib, html, json, os, queue, subprocess, sys, threading, traceback
+import argparse, datetime as dt, hashlib, html, json, os, queue, re, subprocess, sys, threading, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -115,7 +115,7 @@ def apply_additions(flow, additions):
 
 def models():
     """This FlowM's default models (Menu → Settings): what a new question node starts with and an empty Model field uses."""
-    return {"jevModel": config.jev_model(), "extractModel": config.extract_model(),
+    return {"jevModel": config.jev_model(), "extractModel": config.extract_model(), "embedModel": config.embed_model(),
             "builtinModels": {"jev": config.MODEL_DEFAULTS["FLOWM_JEV_MODEL"], "extract": config.MODEL_DEFAULTS["FLOWM_EXTRACT_MODEL"]}}
 
 
@@ -311,6 +311,12 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "runs/latest" and not doc_file(path, pr).exists():
                     refresh_papers(pr)                 # a new project: its paper list, before any run
                 return self.send(200, json.dumps(read_doc(path, pr)))
+        if u.path == "/api/embeddings":                # an Embed node's similarity doc, written by the runner
+            nid = self.arg("node")
+            f = project_dir(pr) / "docs" / f"embeddings__{nid}.json"
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", nid or "") or not f.exists():
+                return self.send(404, '{"error": "no embeddings for that node yet"}')
+            return self.send(200, f.read_text())
         if u.path in ("/api/search/check", "/api/search/run"):    # OpenAlex Search node (Q#)
             from . import search_oa
             q = self.arg("q")

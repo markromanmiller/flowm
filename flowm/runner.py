@@ -23,6 +23,11 @@ node's "old" port carries.
 Pairs nodes make one item per ordered pair of papers reaching them (ids in the set, flowm/calls.py pair_ids); a Fill
 node fills its template in for each pair. Which papers pair up is known only once every paper's gates are, so questions
 reading a Fill are asked in a last pass over the papers that reach a Pairs node.
+
+Embed nodes get a vector for each text wired into them (each paper's title + abstract when no text is wired in; an
+Attribute or Concatenate node's text; each answer of a multi-answer extraction; each pair of a Fill), cached on disk by
+model and text (flowm/embed.py). After the run, each Embed node's cosine similarities among everything that reached it
+go to docs/embeddings__<node>.json.
 """
 import datetime as dt, json, os, re, sys, urllib.request
 from pathlib import Path
@@ -31,6 +36,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
 from . import calls as C, config, fulltext, store  # noqa: E402
 from . import quotes as Q  # noqa: E402  fuzzy matcher for quoted passages
+from . import embed as E  # noqa: E402  Embed nodes: vectors and similarity
 
 PROJECT = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--project=")), "") or store.default_project()
 PAPERS = store.project_papers(PROJECT)
@@ -227,7 +233,7 @@ def main():
         if n["kind"] in ASKED_WITH:
             n["model"] = config.model_of(n)
     flow["edges"] = [e for e in flow["edges"] if nodes.get(e["from"], {}).get("kind") != "rank"]   # a Rank's order wire sorts a queue on the page; it never gates
-    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match", "pairs", "fill")        # rank: ordered on the page, no call
+    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match", "pairs", "fill", "embed")        # embed: calls the embeddings endpoint, never a question; rank: ordered on the page, no call
     norm = lambda v: str(v if v is not None else "").strip().lower()
 
     allowed = set(nodes)                                      # --nodes: ask only these and what they wait on
@@ -345,6 +351,7 @@ def main():
                     out.append(q)
         return out
     run_t0, save_ms = _time.perf_counter(), []
+    to_embed = {}                                             # model -> {key: text} the Embed nodes reached this run
     print("@progress " + json.dumps({"done": 0, "total": len(todo_papers), "elapsedS": 0}), flush=True)
     queue, i_paper, redone = list(todo_papers), -1, False
     while i_paper + 1 < len(queue):
@@ -407,7 +414,7 @@ def main():
                 return True
             if k in ("join", "concat", "map", "rank", "match", "pairs", "fill"):     # match: your links between old and current items (on the page)
                 return any(fires(e, seen) for e in ins)
-            if k in ("attr", "cites"):                                # an attribute of the paper: passes what reaches it; alone, every paper
+            if k in ("attr", "cites", "embed"):                       # an attribute of the paper: passes what reaches it; alone, every paper
                 return not ins or any(fires(e, seen) for e in ins)
             if k == "sketch":                              # a placeholder: passes whatever reaches it
                 return not ins or any(fires(e, seen) for e in ins)
@@ -508,6 +515,43 @@ def main():
         import hashlib
         h = lambda t: hashlib.sha1(t.encode()).hexdigest()[:12]
 
+        def embed_units(n):
+            """(label, [unit]) an Embed node embeds for this paper, each unit {key, text, ...}; None while it waits."""
+            ins = ins_of(n["id"]); src = lambda kind: next((e for e in ins if nodes[e["from"]]["kind"] == kind), None)
+            f = src("fill")
+            if f:                                          # one text per pair; pairs are final only in the last pass
+                if not redone or (f["from"] not in res and not settled(f["from"])):
+                    return None
+                its = (res.get(f["from"]) or {}).get("items") or []
+                return (f"{nodes[f['from']].get('code', '')} filled in for each pair",
+                        [{"key": it.get("id") or f"{it['first']}>{it['next']}", "first": it["first"], "next": it["next"], "text": it["text"]} for it in its])
+            ex = next((e for e in ins if nodes[e["from"]]["kind"] == "extract" and nodes[e["from"]].get("multi") and e.get("port") in ("answered", "old")), None)
+            mm = src("match")
+            if ex or (mm and match_src(mm["from"])):       # one text per answer: its text and fields
+                kind, key = ("items" if ex["port"] == "answered" else "olditems", ex["from"]) if ex else ("items", match_src(mm["from"]))
+                if not settled(key):
+                    return None
+                body = lambda it: str(it.get("text") or "") + "".join(f"\n{k}: {v}" for k, v in it.items() if k not in ("text", "quotes", "id") and v not in (None, ""))
+                its = items_of(kind, key) if reach(key) else []
+                return (f"{'each answer' if kind == 'items' else 'each old answer'} of {nodes[key].get('code', key)}",
+                        [{"key": it.get("id") or f"{p['id']}:{i}", "label": str(it.get("text") or "")[:300], "text": body(it)} for i, it in enumerate(its)])
+            a = src("attr")
+            if a:
+                a_n = nodes[a["from"]]; ai = attr_items(a_n)
+                if ai:                                     # the attribute's value for each item
+                    if not settled(ai[1]):
+                        return None
+                    its = items_of(*ai); vals = attr_vals(a_n)
+                    return (f"{attr_label(a_n)} ({a_n.get('code', '')}) of each answer of {nodes[ai[1]].get('code', '')}",
+                            [{"key": it.get("id") or f"{p['id']}:{i}", "label": str(it.get("text") or "")[:300], "text": v} for i, (it, v) in enumerate(zip(its, vals))])
+                return (f"{attr_label(a_n)} ({a_n.get('code', '')})", [{"key": p["id"], "text": "\n".join(attr_vals(a_n))}])
+            c = src("concat")
+            if c:
+                got = text_for(("concat", c["from"]))
+                return None if got is None else (got[1], [{"key": p["id"], "text": got[0]}])
+            t, used = text_of(p, n.get("input") or "title + abstract")
+            return (used, [{"key": p["id"], "text": t}])
+
         def keep_call(n, a, before):
             """Write a fresh extraction answer to the project's set under the node's call; give its items their ids;
             carry the earlier answers (of other calls) in "old"."""
@@ -570,6 +614,15 @@ def main():
                     a = cached(nid)
                     if a:
                         res[nid] = a
+            for nid, n in nodes.items():                           # Embed: a vector for each text reaching it (cached on disk)
+                if n["kind"] == "embed" and nid not in res and nid in allowed and settled(nid) and reach(nid):
+                    got = embed_units(n)
+                    if got is None:
+                        continue
+                    label, units = got[0], [u for u in got[1] if str(u["text"]).strip()]
+                    model = config.model_of(n)                  # texts are embedded after the run, many to a request
+                    to_embed.setdefault(model, {}).update({E.key(u["text"]): u["text"] for u in units})
+                    res[nid] = {"model": model, "input": label, "units": [{**{x: v for x, v in u.items() if x != "text"}, "h": E.key(u["text"])} for u in units]}
             groups = {}
             for nid, n in nodes.items():
                 if nid in res or n["kind"] in GATES or n["kind"] in ("manual", "fulltext", "sheet") or nid not in allowed:
@@ -627,6 +680,29 @@ def main():
                 queue += again
     if not todo_papers:
         save()
+    embed_err = {}
+    for model, texts in to_embed.items():                      # Embed: vectors for the texts not yet cached
+        try:
+            c, k = E.ensure(model, list(texts.values()))
+            cost += c; calls += k
+        except Exception as ex:                                # the card says what went wrong
+            embed_err[model] = str(ex)[:300]
+            print(f"embedding with {model} failed: {ex}", flush=True)
+    if to_embed:
+        save()                                                 # the embedding cost and calls
+    for nid, n in nodes.items():                               # ... and similarities among everything that reached it
+        if n["kind"] != "embed" or nid not in allowed:
+            continue
+        model, units, label = config.model_of(n), [], None
+        for q in PAPERS:
+            a = (results.get(q["id"]) or {}).get(nid)
+            if a and not a.get("error") and a.get("model") == model and nid in reached.get(q["id"], []):
+                units += [{**u, "pid": q["id"]} for u in a.get("units") or []]
+                label = label or a.get("input")
+        doc = {**E.similarity(model, units, label), "node": nid, "ranAt": stamp, **({"error": embed_err[model]} if model in embed_err else {})}
+        f = DOCS / f"embeddings__{nid}.json"; tmp = f.with_name(f.name + ".tmp")
+        tmp.write_text(json.dumps(doc)); os.replace(tmp, f)
+        print(f"{n.get('code', nid)}: {doc['n']} embedded with {model}", flush=True)
     if save_ms:
         print(f"saves: {len(save_ms)}, mean {sum(save_ms) / len(save_ms):.0f} ms, max {max(save_ms):.0f} ms; "
               f"run {_time.perf_counter() - run_t0:.0f}s", flush=True)

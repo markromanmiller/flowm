@@ -8,7 +8,7 @@
   --bg: #e9ece8; --canvas: #f5f7f4; --dot: #c3cbc4; --panel: #ffffff; --fg: #1b211e; --muted: #5b6661; --line: #d3d9d4;
   --jev-bg: #1d2421; --jev-fg: #eef2ef; --jev-field: #2a322e; --jev-border: #1d2421;
   --ext-bg: #fbf8ea; --ext-fg: #2b2610; --ext-field: #ffffff; --ext-border: #a8902c;
-  --edge: #7a847e; --edge-hot: #2d6e8e; --accent: #2d6e8e; --warn: #b5532c; --ok: #3d7d4a; --no: #9a4a3a; --chip: #eef1ee; --grain-paper: #2d6e8e; --grain-1: #3d7d4a; --grain-2: #9a6a12; --grain-3: #6b4fa8; --grain-4: #a84a6e; --grain-call: #5f6f7c; --cat-1: #c98a1e; --cat-2: #2f8f8a; --cat-3: #a0507a; --cat-4: #4f78c4; --cat-5: #6f9a2a; --cat-6: #c0603a;
+  --edge: #7a847e; --edge-hot: #2d6e8e; --accent: #2d6e8e; --warn: #b5532c; --ok: #3d7d4a; --no: #9a4a3a; --chip: #eef1ee; --grain-paper: #2d6e8e; --grain-1: #3d7d4a; --grain-2: #9a6a12; --grain-3: #6b4fa8; --grain-4: #a84a6e; --grain-call: #5f6f7c; --cat-1: #c98a1e; --cat-2: #2f8f8a; --cat-3: #a0507a; --cat-4: #4f78c4; --cat-5: #6f9a2a; --cat-6: #c0603a; --emb-lo: #eef3f8; --emb-hi: #1d4f86;
   --display: "Space Grotesk", "Inter", system-ui, sans-serif; --sans: "Inter", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
 }
@@ -16,12 +16,12 @@
   --bg: #0c0e0d; --canvas: #101211; --dot: #262b28; --panel: #171a18; --fg: #e5e9e6; --muted: #98a29d; --line: #2a302d;
   --jev-bg: #050606; --jev-fg: #eef2ef; --jev-field: #141816; --jev-border: #4a524e;
   --ext-bg: #14130c; --ext-fg: #ece6c8; --ext-field: #1d1c12; --ext-border: #c4ae54;
-  --edge: #6c7570; --edge-hot: #6fb2d1; --accent: #6fb2d1; --warn: #e08a62; --ok: #7fbf8c; --no: #d98a78; --chip: #222724; --grain-paper: #6fb2d1; --grain-1: #7fbf8c; --grain-2: #d9a54a; --grain-3: #b49be0; --grain-4: #e08aa8; --grain-call: #a3b1bc; --cat-1: #e3b04f; --cat-2: #5cc2bc; --cat-3: #d68ab0; --cat-4: #86a8ea; --cat-5: #a5c862; --cat-6: #e8916b; color-scheme: dark } }
+  --edge: #6c7570; --edge-hot: #6fb2d1; --accent: #6fb2d1; --warn: #e08a62; --ok: #7fbf8c; --no: #d98a78; --chip: #222724; --grain-paper: #6fb2d1; --grain-1: #7fbf8c; --grain-2: #d9a54a; --grain-3: #b49be0; --grain-4: #e08aa8; --grain-call: #a3b1bc; --cat-1: #e3b04f; --cat-2: #5cc2bc; --cat-3: #d68ab0; --cat-4: #86a8ea; --cat-5: #a5c862; --cat-6: #e8916b; --emb-lo: #1c2229; --emb-hi: #8cc4ef; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0c0e0d; --canvas: #101211; --dot: #262b28; --panel: #171a18; --fg: #e5e9e6; --muted: #98a29d; --line: #2a302d;
   --jev-bg: #050606; --jev-fg: #eef2ef; --jev-field: #141816; --jev-border: #4a524e;
   --ext-bg: #14130c; --ext-fg: #ece6c8; --ext-field: #1d1c12; --ext-border: #c4ae54;
-  --edge: #6c7570; --edge-hot: #6fb2d1; --accent: #6fb2d1; --warn: #e08a62; --ok: #7fbf8c; --no: #d98a78; --chip: #222724; --grain-paper: #6fb2d1; --grain-1: #7fbf8c; --grain-2: #d9a54a; --grain-3: #b49be0; --grain-4: #e08aa8; --grain-call: #a3b1bc; --cat-1: #e3b04f; --cat-2: #5cc2bc; --cat-3: #d68ab0; --cat-4: #86a8ea; --cat-5: #a5c862; --cat-6: #e8916b; color-scheme: dark }
+  --edge: #6c7570; --edge-hot: #6fb2d1; --accent: #6fb2d1; --warn: #e08a62; --ok: #7fbf8c; --no: #d98a78; --chip: #222724; --grain-paper: #6fb2d1; --grain-1: #7fbf8c; --grain-2: #d9a54a; --grain-3: #b49be0; --grain-4: #e08aa8; --grain-call: #a3b1bc; --cat-1: #e3b04f; --cat-2: #5cc2bc; --cat-3: #d68ab0; --cat-4: #86a8ea; --cat-5: #a5c862; --cat-6: #e8916b; --emb-lo: #1c2229; --emb-hi: #8cc4ef; color-scheme: dark }
 html, body { height: 100%; }
 body { background: var(--bg); color: var(--fg); font: 14px/1.45 var(--sans); }
 .app { position: fixed; inset: 0; }
@@ -182,6 +182,20 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.join.map .arr { font-weight: 600; color: var(--muted); }
 .node.join.rank { height: auto; width: 460px; }
 .node.join.pairs, .node.join.fill { height: auto; width: 460px; }
+.node.join.embed { height: auto; width: 520px; }
+.node.join .em { padding: 2px 12px 10px; display: grid; gap: 6px; font-size: 12px; }
+.node.join .em-top { display: flex; gap: 8px; align-items: end; }
+.node.join .em-top .f { flex: 1; min-width: 0; }
+.node.join .em-top input { width: 100%; box-sizing: border-box; }
+.node.join .em select { font: inherit; width: auto; display: inline-block; min-height: 0; padding: 1px 4px; }
+.node.join .em-hm img { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 4px; cursor: crosshair; touch-action: none; }
+.node.join .em-leg { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.node.join .em-leg i { flex: 1; height: 8px; border-radius: 4px; }
+.node.join .em-tip { min-height: 2.8em; margin-top: 2px; }
+.node.join .em ol { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 3px; }
+.node.join .em li { display: flex; gap: 8px; }
+.node.join .em li b { font-variant-numeric: tabular-nums; flex: none; width: 2.6em; }
+.node.join .em h4 { margin: 4px 0 0; font-size: 12px; }
 .node.join.fill .fl-t { box-sizing: border-box; width: calc(100% - 24px); margin: 4px 12px 6px; min-height: 120px; resize: vertical; font: 13px/1.45 var(--mono); color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
 .node.join .pr { padding: 2px 12px 8px; display: grid; gap: 4px; font-size: 12px; }
 .node.join .pr pre { margin: 0; white-space: pre-wrap; font: 12px/1.4 var(--sans); max-height: 220px; overflow-y: auto; background: var(--canvas); border-radius: 6px; padding: 6px 8px; }
@@ -486,7 +500,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
         <div class="findres" id="findRes"></div></div>
       <div class="sec"><span>Add a node</span><div class="grid2">
         <button id="addNoul">Jev yes/no</button><button id="addChoice">Jev choice</button>
-        <button id="addExtract">Extraction</button><button id="addConcat" title="Joins the answers wired into it, grouped by paper">Concatenate</button><button id="addSketch" title="A placeholder: title and free notes, no call">Sketch</button><button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the papers that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Map</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Rank</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addMatch" title="Link an extraction's old results to its current items, paper by paper: which old item became which, and what was added or deleted">Match</button><button id="addPairs" title="Every ordered pair of two different papers reaching it: one item per pair">Pairs</button><button id="addFill" title="A template filled in for each pair, e.g. both abstracts, for a question to read">Fill</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
+        <button id="addExtract">Extraction</button><button id="addConcat" title="Joins the answers wired into it, grouped by paper">Concatenate</button><button id="addSketch" title="A placeholder: title and free notes, no call">Sketch</button><button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the papers that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Map</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Rank</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addMatch" title="Link an extraction's old results to its current items, paper by paper: which old item became which, and what was added or deleted">Match</button><button id="addPairs" title="Every ordered pair of two different papers reaching it: one item per pair">Pairs</button><button id="addFill" title="A template filled in for each pair, e.g. both abstracts, for a question to read">Fill</button><button id="addEmbed" title="A vector for each text reaching it (e.g. each abstract), and the cosine similarity of every pair">Embed</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
         <button id="addAnd" title="Passes only when every arrow into it fires">And</button><button id="addJoin" title="Passes when any arrow into it fires">Or</button></div>
         <span style="text-transform:none;letter-spacing:0;font:12px var(--sans)">Or double-tap empty canvas, or drag from a port to empty canvas.</span></div>
       <div class="sec"><span>View</span><div class="grid2"><button id="toggleInactive" title="Inactive nodes are not run; show them to edit or reactivate">Show inactive</button></div></div>
@@ -531,16 +545,16 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 </div>
 <script>
 const FLOW_DOC = "flows/flow", RUN_DOC = "runs/latest", REQ_DOC = "runs/request";
-const KINDS = { noul: "Jev yes/no", choice: "Jev choice", extract: "Extraction", join: "Or", and: "And", concat: "Concatenate", sketch: "Sketch", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Map", fulltext: "Full text", rank: "Rank", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", match: "Match", pairs: "Pairs", fill: "Fill" };
+const KINDS = { noul: "Jev yes/no", choice: "Jev choice", extract: "Extraction", join: "Or", and: "And", concat: "Concatenate", sketch: "Sketch", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Map", fulltext: "Full text", rank: "Rank", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", match: "Match", pairs: "Pairs", fill: "Fill", embed: "Embed" };
 const isManual = n => !!n && (n.kind === "manual" || n.kind === "fulltext");          // a node you answer, not a model
 const mkind = n => n.kind === "fulltext" ? "full text" : (n.answerKind || "yes/no");
 const defaultOf = n => n && n.kind === "manual" && n.defaultAnswer && ["yes/no", "choice"].includes(mkind(n)) && portsOf(n).some(p => p.key === n.defaultAnswer && p.key !== "value") ? n.defaultAnswer : null;   // unanswered papers pass on this port
-const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "source" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "cites" || k === "search" || k === "citelist" || k === "match" || k === "pairs" || k === "fill";       // routing nodes: no call of their own
+const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "source" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "cites" || k === "search" || k === "citelist" || k === "match" || k === "pairs" || k === "fill" || k === "embed";       // routing nodes: no call of their own
 const GATE_NOTE = { join: "Passes when any arrow into it fires. No call.", and: "Passes only when every arrow into it fires. No call.",
   concat: "Joins the answers of the nodes wired into it, in top-to-bottom order. A question wired from here reads this text instead of the paper.",
   sketch: "A placeholder for a step not built yet. No call: it passes whatever reaches it.",
   source: "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection." };
-const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", source: "P", map: "T", rank: "K", attr: "V", cluster: "X", cites: "L", search: "Q", citelist: "B", match: "H", pairs: "D", fill: "F" };
+const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", source: "P", map: "T", rank: "K", attr: "V", cluster: "X", cites: "L", search: "Q", citelist: "B", match: "H", pairs: "D", fill: "F", embed: "E" };
 GATE_NOTE.attr = "Passes one attribute on as text, read from the store in data/sets: of the paper, or, wired from a multi-answer extraction, of each of its items (one value per item, and the items carry on down the wire). Wire its text into a Manual node, a concatenation or a question. With nothing wired in, every paper passes. No call.";
 const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for papers
 function attrItemWire(n) {      // the wire bringing a multi-answer extraction's items into an Attribute node (straight, or through a Match node), if any
@@ -655,6 +669,77 @@ function rankBody(n) {
     <ol class="rk-l">${shown.map((r, i) => `<li class="${!items && r.p.fullText ? "have" : ""}${r.score == null ? " un" : ""}"><span class="rk-i">${r.score == null ? "–" : i + 1}</span><span class="rk-s">${r.score == null ? "–" : r.score.toFixed(2)}</span>
       <span class="rk-t">${line(r)}
       <span class="rk-f">${r.parts.map(x => `${esc(x.code)} ${esc(x.ports.join("+"))} ${f2(x.v)}`).join(" × ")}</span></span></li>`).join("")}</ol></div>`;
+}
+GATE_NOTE.embed = "Turns each text reaching it into a vector (an embedding) and compares every two by cosine similarity: near 1, they say much the same thing. Reads what's wired in (an Attribute or Concatenate node's text, each answer of an extraction, each pair of a Fill); with nothing wired in, each paper's title + abstract. Vectors are kept, so a text is embedded once per model.";
+const embDoc = {}, embAsked = {}, embImg = {};
+function embFetch(n) {          // the node's similarity doc (written by the runner), fetched again after each run
+  const v = (run && run.ranAt) || ""; if (embAsked[n.id] === v) return; embAsked[n.id] = v;
+  fetch("/api/embeddings?node=" + encodeURIComponent(n.id) + "&project=" + encodeURIComponent(SAVE_CUR)).then(r => r.ok ? r.json() : null)
+    .then(d => { embDoc[n.id] = d; delete embImg[n.id]; if (!busy) render(); }).catch(() => {});
+}
+function embWired(n) {          // what an Embed node reads, in words (null: each paper's own text)
+  const ins = flow.edges.filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)), by = k => ins.find(e => nodeById(e.from).kind === k), c = e => esc(nodeById(e.from).code || "?");
+  let e;
+  if ((e = by("fill"))) return `${c(e)}'s filled-in text for each pair`;
+  if ((e = ins.find(x => nodeById(x.from).kind === "extract" && nodeById(x.from).multi && (x.port === "answered" || x.port === "old")))) return `each ${e.port === "old" ? "old " : ""}answer of ${c(e)}: its text and fields`;
+  if ((e = by("match"))) return `each current answer behind ${c(e)}: its text and fields`;
+  if ((e = by("attr"))) { const a = nodeById(e.from); return `${esc(a.attrName || "the attribute")} (${c(e)})${attrItemWire(a) ? " of each answer" : ""}`; }
+  if ((e = by("concat"))) return `${c(e)}'s concatenated text`;
+  return null;
+}
+function embLabel(u) {          // one unit, as plain text
+  const ps = (run && run.papers) || [], i = ps.findIndex(p => p.id === u.pid);
+  if (u.first) return pairLabel(u);
+  return u.label ? `P${i + 1} · ${u.label}` : `P${i + 1} ${(ps[i] || {}).title || ""}`;
+}
+const embRange = d => [d.stats.median, d.stats.max];     // the color scale: at or below the median is palest, so clusters stand out
+function embHeat(n, d) {        // the cosine matrix as an image, one pixel per pair, similar units next to each other
+  const hi = grainVar("--emb-hi"), lo = grainVar("--emb-lo"), key = lo + hi;
+  if (embImg[n.id] && embImg[n.id].key === key) return embImg[n.id].url;
+  const rgb = h => { const x = h.replace("#", ""); return [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)); }, A = rgb(lo), B = rgb(hi);
+  const N = d.n, o = d.order, S = d.sim, [a, b] = embRange(d), cv2 = document.createElement("canvas"); cv2.width = cv2.height = N;
+  const g = cv2.getContext("2d"), img = g.createImageData(N, N);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const t = Math.max(0, Math.min(1, (S[o[r] * N + o[c]] / 1000 - a) / ((b - a) || 1))), k = (r * N + c) * 4;
+    for (let q = 0; q < 3; q++) img.data[k + q] = Math.round(A[q] + (B[q] - A[q]) * t);
+    img.data[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  embImg[n.id] = { key, url: cv2.toDataURL() };
+  return embImg[n.id].url;
+}
+function embHover(n, img, tip) {
+  const d = embDoc[n.id]; if (!d || !d.sim || !tip) return;
+  img.addEventListener("pointerdown", e => e.stopPropagation());
+  img.addEventListener("pointermove", e => {
+    const r = img.getBoundingClientRect(), N = d.n, cl = v => Math.max(0, Math.min(N - 1, Math.floor(v * N)));
+    const i = d.order[cl((e.clientY - r.top) / r.height)], j = d.order[cl((e.clientX - r.left) / r.width)];
+    tip.textContent = i === j ? embLabel(d.units[i]) : `${(d.sim[i * N + j] / 1000).toFixed(2)}   ${embLabel(d.units[i])}   ↔   ${embLabel(d.units[j])}`;
+  });
+}
+function embedBody(n) {
+  embFetch(n);
+  const ro = canWrite ? "" : " disabled", d = embDoc[n.id], wired = embWired(n), f2 = v => (+v).toFixed(2), inp = n.input || "title + abstract";
+  let h = `<div class="em"><div class="em-top"><label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model || "")}" placeholder="${esc(MODELS.embed)}"${ro}></label>
+      <button class="run" data-act="runRank"${ro} title="Embed what reaches it, for every paper (texts already embedded with this model aren't sent again), then compare them">${runLabel(n, "▶ Run")}</button></div>
+    <div class="muted">Embeds ${wired || `each paper's <select data-k="input"${ro}>${["title + abstract", "full text"].map(o => `<option${o === inp ? " selected" : ""}>${o}</option>`).join("")}</select>`}</div>`;
+  if (d && d.error) h += `<div class="warnt">Embedding failed: ${esc(d.error)}</div>`;
+  if (!d || !d.n) return h + `<div class="muted">${d ? "Nothing has reached it yet." : "Not run yet: ▶ Run embeds what reaches it."}</div></div>`;
+  const unit = d.units[0].first ? "pair" : d.units[0].label ? "item" : "paper", many = k => `${k} ${unit}${k === 1 ? "" : "s"}`;
+  h += `<div>${many(d.n)} · ${d.dims || "?"} dimensions · ${esc(d.model)}${d.model !== modelOf(n) ? ` <span class="warnt">(▶ Run to use ${esc(modelOf(n))})</span>` : ""}</div>`;
+  if (d.n < 2) return h + `</div>`;
+  const st = d.stats, [a, b] = embRange(d);
+  h += `<div class="muted">Cosine over ${st.pairs.toLocaleString()} pairs: median ${f2(st.median)}, middle 80% ${f2(st.p10)}–${f2(st.p90)}, range ${f2(st.min)}–${f2(st.max)}</div>`;
+  if (d.sim) h += `<div class="em-hm"><img data-emhm src="${embHeat(n, d)}" alt="Cosine similarity of every two ${unit}s, ordered so similar ones sit together">
+      <div class="em-leg"><span>≤ ${f2(a)}</span><i style="background:linear-gradient(90deg,var(--emb-lo),var(--emb-hi))"></i><span>${f2(b)}</span></div>
+      <div class="em-tip muted" data-emtip>Rows and columns are the ${unit}s, ordered so similar ones sit together. Point at a cell to see the two.</div></div>`;
+  const pairs = []; d.near.forEach((row, i) => row.forEach(([j, v]) => { if (i < j || !d.near[j].some(([k]) => k === i)) pairs.push([v, i, j]); }));
+  pairs.sort((x, y) => y[0] - x[0]);
+  const li = ([v, i, j]) => `<li><b>${(v / 1000).toFixed(2)}</b><span>${esc(embLabel(d.units[i]))} <span class="muted">↔</span> ${esc(embLabel(d.units[j]))}</span></li>`;
+  h += `<h4>Most similar</h4><ol>${pairs.slice(0, 8).map(li).join("")}</ol>`;
+  const fi = focusPaper ? d.units.findIndex(u => u.pid === focusPaper && !u.label && !u.first) : -1;
+  if (fi >= 0) h += `<h4>Nearest to ${esc(embLabel(d.units[fi]).split(" ")[0])}</h4><ol>${d.near[fi].slice(0, 8).map(([j, v]) => li([v, fi, j])).join("")}</ol>`;
+  return h + `</div>`;
 }
 GATE_NOTE.map = "Turns each value coming in into another. An arrow arriving from port X leaves on the port X maps to; a value with no row stops here. No call.";
 GATE_NOTE.mapFirst = "Rows are tried top to bottom; the first whose wire fires decides the one value this paper leaves with. Otherwise catches papers that arrived on some wire but matched no row (wire in e.g. the Papers node so every paper counts). No call.";
@@ -885,6 +970,7 @@ function portsOf(n) {
   if (n.kind === "match") return [{ key: "items", label: "items", cls: "" }];
   if (n.kind === "pairs") return [{ key: "pairs", label: "pairs", cls: "" }];
   if (n.kind === "fill") return [{ key: "text", label: "text", cls: "" }];
+  if (n.kind === "embed") return [];
   if (isManual(n)) {
     const k = mkind(n);
     if (k === "yes/no") return [{ key: "yes", label: "Yes", cls: "yes" }, { key: "no", label: "No", cls: "no" }];
@@ -1025,7 +1111,7 @@ function reaches(nid, res, seen = [], memo = {}) {
   const s2 = [...seen, nid], ins = flow.edges.filter(e => e.to === nid && !s2.includes(e.from) && !isOrderWire(e));
   let ok;
   if (n.kind === "join" || n.kind === "concat" || n.kind === "map" || n.kind === "rank" || n.kind === "match" || n.kind === "pairs" || n.kind === "fill") ok = ins.some(e => arrowFires(e, res, s2, memo));
-  else if (n.kind === "attr" || n.kind === "cites") ok = !ins.length || ins.some(e => arrowFires(e, res, s2, memo));     // alone, every paper passes
+  else if (n.kind === "attr" || n.kind === "cites" || n.kind === "embed") ok = !ins.length || ins.some(e => arrowFires(e, res, s2, memo));     // alone, every paper passes
   else if (n.kind === "source" || n.kind === "cluster" || n.kind === "search" || n.kind === "citelist") ok = true;
   else if (n.kind === "sketch") ok = !ins.length || ins.some(e => arrowFires(e, res, s2, memo));   // passes anything; with nothing wired in, always
   else if (n.kind === "and") ok = ins.length > 0 && ins.every(e => arrowFires(e, res, s2, memo));
@@ -1078,7 +1164,7 @@ function unitOf(n) {
   const src = itemSource(n); if (src) return "paper × " + (src.target || "item");
   if (n.kind === "match") { const m = matchSource(n); return m ? "paper × " + (m.target || "item") : "paper"; }
   if (n.kind === "pairs" || n.kind === "fill") return "paper × pair";
-  const w = (n.kind === "attr" || isManual(n)) && flow.edges.find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && edgeGrain(e).length > 1);
+  const w = (n.kind === "attr" || n.kind === "embed" || isManual(n)) && flow.edges.find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && edgeGrain(e).length > 1);
   if (w) return edgeGrain(w).join(" × ");
   if (n.kind === "concat") return "group by " + (n.groupBy || "paper");
   return "paper";
@@ -1119,8 +1205,8 @@ function sha1hex(str) {          // SHA-1 of an ASCII string (crypto.subtle need
 const ASKED_WITH = { noul: ["question", "title", "trueCrit", "falseCrit", "input", "model"], choice: ["question", "title", "options", "input", "model"],
                      extract: ["question", "title", "target", "multi", "itemFields", "quotes", "input", "model"] };   // as in runner.py
 // This FlowM's default models (Menu → Settings): what a new question node starts with; an empty Model field uses them.
-let MODELS = { jev: "typesafe/jev-1.14", extract: "deepseek/deepseek-v4.1-flash" };
-const modelOf = n => String(n.model || "").trim() || (n.kind === "extract" ? MODELS.extract : MODELS.jev);   // as config.model_of
+let MODELS = { jev: "typesafe/jev-1.14", extract: "deepseek/deepseek-v4.1-flash", embed: "qwen/qwen3-embedding-8b" };
+const modelOf = n => String(n.model || "").trim() || (n.kind === "extract" ? MODELS.extract : n.kind === "embed" ? MODELS.embed : MODELS.jev);   // as config.model_of
 function nodeSig(n) { const ks = ASKED_WITH[n.kind]; if (!ks) return null; const o = {}; ks.forEach(k => o[k] = k === "model" ? modelOf(n) : n[k] === undefined ? null : n[k]); return sha1hex(pyDumps(o)).slice(0, 12); }
 function staleAnswers(n) {       // how many papers show answers asked with other text than the node has now
   if (!run || !run.results || !ASKED_WITH[n.kind]) return 0;
@@ -1404,13 +1490,13 @@ function mapRows(n) {
 }
 function joinHtml(n) {
   const ro = canWrite ? "" : " disabled";
-  let h = `${n.kind === "source" || n.kind === "search" || n.kind === "citelist" ? "" : `<div class="in-port"></div>`}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS[n.kind]}</span>${n.kind === "concat" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
+  let h = `${n.kind === "source" || n.kind === "search" || n.kind === "citelist" ? "" : `<div class="in-port"></div>`}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS[n.kind]}</span>${n.kind === "concat" || n.kind === "embed" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
     ${(n.kind === "and" || n.kind === "join") && run && downstreamQuestions(n.id).length ? (k => `<button class="run" data-act="runDown"${ro}${k ? "" : " disabled"} title="Run every question below this node (${esc(downstreamQuestions(n.id).map(id => nodeById(id).code).join(", "))}) on the ${k} paper${k === 1 ? "" : "s"} passing here now">${runLabel(n, `▶ Run the ${k} below`)}</button>`)(passingPapers(n).length) : ""}
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: not run, hidden unless shown. Tap to reactivate" : "Make inactive: not run, and hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Label" data-ph="Label">${esc(n.title)}</div>
-    ${n.kind === "source" ? sourceBody(n) : focusHtml(n)}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "cites" ? citesBody(n) : ""}${n.kind === "search" ? searchBody(n) : ""}${n.kind === "citelist" ? citelistBody(n) : ""}${n.kind === "pairs" ? pairsBody(n) : ""}${n.kind === "fill" ? fillBody(n) : ""}${n.kind === "source" ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${n.kind === "concat" ? `<label class="gb">Group by <select data-k="groupBy"${ro}><option value="paper" selected>paper: one text per paper</option></select></label>` : ""}${n.kind === "sketch" || n.kind === "source" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist" ? "" : `<div class="bd" style="flex:1"></div>`}`;
-  if (run && run.papers && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist") {
+    ${n.kind === "source" ? sourceBody(n) : focusHtml(n)}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "cites" ? citesBody(n) : ""}${n.kind === "search" ? searchBody(n) : ""}${n.kind === "citelist" ? citelistBody(n) : ""}${n.kind === "pairs" ? pairsBody(n) : ""}${n.kind === "fill" ? fillBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "source" ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${n.kind === "concat" ? `<label class="gb">Group by <select data-k="groupBy"${ro}><option value="paper" selected>paper: one text per paper</option></select></label>` : ""}${n.kind === "sketch" || n.kind === "source" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist" || n.kind === "embed" ? "" : `<div class="bd" style="flex:1"></div>`}`;
+  if (run && run.papers && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist" && n.kind !== "embed") {
     if (openChip[n.id]) h += detailFor(n, openChip[n.id]);
     h += `<div class="res">${run.papers.map((p, i) => chipFor(n, p, i)).join("")}</div>`;
   }
@@ -2371,7 +2457,7 @@ function render() {
     const el = document.createElement("div");
     const edited = ASKED_WITH[n.kind] ? staleAnswers(n) > 0 : run && n.editedAt && run.ranAt && tms(n.editedAt) > tms(run.ranAt);
     if (focusReached && !focusReached.has(n.id)) el.classList.add("dim");
-    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
+    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : n.kind === "embed" ? " embed" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
     el.dataset.id = n.id; el.style.left = n.x + "px"; el.style.top = n.y + "px";
     el.innerHTML = nodeHtml(n);
     linkBadge(el, n);
@@ -2572,6 +2658,7 @@ function bindNode(el, n) {
   el.querySelectorAll("[data-fodel]").forEach(b => b.onclick = () => { const [i, j] = b.dataset.fodel.split(":").map(Number); change(() => {
     const f = n.itemFields[i], o = f.options.splice(j, 1)[0]; flow.edges = flow.edges.filter(e => !(e.from === n.id && e.port === `${f.name}=${o.name}`)); n.editedAt = now(); }); });
   el.querySelectorAll("[data-foadd]").forEach(b => b.onclick = () => change(() => { const f = n.itemFields[+b.dataset.foadd]; (f.options = f.options || []).push({ name: "option " + ((f.options || []).length + 1), criterion: "" }); n.editedAt = now(); }));
+  el.querySelectorAll("[data-emhm]").forEach(img => embHover(n, img, el.querySelector("[data-emtip]")));
   el.querySelectorAll("[data-acell]").forEach(b => { b.addEventListener("pointerdown", e => e.stopPropagation());
     b.onclick = () => { andOpen[n.id] = andOpen[n.id] === b.dataset.acell ? null : b.dataset.acell; render(); }; });
   el.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
@@ -2692,7 +2779,7 @@ function freeSpot(n) {                // the free place nearest the middle of th
   n.x = Math.round(c[0] - w / 2); n.y = Math.round(c[1] - h / 2); render();
 }
 const MENU_ITEMS = [["noul", "Jev yes/no", "jev"], ["choice", "Jev choice", "jev"], ["extract", "Extraction", "extract"],
-                    ["concat", "Concatenate", "join"], ["and", "And", "join"], ["join", "Or", "join"], ["sketch", "Sketch", "sketch"], ["source", "Papers", "join"], ["manual", "Manual", "manual"], ["sheet", "Sheet", "sheet"], ["map", "Map", "join"], ["fulltext", "Full text", "manual"], ["rank", "Rank", "join"], ["attr", "Attribute", "join"], ["cluster", "Cluster", "join"], ["cites", "Citations", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"], ["pairs", "Pairs", "join"], ["fill", "Fill", "join"]];
+                    ["concat", "Concatenate", "join"], ["and", "And", "join"], ["join", "Or", "join"], ["sketch", "Sketch", "sketch"], ["source", "Papers", "join"], ["manual", "Manual", "manual"], ["sheet", "Sheet", "sheet"], ["map", "Map", "join"], ["fulltext", "Full text", "manual"], ["rank", "Rank", "join"], ["attr", "Attribute", "join"], ["cluster", "Cluster", "join"], ["cites", "Citations", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"], ["pairs", "Pairs", "join"], ["fill", "Fill", "join"], ["embed", "Embed", "join"]];
 function closeMenu(redraw = true) {            // closing the menu also drops the arrow left hanging from a port
   const had = document.querySelectorAll(".menu"); had.forEach(m => m.remove());
   if (had.length && redraw && !linkDrag) drawEdges();
@@ -2792,7 +2879,7 @@ async function copyHere(p, id) {
 }
 $("findQ").addEventListener("focus", findLoad);
 $("findQ").addEventListener("input", () => { findLoad(); findShow(); });
-$("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addSource").onclick = () => addNode("source"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addFulltext").onclick = () => addNode("fulltext"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addMatch").onclick = () => addNode("match"); $("addPairs").onclick = () => addNode("pairs"); $("addFill").onclick = () => addNode("fill"); $("addCites").onclick = () => addNode("cites"); $("addSearch").onclick = () => addNode("search"); $("addCitelist").onclick = () => addNode("citelist");
+$("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addSource").onclick = () => addNode("source"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addFulltext").onclick = () => addNode("fulltext"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addMatch").onclick = () => addNode("match"); $("addPairs").onclick = () => addNode("pairs"); $("addFill").onclick = () => addNode("fill"); $("addEmbed").onclick = () => addNode("embed"); $("addCites").onclick = () => addNode("cites"); $("addSearch").onclick = () => addNode("search"); $("addCitelist").onclick = () => addNode("citelist");
 function inactiveLabel() { const k = flow ? flow.nodes.filter(n => n.inactive).length : 0; $("toggleInactive").textContent = (showInactive ? "Hide" : "Show") + " inactive" + (k ? ` (${k})` : ""); }
 $("toggleInactive").onclick = () => { showInactive = !showInactive; try { localStorage.setItem("flowm-show-inactive", showInactive ? "1" : "0"); } catch {} render(); };
 $("showJson").onclick = () => {
@@ -2972,7 +3059,7 @@ function showKeys(d, announce) {
   st.classList.toggle("warn", !d.openrouter); $("menuBtn").classList.toggle("dot", !d.openrouter); $("keyDel").hidden = !d.openrouter;
   if (announce && !d.openrouter) setStatus("No OpenRouter key yet: questions can't run. Menu → Settings to add one (tap to dismiss)", true, true);
 }
-function takeModels(d) { if (d && d.extractModel) MODELS = { jev: d.jevModel, extract: d.extractModel }; }
+function takeModels(d) { if (d && d.extractModel) MODELS = { jev: d.jevModel, extract: d.extractModel, embed: d.embedModel || MODELS.embed }; }
 if (window.LOCAL_MODE) fetch("/api/settings").then(r => r.json()).then(d => { takeModels(d); showKeys(d, true); render(); }).catch(() => { $("keySt").textContent = "Couldn't check the keys."; });
 {
   const f = $("modelForm"), show = on => { f.hidden = !on; $("modelBtn").setAttribute("aria-expanded", String(on)); $("modelErr").textContent = "";
