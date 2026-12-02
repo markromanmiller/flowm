@@ -431,6 +431,10 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 .node input[type=text], .node textarea, .node select { font: 13px/1.4 var(--sans); color: inherit; background: var(--field); border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   border-radius: 5px; padding: 4px 6px; width: 100%; box-sizing: border-box; }
 .node textarea { resize: none; overflow: hidden; min-height: 28px; }
+.node > .rsz { position: absolute; right: -7px; bottom: -7px; width: 20px; height: 20px; cursor: nwse-resize; z-index: 4; touch-action: none; }
+.node > .rsz::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; border-bottom-right-radius: 3px; opacity: .3; }
+.node > .rsz:hover::after, .node.resizing > .rsz::after { opacity: .85; }
+.canvas.lod-low .node > .rsz, .node.collapsed > .rsz { display: none; }
 .node input.title { font: 600 14px/1.3 var(--sans); }
 .node .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .node .row > .f { flex: 1 1 100px; min-width: 0; }
@@ -821,7 +825,7 @@ function holdSizes() {
   const low = cv.classList.contains("lod-low");
   document.querySelectorAll("#items > .node[data-id]").forEach(el => {
     if (el.classList.contains("collapsed")) { el.style.height = ""; el.classList.remove("held"); return; }
-    if (!low) { el.style.height = ""; el.classList.remove("held"); fullH[el.dataset.id] = el.offsetHeight; }
+    if (!low) { const m = nodeById(el.dataset.id); el.style.height = m && m.h ? m.h + "px" : ""; el.classList.remove("held"); fullH[el.dataset.id] = el.offsetHeight; }
     else if (fullH[el.dataset.id]) { el.style.height = fullH[el.dataset.id] + "px"; el.classList.add("held"); }
   });
 }
@@ -2467,7 +2471,10 @@ function render() {
     if (focusReached && !focusReached.has(n.id)) el.classList.add("dim");
     el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : n.kind === "embed" ? " embed" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
     el.dataset.id = n.id; el.style.left = n.x + "px"; el.style.top = n.y + "px";
+    if (n.w && !n.collapsed) el.style.width = n.w + "px";
+    if (n.h && !n.collapsed) el.style.height = n.h + "px";
     el.innerHTML = nodeHtml(n);
+    if (canWrite && !n.collapsed) bindResize(el, n);
     linkBadge(el, n);
     if (!canWrite) el.querySelectorAll("textarea").forEach(t => t.disabled = true);
     bindNode(el, n); if (isManual(n)) bindManual(el, n); if (n.kind === "sheet") bindSheet(el, n); if (n.kind === "match") bindMatch(el, n); box.appendChild(el);
@@ -2517,6 +2524,25 @@ function attachDrag(handle, target, get, set, canStart, group) {
       drawEdges(); }
   });
   handle.addEventListener("pointerup", () => { if (d && d.moved) { past.push(d.before); future = []; flow.updated = now(); queueSave(); updateButtons(); } d = null; release(); });
+}
+function bindResize(el, n) {     // the bottom-right corner: drag to resize; double-click for the default size
+  const h = document.createElement("div"); h.className = "rsz"; h.title = "Drag to resize · double-click for the default size"; el.appendChild(h);
+  let d = null;
+  h.addEventListener("pointerdown", e => { if (pinch) return; e.stopPropagation(); e.preventDefault(); busy = true;
+    d = { id: e.pointerId, x: e.clientX, y: e.clientY, w0: el.offsetWidth, h0: el.offsetHeight, moved: false, before: snap() };
+    el.classList.add("resizing"); h.setPointerCapture(e.pointerId); });
+  h.addEventListener("pointermove", e => {
+    if (!d || e.pointerId !== d.id || pinch) return;
+    const dx = (e.clientX - d.x) / view.k, dy = (e.clientY - d.y) / view.k; if (Math.abs(dx) + Math.abs(dy) > 2) d.moved = true;
+    if (!d.moved) return;
+    const w = Math.max(160, Math.round(d.w0 + dx)), hh = Math.max(80, Math.round(d.h0 + dy)), m = nodeById(n.id) || n;
+    m.w = w; m.h = hh; el.style.width = w + "px"; el.style.height = hh + "px"; drawEdges(); });
+  const end = () => { el.classList.remove("resizing");
+    if (d && d.moved) { past.push(d.before); future = []; flow.updated = now(); queueSave(); updateButtons(); fullH[n.id] = el.offsetHeight; }
+    d = null; release(); };
+  h.addEventListener("pointerup", end); h.addEventListener("pointercancel", () => { d = null; el.classList.remove("resizing"); release(); });
+  h.addEventListener("dblclick", e => { e.stopPropagation(); const m = nodeById(n.id) || n; if (!m.w && !m.h) return;
+    pushHistory(); delete m.w; delete m.h; flow.updated = now(); queueSave(); render(); });
 }
 let lodDirty = false;
 function release() { busy = false; if (lodDirty && flow) { lodDirty = false; render(); } if (deferredSnap) { const s = deferredSnap; deferredSnap = null; onFlowSnap(s); } }
