@@ -4,21 +4,38 @@ from . import store
 
 
 def values_of(ids, rows=None):
-    """{attr id: {entity: [values]}} for the given entities. Values that are item ids (uuid) are left out; names too."""
-    ids, values = set(ids), {}
-    for r in rows if rows is not None else store.current():
-        if r["entity"] in ids and r.get("value_type", "str") != "uuid" and r["attribute"] != store.NAME:
-            vs = values.setdefault(r["attribute"], {}).setdefault(r["entity"], [])
-            if r["value"] not in vs:
-                vs.append(r["value"])
+    """{attr id: {entity: [values]}} for the given entities. Names are left out. An attribute whose values are item ids
+    (uuid) is followed one step: "a.b" is attribute b of the items that a points to (aSupportingQuote.theDescription)."""
+    ids, values, rows = set(ids), {}, list(rows if rows is not None else store.current())
+    hops = {}                                          # target item -> [(entity, a)]
+    def add(a, ent, v):
+        vs = values.setdefault(a, {}).setdefault(ent, [])
+        if v not in vs:
+            vs.append(v)
+    for r in rows:
+        if r["entity"] not in ids or r["attribute"] == store.NAME:
+            continue
+        if r.get("value_type", "str") != "uuid":
+            add(r["attribute"], r["entity"], r["value"])
+        elif r["attribute"] != store.COMPONENT:
+            hops.setdefault(r["value"], []).append((r["entity"], r["attribute"]))
+    for r in rows:
+        if r["entity"] in hops and r.get("value_type", "str") != "uuid" and r["attribute"] != store.NAME:
+            for ent, a in hops[r["entity"]]:
+                add(a + "." + r["attribute"], ent, r["value"])
     return values
+
+
+def path_name(a, names):
+    """A readable name for an attribute or a one-step path ("aSupportingQuote → theDescription")."""
+    return " → ".join(names.get(x) or x[:8] for x in a.split("."))
 
 
 def listing(values, with_ids=False):
     """[{id, name, papers}] most-covered first ("papers": how many of the things have it, papers or items; with_ids:
     "ids", which ones, so the page can count only the items that still reach the node)."""
     names = store.names()
-    return sorted(({"id": a, "name": names.get(a) or a[:8], "papers": len(v), **({"ids": list(v)} if with_ids else {})} for a, v in values.items()),
+    return sorted(({"id": a, "name": path_name(a, names), "papers": len(v), **({"ids": list(v)} if with_ids else {})} for a, v in values.items()),
                   key=lambda x: (-x["papers"], x["name"].lower()))
 
 
@@ -52,10 +69,10 @@ class ItemValues:
     def get(self, attr, item):
         if self.by is None or item not in self.by:
             self.by = {}
-            for r in store.current():
-                if r.get("value_type", "str") != "uuid" and r["attribute"] != store.NAME:
-                    self.by.setdefault(r["entity"], {}).setdefault(r["attribute"], [])
-                    if r["value"] not in self.by[r["entity"]][r["attribute"]]:
-                        self.by[r["entity"]][r["attribute"]].append(r["value"])
+            rows = store.current()
+            ents = {r["entity"] for r in rows}
+            for a, per in values_of(ents, rows).items():
+                for ent, vs in per.items():
+                    self.by.setdefault(ent, {})[a] = vs
             self.by.setdefault(item, {})
         return self.by[item].get(attr, [])

@@ -559,11 +559,16 @@ GATE_NOTE.attr = "Passes one attribute on as text, read from the store in data/s
 const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for papers
 function attrItemWire(n) {      // the wire bringing a multi-answer extraction's items into an Attribute node (straight, or through a Match node), if any
   return n && n.kind === "attr" ? flow.edges.find(e => e.to === n.id && ((e.port === "answered" || e.port === "old") && (nodeById(e.from) || {}).kind === "extract" && nodeById(e.from).multi
-                                                                        || (nodeById(e.from) || {}).kind === "match" && matchSource(nodeById(e.from)))) : null;
+                                                                        || (nodeById(e.from) || {}).kind === "match" && matchSource(nodeById(e.from))
+                                                                        || (nodeById(e.from) || {}).kind === "manual" && manualItemSrc(nodeById(e.from)))) : null;
 }
-function attrItemSrc(n) { const w = attrItemWire(n), m = w && nodeById(w.from); return !m ? null : m.kind === "match" ? matchSource(m) : m; }   // the extraction whose items it reads
+function manualItemSrc(m) {     // the extraction whose items a Manual node sorts (wired straight, or through a Match node), if any
+  const w = m && m.kind === "manual" && itemWire(m), s = w && nodeById(w.from);
+  return !s ? null : s.kind === "match" ? matchSource(s) : s.kind === "extract" && s.multi ? s : null;
+}
+function attrItemSrc(n) { const w = attrItemWire(n), m = w && nodeById(w.from); return !m ? null : m.kind === "match" ? matchSource(m) : m.kind === "manual" ? manualItemSrc(m) : m; }   // the extraction whose items it reads
 function attrScope(n) { const w = attrItemWire(n); if (!w) return ""; const m = nodeById(w.from);
-  return m.kind === "match" ? `&src=${encodeURIComponent(matchSource(m).id)}&port=answered` : `&src=${encodeURIComponent(w.from)}&port=${w.port}`; }
+  return m.kind === "match" || m.kind === "manual" ? `&src=${encodeURIComponent(attrItemSrc(n).id)}&port=answered` : `&src=${encodeURIComponent(w.from)}&port=${w.port}`; }
 let papersKey = null;                            // the paper list the store data below was read for
 function papersFresh() {                         // a paper was added since: read attributes and citations again
   const ps = (run && run.papers) || [], k = ps.length + ":" + (ps.length ? ps[ps.length - 1].id : "");
@@ -1227,6 +1232,7 @@ function grainColor(target) {
 function edgeGrain(e) {          // what one unit on this wire is: only an extraction's "each answer" carries items
   const src = nodeById(e.from);
   if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return edgeGrain(w); }
+  if (src && src.kind === "manual") { const w = itemWire(src); if (w && w !== e) return edgeGrain(w); }     // sorting items: its ports carry those items
   if (src && src.kind === "match") { const m = matchSource(src); return ["paper", (m && m.target) || "item"]; }
   if (src && (src.kind === "pairs" || src.kind === "fill")) return ["paper", "pair"];     // one unit per pair of papers
   if (src && src.kind === "extract" && e.port === "old") return src.multi ? ["paper", "call", src.target || "item"] : ["paper", "call"];
@@ -1880,6 +1886,8 @@ function itemsOn(e, pid) {   // the items one paper sends down such a wire
     return matchItems(via, pid).cur.map(it => ({ ...it, from: L.filter(k => k[1] === it.id && k[0] !== "added").map(k => k[0]) })); }
   if (w) return itemsOn(w, pid).map(it => { const v = attrValsOf(via, it.id);     // through an Attribute node: the item, with that attribute
     return { id: it.id, text: it.text, theName: it.theName, from: it.from, lead: via.attrName || "attribute", [via.attrName || "attribute"]: v == null ? "loading…" : v.join(" · ") || "none" }; });   // lead: the attribute it was picked for, shown first   // from: the old items a Match node linked to it
+  if (via && via.kind === "manual" && itemWire(via)) { const mine = ((manualAns[via.id] || {})[pid] || {}).items || {};
+    return itemsOn(itemWire(via), pid).filter(it => { const v = String((mine[it.id] || {}).value || "").trim(); return e.port === "value" || via.answerKind === "text" ? !!v : v === e.port; }); }
   const a = (((run && run.results) || {})[pid] || {})[e.from] || {};
   return e.port === "old" ? (a.old || []).flatMap(o => o.items || []) : (a.items || []);
 }
