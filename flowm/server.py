@@ -22,7 +22,7 @@ import urllib.error, urllib.request
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import config, fulltext, store  # noqa: E402
+from . import arxiv, config, fulltext, store  # noqa: E402
 
 FLOW = "flows/flow"
 ALLOWED = {FLOW, "flows/additions", "runs/latest", "runs/request", "runs/status", "manual/answers"}
@@ -65,7 +65,8 @@ def paper_entry(p):
     """A paper as the page's paper list shows it (runs/latest "papers")."""
     pdf = config.PDFS / f"{p['id']}.pdf"
     return {"id": p["id"], "title": p["title"], "abstract": p.get("abstract", ""), "pdf": f"/pdf/{p['id']}" if pdf.exists() else None,
-            "fullText": fulltext.has(p["id"]), "doi": p.get("doi", ""), "openalex": (p.get("openalex") or [""])[0]}
+            "fullText": fulltext.has(p["id"]), "doi": p.get("doi", ""), "openalex": (p.get("openalex") or [""])[0],
+            "arxiv": arxiv.arxiv_id(p)}
 
 
 def refresh_papers(project):
@@ -176,12 +177,13 @@ def set_manual(node, paper, entry, project):
         write_doc("manual/answers", data, project)
 
 
-def convert(pdf, node, paper, project):
-    """An uploaded PDF: thePDFLocation is recorded in the store, the text extracted (flowm.fulltext), then the Manual
-    answer is marked ready or failed."""
+def convert(pdf, node, paper, project, by="upload"):
+    """An uploaded (or fetched) PDF: thePDFLocation is recorded in the store, the text extracted (flowm.fulltext), then
+    the Manual answer is marked ready or failed."""
     try:
         pr = store.project(project)
-        store.write(pr["set"], [(store.PDF, paper, f"pdfs/{pdf.name}", "str")], "PDF uploaded at a Full text node.")
+        store.write(pr["set"], [(store.PDF, paper, f"pdfs/{pdf.name}", "str")],
+                    "PDF fetched from arXiv at a Full text node." if by == "arxiv" else "PDF uploaded at a Full text node.")
     except Exception:
         traceback.print_exc()
     try:
@@ -192,8 +194,21 @@ def convert(pdf, node, paper, project):
         ok, msg = False, [str(e)]
     with LOCK:
         refresh_papers(project)
-    set_manual(node, paper, {"value": "got", "status": "ready" if ok else "failed", "file": pdf.name, "at": now(), "by": "upload",
+    set_manual(node, paper, {"value": "got", "status": "ready" if ok else "failed", "file": pdf.name, "at": now(), "by": by,
                              **({} if ok else {"problem": msg[0][:300]})}, project)
+
+
+def fetch_arxiv(jobs, node, project):
+    """Download each paper's PDF from arXiv, then convert it like an upload; one at a time (arXiv asks for spacing,
+    and GROBID reads them in turn anyway). jobs: [(paper id, arXiv ID)]."""
+    for paper, aid in jobs:
+        pdf = config.PDFS / f"{paper}.pdf"
+        try:
+            arxiv.download(aid, pdf)
+        except Exception as e:
+            set_manual(node, paper, {"status": "failed", "problem": str(e)[:300], "at": now(), "by": "arxiv"}, project)
+            continue
+        convert(pdf, node, paper, project, by="arxiv")
 
 
 LAST = config.DATA / "last-project"                 # the project the plain address opens: the one opened last
@@ -395,7 +410,8 @@ class Handler(BaseHTTPRequestHandler):
         POST /api/citelist/read {text, cached}, /api/citelist/match {cites: [{cite, doi, title}], cached}   Citation list node
         POST /api/queue/remove?at=…          take a queued run off the queue
         POST /api/match (PDF body)           keep the PDF in data/pdfs/inbox and say which paper it looks like
-        POST /api/upload?paper=&node=[&token=]   file a PDF under a paper (body, or a kept one by token); text it"""
+        POST /api/upload?paper=&node=[&token=]   file a PDF under a paper (body, or a kept one by token); text it
+        POST /api/arxiv?node= {papers: [ids]}  fetch those papers' PDFs from arXiv and text them (Full text node)"""
         u = urlparse(self.path)
         if u.path == "/api/projects/new":
             return self.new_project()
@@ -457,6 +473,24 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 m = {"candidates": [], "sure": False, "pages": False, "problem": str(e)[:200]}
             return self.send(200, json.dumps({"token": token, **m}))
+        if u.path == "/api/arxiv":
+            node = self.arg("node")
+            try:
+                want = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}").get("papers") or []
+            except (ValueError, AttributeError):
+                return self.send(400, '{"error": "send JSON"}')
+            if not node or not all(c.isalnum() or c == "-" for c in node):
+                return self.send(400, '{"error": "say which node"}')
+            ps = {p["id"]: p for p in store.project_papers(pr)}
+            jobs, none = [], []
+            for pid in want:
+                aid = pid in ps and arxiv.arxiv_id(ps[pid])
+                (jobs.append((pid, aid)) if aid else none.append(pid))
+            for pid, _ in jobs:
+                set_manual(node, pid, {"value": "got", "status": "converting", "at": now(), "by": "arxiv"}, pr)
+            if jobs:
+                threading.Thread(target=fetch_arxiv, args=(jobs, node, pr), daemon=True).start()
+            return self.send(200, json.dumps({"fetching": [j[0] for j in jobs], "noArxiv": none}))
         paper, node, token = self.arg("paper"), self.arg("node"), self.arg("token")
         if u.path != "/api/upload" or not all(c.isalnum() or c == "-" for c in paper + node + token) or not paper or not node:
             return self.send(404, '{"error": "not found"}')

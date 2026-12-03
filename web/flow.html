@@ -1411,7 +1411,8 @@ function grainName(g, k) {     // a grain as words, for k of it: "paper"/"papers
 }
 const paperLinks = p => { const d = (p.doi || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""), w = (p.openalex || "").replace(/^https?:\/\/openalex\.org\//, "");
   return [w ? `<a href="https://openalex.org/${esc(w)}" target="_blank" rel="noopener" title="This work's record on OpenAlex: authors, venue, references, citing works">OpenAlex ↗</a>` : "",
-    d ? `<a href="https://doi.org/${esc(d)}" target="_blank" rel="noopener" title="The publisher's page, by DOI">Publisher ↗</a>` : ""].filter(Boolean).join(" · "); };
+    d ? `<a href="https://doi.org/${esc(d)}" target="_blank" rel="noopener" title="The publisher's page, by DOI">Publisher ↗</a>` : "",
+    p.arxiv ? `<a href="https://arxiv.org/abs/${esc(p.arxiv)}" target="_blank" rel="noopener" title="This paper on arXiv">arXiv ↗</a>` : ""].filter(Boolean).join(" · "); };
 const pdfLink = (p, label) => `<a class="pdfl" href="${esc(pdfHref(p.pdf))}" target="_blank" rel="noopener" title="The uploaded PDF">${label || "PDF ↗"}</a>`;
 function sourceBody(n) {
   const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [];
@@ -1753,7 +1754,7 @@ function manualQueue(n) {        // papers that reach this Manual node: waiting 
   const k = orderOf(n), sc = {};
   const waiting = papers.filter(p => pending(p) && reachedFor(p.id).has(n.id));
   if (k) { waiting.forEach(p => sc[p.id] = rankScore(k, p.id).score); waiting.sort((a, b) => (sc[b.id] ?? -1) - (sc[a.id] ?? -1)); }   // stable: unscored keep paper order
-  return { waiting, rankedBy: k, score: sc,
+  return { node: n.id, waiting, rankedBy: k, score: sc,
            answered: papers.filter(p => !pending(p) && (n.kind !== "fulltext" || reachedFor(p.id).has(n.id) || mine[p.id])) };
 }
 function whyHtml(n, pid) {        // what came in on each wire, so you can see why this paper is here
@@ -1771,6 +1772,7 @@ function answerControls(n, p) {
     if (a && a.status === "converting") return `<div class="mrow"><span>Converting the PDF to text…</span></div>`;
     return `${a && a.status === "failed" ? `<div class="mrow warn">The last PDF didn't convert: ${esc(a.problem || "")}</div>` : ""}
       <div class="mrow"><label class="mbtn yes">Upload PDF<input type="file" accept="application/pdf,.pdf" data-mfile="${p.id}" hidden${ro}></label>
+      ${p.arxiv ? `<button class="mbtn yes" data-marxiv="${p.id}"${ro} title="Download arXiv ${esc(p.arxiv)}'s PDF and convert it to text">From arXiv</button>` : ""}
       <button class="mbtn no" data-mans="${p.id}" data-val="cannot"${ro}>Can't get it</button>
       <a class="mlink" href="https://scholar.google.com/scholar?q=${encodeURIComponent(p.title)}" target="_blank" rel="noopener">Find it ↗</a></div>`;
   }
@@ -1778,6 +1780,23 @@ function answerControls(n, p) {
   const opts = k === "yes/no" ? [["yes", "Yes", "yes"], ["no", "No", "no"]] : (n.options || []).filter(o => o.name).map(o => [o.name, o.name, ""]);
   return `<div class="mrow">${opts.map(([v, l, c]) => `<button class="mbtn ${c}" data-mans="${p.id}" data-val="${esc(v)}"${ro}>${esc(l)}</button>`).join("")}</div>
     <input type="text" class="mnote" data-mnote="${p.id}" placeholder="Note (optional)"${ro}>`;
+}
+// Full text node: papers on arXiv can be fetched there by the server instead of uploaded (flowm/arxiv.py)
+const arxivWaiting = q => q.waiting.filter(p => p.arxiv && ((manualAns[q.node] || {})[p.id] || {}).status !== "converting");
+function arxivAllHtml(q) {
+  const ps = arxivWaiting(q), ro = canWrite ? "" : " disabled";
+  return ps.length ? `<div class="mrow"><button class="mbtn yes" data-marxivall${ro} title="Download each one's PDF from arXiv and convert it to text, one at a time">Get ${ps.length} from arXiv</button>
+    <span class="muted">${ps.length === q.waiting.length ? "Every paper waiting here is on arXiv." : `${ps.length} of the ${q.waiting.length} waiting are on arXiv.`}</span></div>` : "";
+}
+async function fetchArxiv(n, pids) {
+  setStatus(`Asking for ${pids.length} PDF${pids.length > 1 ? "s" : ""} from arXiv…`);
+  try {
+    const r = await fetch(`/api/arxiv?node=${encodeURIComponent(n.id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ papers: pids }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return setStatus("arXiv fetch refused: " + (j.error || r.status), true);
+    const k = (j.fetching || []).length;
+    setStatus(k ? `Fetching ${k} from arXiv; each is converted to text as it arrives (about 3 s apart, then GROBID)` : "None of those are on arXiv", !k);
+  } catch (e) { setStatus("Couldn't reach the server", true); }
 }
 // ---------------- Full text node: batch upload. Each PDF is kept on the server and matched to a paper (GROBID's title,
 // abstract and authors, plus the page text: pdf_match.py); sure matches are picked for you, the rest wait for a pick.
@@ -1819,7 +1838,7 @@ function manualHtml(n) {
     ${k === "choice" ? `<label class="f full"><span>Options, one per line (each is a port)</span><textarea data-mopts rows="2"${ro}>${esc((n.options || []).map(o => o.name).join("\n"))}</textarea></label>` : ""}
     ${!ft && (k === "choice" || k === "yes/no") ? `<label class="f full"><span>Until you answer a paper</span><select data-mdef${ro}><option value=""${defaultOf(n) ? "" : " selected"}>it waits here: nothing passes</option>${portsOf(n).filter(p => p.key !== "value").map(p => `<option value="${esc(p.key)}"${defaultOf(n) === p.key ? " selected" : ""}>it passes as “${esc(p.label)}”</option>`).join("")}</select></label>` : ""}
     ${itemWire(n) && !ft ? `<p class="warn full">One ${esc(nodeById(itemWire(n).from).target || "item")} at a time comes in here, not one paper: ${canBoard(n) ? "switch to the board (▦) to sort them" : "answer with yes/no or a choice and use the board (▦) to sort them"}. The queue below still lists papers.</p>` : ""}
-    <div class="mq full">${ft ? batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
+    <div class="mq full">${ft ? arxivAllHtml(q) + batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
     ${q.waiting.map(p => `<div class="mitem${p.id === focusPaper ? " picked" : ""}"><div class="mt"><b>P${num(p.id)}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}${paperLinks(p) ? ` <span class="plinks">${paperLinks(p)}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
       ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!((run && run.papers) || []).length ? "This project has no papers yet." : flow.edges.some(e => e.to === n.id && !isOrderWire(e)) ? "No paper is waiting here. Papers arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every paper comes here, and each has an answer." : "No paper is waiting here."}</p>`}
     ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = run.results[p.id][n.id];
@@ -2188,6 +2207,9 @@ function bindManual(el, n) {
   el.querySelectorAll("[data-mans]").forEach(b => b.onclick = () => { const note = el.querySelector(`[data-mnote="${b.dataset.mans}"]`); put(b.dataset.mans, { value: b.dataset.val, ...(note && note.value.trim() ? { note: note.value.trim() } : {}) }); });
   el.querySelectorAll("[data-msave]").forEach(b => b.onclick = () => { const t = el.querySelector(`[data-mtext="${b.dataset.msave}"]`); if (t && t.value.trim()) put(b.dataset.msave, { value: t.value.trim() }); });
   el.querySelectorAll("[data-mundo]").forEach(b => b.onclick = () => { if (manualAns[n.id]) delete manualAns[n.id][b.dataset.mundo]; remerge(); render(); saveManual(); });
+  el.querySelectorAll("[data-marxiv]").forEach(b => b.onclick = () => fetchArxiv(n, [b.dataset.marxiv]));
+  const xa = el.querySelector("[data-marxivall]");
+  if (xa) xa.onclick = () => fetchArxiv(n, arxivWaiting(manualQueue(n)).map(p => p.id));
   el.querySelectorAll("[data-mfile]").forEach(inp => inp.addEventListener("change", async () => {
     const f = inp.files && inp.files[0]; if (!f) return;
     setStatus("Uploading " + f.name + "…");
