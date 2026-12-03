@@ -2934,11 +2934,14 @@ function nodeHtml(n) {
   return h;
 }
 function render() {
+  const SCROLL_KEEP = ".node .bd, .node .lim-list, .node .mq, .node textarea";
   if (!flow) return;
   if (runRaw) remerge();
   const af = document.activeElement, keepNode = af && af.closest && af.closest(".node.sheet");
   const keep = keepNode && (af.dataset.cell || af.dataset.colname) ? { node: keepNode.dataset.id, sel: af.dataset.cell ? `[data-cell="${af.dataset.cell}"]` : `[data-colname="${af.dataset.colname}"]`,
     v: af.value, a: af.selectionStart, b: af.selectionEnd, cell: af.dataset.cell } : null;
+  const scrolls = [];            // a redraw (a save, another device's change) keeps where each card's lists were scrolled to
+  document.querySelectorAll(SCROLL_KEEP).forEach(x => { if (x.scrollTop || x.scrollLeft) { const nd = x.closest(".node[data-id]"); if (nd) scrolls.push({ id: nd.dataset.id, i: [...nd.querySelectorAll(SCROLL_KEEP)].indexOf(x), t: x.scrollTop, l: x.scrollLeft }); } });
   const box = $("items"); box.innerHTML = "";
   $("empty").hidden = !!flow.nodes.length; if (!flow.nodes.length) $("empty").firstElementChild.textContent = "No questions yet. Add one with the buttons above.";
   const papers = (run && run.papers) || [];
@@ -2961,6 +2964,8 @@ function render() {
     if (n.kind === "route") bindRoute(el, n); else bindNode(el, n); if (isManual(n)) bindManual(el, n); if (n.kind === "sheet") bindSheet(el, n); if (n.kind === "match") bindMatch(el, n); box.appendChild(el);
   }
   if (!$("runPanel").hidden) runPanel();
+  const unscroll = () => scrolls.forEach(sc => { const nd = document.querySelector(`.node[data-id="${sc.id}"]`), x = nd && nd.querySelectorAll(SCROLL_KEEP)[sc.i]; if (x) { x.scrollTop = sc.t; x.scrollLeft = sc.l; } });
+  if (scrolls.length) { unscroll(); requestAnimationFrame(unscroll); }      // again once a sheet's rows have grown to fit their text
   if (keep) { const x = document.querySelector(`.node[data-id="${keep.node}"] ${keep.sel}`);
     if (x) { if (x.value !== keep.v) { x.value = keep.v; if (keep.cell) { const [pid, cid] = keep.cell.split("|"), n = nodeById(keep.node); if (n) { setCell(n, pid, cid, keep.v); sheetSave(); } } }
              x.focus({ preventScroll: true }); try { x.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
