@@ -373,14 +373,17 @@ def main():
             return ""
         own = not any(e["to"] == T["id"] for e in flow["edges"])
         rows = [(x["id"], f"R{i + 1}") for i, x in enumerate(T.get("rows") or [])] if own else [(q["id"], q.get("title") or q["id"]) for q in PAPERS]
-        name = next((nm for k, nm in rows if k == raw), None)
-        if name is None:
-            return ""
         cols = [c.get("id") for c in T.get("columns") or []]
         show = (col.get("ref") or {}).get("show")
         show = show if show in cols else (cols[0] if cols else None)
-        v = sheet_out(T, show, (((manual.get(T["id"]) or {}).get(raw) or {}).get("cells") or {}).get(show), d + 1) if show else ""
-        return v or name
+        out = []
+        for key in [x.strip() for x in raw.split("\n") if x.strip()]:      # several rows (col.multi): a key per line, a name per line
+            name = next((nm for k, nm in rows if k == key), None)
+            if name is None:
+                continue
+            v = sheet_out(T, show, (((manual.get(T["id"]) or {}).get(key) or {}).get("cells") or {}).get(show), d + 1) if show else ""
+            out.append(v or name)
+        return "\n".join(out)
 
     def sheet_row(m, cells):
         """A whole row as text, "Column: value" per filled column (rowLines() in flow.html: keep in step)."""
@@ -550,7 +553,7 @@ def main():
                 vs = [it.get("text") for it in (res.get(src["id"]) or {}).get("items") or []]
             elif src["kind"] == "sheet":
                 a, port = res.get(src["id"]) or {}, str(e.get("port") or "")
-                vs = sheet_row(src, a.get("cells")).split("\n") if port == "rows" else [sheet_out(src, port[4:], (a.get("cells") or {}).get(port[4:]))]
+                vs = sheet_row(src, a.get("cells")).split("\n") if port == "rows" else sheet_out(src, port[4:], (a.get("cells") or {}).get(port[4:])).split("\n")
             else:
                 vs = [order_val(e, p["id"], res)]
             return [str(v).strip() for v in vs if v is not None and str(v).strip()]

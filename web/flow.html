@@ -364,9 +364,16 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.sheet .colh { display: flex; align-items: center; gap: 2px; padding-right: 3px; overflow: hidden; }
 .node.sheet .colh input { font-weight: 600; }
 .node.sheet th.addc { border-right: 0; padding: 3px 6px; white-space: nowrap; }
-.node.sheet .colt { display: flex; gap: 3px; padding: 0 4px 4px 7px; }
-.node.sheet .colt select { font: 500 10.5px var(--mono); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 4px; padding: 1px 2px; min-width: 0; max-width: 100%; flex: 1; }
+.node.sheet .colt { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 4px 4px 7px; }
+.node.sheet .colt select { font: 500 10.5px var(--mono); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 4px; padding: 1px 2px; min-width: 0; max-width: 100%; flex: 1 1 60px; }
 .node.sheet td.ref { vertical-align: top; }
+.node.sheet td.ref.multi { padding: 3px 4px; }
+.node.sheet .refchips { display: flex; flex-wrap: wrap; gap: 3px; }
+.node.sheet .refchip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 2px 1px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); font-size: 12px; line-height: 1.3; }
+.node.sheet .refchip.lost { color: var(--muted); font-style: italic; }
+.node.sheet .refchip .mini { padding: 0 3px; font-size: 9px; border: 0; background: transparent; }
+.node.sheet td.ref.multi select { color: var(--muted); padding: 2px 0; }
+.node.sheet .colmulti { display: inline-flex; order: 5; align-items: center; gap: 2px; font: 11px var(--sans); color: var(--muted); margin-right: 4px; }
 .node.sheet td.ref select { width: 100%; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 4px 4px; }
 .node.sheet td.ref select:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--field); }
 .node.sheet td textarea { display: block; width: 100%; min-width: 0; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 5px 7px;
@@ -945,7 +952,7 @@ const sheetOfRows = (rs, n, slot) => rs.length ? nodeById(rs[0].sid) : (w => w &
 function followCol(n, S) { const refs = ((S && S.columns) || []).filter(c => c.type === "ref"); return refs.find(c => c.id === n.col) || refs[0] || null; }
 function followRows(n) {          // the rows the picked reference column of the rows coming in points at
   const rs = rowsInto(n), S = sheetOfRows(rs, n), col = followCol(n, S), T = col && nodeById((col.ref || {}).sheet); if (!T) return [];
-  const keys = new Set(rs.map(r => String(rowCells(r)[col.id] || "").trim()).filter(Boolean));
+  const keys = new Set(rs.flatMap(r => refKeys(rowCells(r)[col.id])));
   return refRows(T).map((x, i) => ({ sid: T.id, key: x.key, num: i + 1 })).filter(x => keys.has(x.key));
 }
 function setRows(n) {
@@ -966,10 +973,11 @@ function joinPairs(n) {           // every left row with every right row whose c
   const A = rowsInto(n, "a"), B = rowsInto(n, "b"), SA = sheetOfRows(A, n, "a"), SB = sheetOfRows(B, n, "b"), [ca, cb] = joinCols(n, SA, SB);
   if (!ca || !cb) return [];
   const refs = ca.type === "ref" && cb.type === "ref" && (ca.ref || {}).sheet === (cb.ref || {}).sheet;     // both point at one Sheet: the same row
-  const key = (c, r) => { const raw = String(rowCells(r)[c.id] || "").trim(); if (!raw) return "";
-    return refs ? raw : String(cellOut(nodeById(r.sid), c.id, raw) || "").trim().toLowerCase(); };
-  const byB = {}; B.forEach(r => { const k = key(cb, r); if (k) (byB[k] = byB[k] || []).push(r); });
-  const out = []; A.forEach(a => { const k = key(ca, a); (k && byB[k] || []).forEach(b => out.push({ a, b, key: a.key + "~" + b.key, num: out.length + 1 })); });
+  const keys = (c, r) => { const raw = String(rowCells(r)[c.id] || "").trim(); if (!raw) return [];      // a cell of several rows: each of them
+    return [...new Set(refs ? refKeys(raw) : String(cellOut(nodeById(r.sid), c.id, raw) || "").split("\n").map(x => x.trim().toLowerCase()).filter(Boolean))]; };
+  const byB = {}; B.forEach(r => keys(cb, r).forEach(k => (byB[k] = byB[k] || []).push(r)));
+  const out = []; A.forEach(a => { const seen = new Set(); keys(ca, a).forEach(k => (byB[k] || []).forEach(b => { if (seen.has(b.key)) return; seen.add(b.key);
+    out.push({ a, b, key: a.key + "~" + b.key, num: out.length + 1 }); })); });
   return out;
 }
 const pairName = p => rowName(p.a) + " × " + rowName(p.b);
@@ -1635,12 +1643,16 @@ function refRows(T) {             // every row of Sheet T, reaching it or not: [
   return sheetOwn(T) ? (T.rows || []).map((r, i) => ({ key: r.id, name: `R${i + 1}` })) : ((run && run.papers) || []).map(p => ({ key: p.id, name: p.title || p.id }));
 }
 const refShow = (col, T) => { const id = (col.ref || {}).show; return (T.columns || []).some(c => c.id === id) ? id : ((T.columns || [])[0] || {}).id; };
-function cellOut(n, colId, raw, d = 0) {   // a cell as text
+// A reference cell holds row keys one per line: one, or several when the column takes several (col.multi).
+const refKeys = raw => String(raw == null ? "" : raw).split("\n").map(x => x.trim()).filter(Boolean);
+function cellOut(n, colId, raw, d = 0) {   // a cell as text; several rows: one name per line
   const col = (n.columns || []).find(c => c.id === colId); raw = String(raw == null ? "" : raw).trim();
   if (!col || col.type !== "ref" || !raw || d > 4) return raw;
-  const T = nodeById((col.ref || {}).sheet), row = T && refRows(T).find(r => r.key === raw); if (!row) return "";
-  const show = refShow(col, T), v = show ? cellOut(T, show, ((((manualAns[T.id] || {})[raw] || {}).cells) || {})[show], d + 1) : "";
-  return v || row.name;
+  const T = nodeById((col.ref || {}).sheet); if (!T) return "";
+  const rows = refRows(T), show = refShow(col, T);
+  return refKeys(raw).map(k => { const row = rows.find(r => r.key === k); if (!row) return "";
+    const v = show ? cellOut(T, show, ((((manualAns[T.id] || {})[k] || {}).cells) || {})[show], d + 1) : "";
+    return v || row.name; }).filter(Boolean).join("\n");
 }
 // A whole row as text: "Column: value" per filled column, in column order (runner.py's sheet_row(): keep in step)
 const rowLines = (n, cells) => (n.columns || []).map(k => { const v = cellOut(n, k.id, (cells || {})[k.id]); return v ? `${k.name || "column"}: ${v}` : ""; }).filter(Boolean);
@@ -2889,12 +2901,16 @@ const SH_ADDW = 90, SH_MINW = 48;
 function colTypeHtml(n, c, ro) {     // Text, or "→ W2 …": this column points at rows of that Sheet
   const sheets = flow.nodes.filter(m => m.kind === "sheet"), ref = c.type === "ref" ? (c.ref || {}) : null, T = ref && nodeById(ref.sheet);
   let h = `<div class="colt"><select data-coltype="${c.id}"${ro} title="Text, or a reference: each cell picks a row of another Sheet"><option value="">Text</option>${sheets.map(m => `<option value="${m.id}"${ref && ref.sheet === m.id ? " selected" : ""}>→ ${esc(m.code || "?")}${m.id === n.id ? " (this sheet)" : m.title ? " " + esc(m.title.slice(0, 30)) : ""}</option>`).join("")}${ref && !T ? `<option value="${esc(ref.sheet || "")}" selected>→ a deleted sheet</option>` : ""}</select>`;
+  if (ref) h += `<label class="colmulti" title="Each cell can pick several rows"><input type="checkbox" data-colmulti="${c.id}"${c.multi ? " checked" : ""}${ro}> several</label>`;
   if (T && (T.columns || []).length > 1) h += `<select data-colshow="${c.id}"${ro} title="Which of its columns names a row">${T.columns.map(k => `<option value="${k.id}"${refShow(c, T) === k.id ? " selected" : ""}>shows ${esc(k.name || "(unnamed)")}</option>`).join("")}</select>`;
   return h + `</div>`;
 }
 function refCellHtml(n, col, r, raw, ro) {
   const T = nodeById((col.ref || {}).sheet), v = String(raw || "").trim(), rows = T ? refRows(T) : [];
   const opts = rows.map(x => ({ key: x.key, label: cellOut(n, col.id, x.key) || x.name }));
+  if (col.multi) { const ks = refKeys(v), lab = k => (opts.find(o => o.key === k) || {}).label;
+    return `<td class="ref multi${ks.some(lab) ? " filled" : ""}"><div class="refchips">${ks.map(k => `<span class="refchip${lab(k) ? "" : " lost"}" title="${esc(lab(k) || `“${k}”: no such row`)}">${esc(String(lab(k) || "no such row").slice(0, 60))}<button class="mini" data-refdel="${esc(r.key + "|" + col.id + "|" + k)}"${ro} aria-label="Remove">✕</button></span>`).join("")}</div>
+      <select data-refadd="${esc(r.key + "|" + col.id)}" aria-label="${r.tag}, ${esc(col.name)}: add a row"${ro}><option value="">${T ? (ks.length ? "+ add another" : "+ add") : "(no sheet)"}</option>${opts.filter(o => !ks.includes(o.key)).map(o => `<option value="${esc(o.key)}">${esc(o.label.slice(0, 80))}</option>`).join("")}</select></td>`; }
   const lost = v && !rows.some(x => x.key === v);
   return `<td class="ref${v && !lost ? " filled" : ""}"><select data-cell="${r.key}|${col.id}" aria-label="${r.tag}, ${esc(col.name)}"${ro}><option value="">${T ? "–" : "(no sheet)"}</option>${opts.map(o => `<option value="${esc(o.key)}"${o.key === v ? " selected" : ""}>${esc(o.label.slice(0, 80))}</option>`).join("")}${lost ? `<option value="${esc(v)}" selected>“${esc(v.slice(0, 40))}”: no such row</option>` : ""}</select></td>`;
 }
@@ -2905,10 +2921,13 @@ function setColType(n, c, sheetId) {  // switching keeps what it can: text that 
     const asText = cellOut(n, c.id, cur) || cur;     // a reference that names no row: the text it was
     let nv = asText;
     if (sheetId) { const T = nodeById(sheetId), probe = { ...c, type: "ref", ref: { sheet: sheetId, show: refShow({ ref: {} }, T) } }, tmp = { ...n, columns: (n.columns || []).map(x => x.id === c.id ? probe : x) };
-      const hit = refRows(T).find(x => (cellOut(tmp, c.id, x.key) || x.name).toLowerCase() === asText.toLowerCase()); nv = hit ? hit.key : asText; }
+      const find = t => refRows(T).find(x => (cellOut(tmp, c.id, x.key) || x.name).toLowerCase() === t.toLowerCase()), lines = asText.split("\n").map(x => x.trim()).filter(Boolean);
+      const hits = lines.map(find); nv = hits.every(Boolean) ? hits.map(x => x.key).join("\n") : asText; }
     setCell(n, key, c.id, nv);
   }
-  if (sheetId) { c.type = "ref"; c.ref = { sheet: sheetId }; } else { delete c.type; delete c.ref; }
+  if (sheetId) { c.type = "ref"; c.ref = { sheet: sheetId };
+    if (Object.values(by).some(a => refKeys(((a || {}).cells || {})[c.id]).length > 1)) c.multi = true; }      // cells that came to name several rows
+  else { delete c.type; delete c.ref; delete c.multi; }
   saveManual(true);
 }
 const SH_MINH = 24, rowHeight = (n, k) => { const h = +((n.rowH || {})[k]); return h ? Math.max(SH_MINH, h) : 0; };   // 0: as tall as its text
@@ -2926,7 +2945,16 @@ function setCell(n, pid, cid, v) {                // cells live in manual/answer
 }
 function bindSheet(el, n) {
   requestAnimationFrame(() => sheetFit(el));
-  el.querySelectorAll("[data-coltype], [data-colshow]").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  el.querySelectorAll("[data-coltype], [data-colshow], [data-colmulti], [data-refadd], [data-refdel]").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  el.querySelectorAll("[data-colmulti]").forEach(x => x.addEventListener("change", () => { const c = (n.columns || []).find(c => c.id === x.dataset.colmulti); if (!c) return;
+    if (!x.checked) { const many = Object.values(manualAns[n.id] || {}).filter(a => refKeys(((a || {}).cells || {})[c.id]).length > 1).length;
+      if (many) { x.checked = true; setStatus(`${many} ${many === 1 ? "cell picks" : "cells pick"} more than one row: remove the extras first`); return; } }
+    change(() => { if (x.checked) c.multi = true; else delete c.multi; n.editedAt = now(); }); }));
+  const refEdit = (pid, cid, fn) => { const cur = refKeys((((manualAns[n.id] || {})[pid] || {}).cells || {})[cid]); setCell(n, pid, cid, fn(cur).join("\n")); clearTimeout(sheetSaveT); saveManual(true); render(); };
+  el.querySelectorAll("[data-refadd]").forEach(x => x.addEventListener("change", () => { if (!x.value) return; const [pid, cid] = x.dataset.refadd.split("|");
+    refEdit(pid, cid, cur => [...cur, x.value]); }));
+  el.querySelectorAll("[data-refdel]").forEach(x => x.addEventListener("click", e => { e.stopPropagation(); if (!canWrite) return; const [pid, cid, k] = x.dataset.refdel.split("|");
+    refEdit(pid, cid, cur => cur.filter(y => y !== k)); }));
   el.querySelectorAll("[data-coltype]").forEach(x => x.addEventListener("change", () => { const c = (n.columns || []).find(c => c.id === x.dataset.coltype); if (!c) return;
     change(() => { setColType(n, c, x.value); n.editedAt = now(); }); }));
   el.querySelectorAll("[data-colshow]").forEach(x => x.addEventListener("change", () => { const c = (n.columns || []).find(c => c.id === x.dataset.colshow); if (!c) return;
