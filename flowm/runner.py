@@ -29,7 +29,7 @@ Attribute or Concatenate node's text; each answer of a multi-answer extraction; 
 model and text (flowm/embed.py). After the run, each Embed node's cosine similarities among everything that reached it
 go to docs/embeddings__<node>.json.
 """
-import datetime as dt, json, os, re, sys, urllib.request
+import datetime as dt, functools, hashlib, json, os, re, sys, urllib.request
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -235,7 +235,7 @@ def main():
         if n["kind"] in ASKED_WITH:
             n["model"] = config.model_of(n)
     flow["edges"] = [e for e in flow["edges"] if nodes.get(e["from"], {}).get("kind") != "rank"]   # a Rank's order wire sorts a queue on the page; it never gates
-    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match", "pairs", "fill", "embed", "dendro", "oadata", "plot")        # embed: calls the embeddings endpoint, never a question; rank: ordered on the page, no call
+    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match", "pairs", "fill", "embed", "dendro", "oadata", "plot", "limit")        # embed: calls the embeddings endpoint, never a question; rank: ordered on the page, no call
     norm = lambda v: str(v if v is not None else "").strip().lower()
 
     allowed = set(nodes)                                      # --nodes: ask only these and what they wait on
@@ -352,6 +352,128 @@ def main():
                         and q not in out:
                     out.append(q)
         return out
+    # Limit nodes: the first N papers reaching them, in the order limitKeep() in flow.html works out (keep in step).
+    # A paper's decision depends on the others, so papers run in the Limit's order, and any whose decision changed
+    # once every paper is known run again (like Pairs). At item grain the Limit only narrows what the page shows:
+    # here it passes every paper its input reaches.
+    LIM_NUM = re.compile(r"[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?")
+    lim_cur, lim_decided, lim_cache = {}, {}, {}           # nid -> {pid: input fires (this run)}; nid -> {pid: kept}; values
+    oa_docs = {}
+
+    def lim_parts(nid):
+        n = nodes[nid]
+        oe = next((e for e in ins_of(nid) if n.get("orderBy") and f'{e["from"]}|{e.get("port")}' == n["orderBy"]), None)
+        return [e for e in ins_of(nid) if e is not oe], oe
+
+    def lim_items(nid):
+        return any((nodes[e["from"]]["kind"] == "extract" and nodes[e["from"]].get("multi") and e.get("port") in ("answered", "old"))
+                   or nodes[e["from"]]["kind"] in ("match", "pairs", "fill") for e in lim_parts(nid)[0])
+
+    def lim_seed(n):
+        t = str(n.get("seed") or "").lower().replace("-", "")
+        return bytes.fromhex(t) if re.fullmatch(r"[0-9a-f]{32}", t) else hashlib.sha256(str(n.get("seed") or "").encode()).digest()[:16]
+
+    def lim_n(n):
+        try:
+            k = int(str(n.get("limit")).strip())
+        except ValueError:
+            return 10
+        return k if k >= 0 else 10
+
+    def res_of(q):
+        """A paper's stored results with your Manual and Sheet answers on top (what the page's results are)."""
+        r = dict(results.get(q) or {})
+        for nid, by in manual.items():
+            a = (by or {}).get(q)
+            if nid in nodes and a and a.get("status") != "converting":
+                r[nid] = {"manual": True, **a}
+        return r
+
+    def fires_stored(e, q):
+        """Did this arrow fire for paper q as last worked out (q's stored reached list and answers)?"""
+        src = nodes[e["from"]]
+        if src["id"] not in reached.get(q, []):
+            return False
+        return src["kind"] in GATES or src["kind"] == "map" or passes(e, src, res_of(q))
+
+    def order_val(oe, q, rq):
+        """Paper q's value on the order wire, as the page's edgeValue() head shows it, or None."""
+        src, port = nodes[oe["from"]], str(oe.get("port") or "")
+        k, a = src["kind"], rq.get(src["id"]) or {}
+        if k == "oadata":
+            if src["id"] not in oa_docs:
+                f = DOCS / f"oadata__{src['id']}.json"
+                oa_docs[src["id"]] = json.loads(f.read_text()) if f.exists() else {}
+            v = ((oa_docs[src["id"]].get("papers") or {}).get(q) or {}).get(port[3:])
+        elif k == "sheet":
+            v = (a.get("cells") or {}).get(port[4:])
+        elif k == "attr":
+            vs = attr_values.get(src.get("attribute"), {}).get(q, [])
+            v = vs[0] if vs else None
+        elif not a:
+            v = None
+        elif a.get("manual") and isinstance(a.get("items"), dict):
+            v = f"{len(a['items'])} sorted"
+        elif a.get("manual"):
+            v = a.get("value")
+        elif k == "choice":
+            v = ", ".join(dict.fromkeys(c for c in ([it.get("choice") for it in a["perItem"]] if a.get("perItem") is not None else [a.get("choice")]) if c))
+        elif src.get("multi"):
+            n_ = len(a.get("items") or []); v = f"{n_} item{'' if n_ == 1 else 's'}"
+        else:
+            v = a.get("answer")
+            v = None if re.match(r"(?i)not stated", str(v or "")) else v
+        v = "" if v is None else str(v).strip()
+        return v or None
+
+    def lim_rank(nid, me=None, me_in=None, me_val=None):
+        """Every paper the Limit's input reaches, in its order: [(pid, value)]. me: the paper being worked on now."""
+        n, (ins, oe) = nodes[nid], lim_parts(nid)
+        seed, us = lim_seed(n), []
+        for q in PAPERS:
+            q = q["id"]
+            if q == me:
+                if me_in:
+                    us.append((q, me_val))
+                continue
+            ck = (nid, q)
+            if ck not in lim_cache:
+                # never worked out: counted as reaching it, so a paper is kept too rarely rather than asked about wrongly
+                fi = lim_cur[nid][q] if q in lim_cur.get(nid, {}) else (q not in reached or any(fires_stored(e, q) for e in ins))
+                lim_cache[ck] = (fi, order_val(oe, q, res_of(q)) if fi and oe and (q not in reached or fires_stored(oe, q)) else None)
+            fi, v = lim_cache[ck]
+            if fi:
+                us.append((q, v))
+        pres = [v for _, v in us if v is not None]
+        num = bool(pres) and all(LIM_NUM.fullmatch(v) for v in pres)
+        rk = {q: bytes(a ^ b for a, b in zip(seed, hashlib.sha256(q.encode()).digest()[:16])).hex() for q, _ in us}
+        sign = 1 if n.get("dir") == "asc" else -1
+
+        def cmp(x, y):
+            (qa, a), (qb, b) = x, y
+            if (a is None) != (b is None):
+                return 1 if a is None else -1
+            if a is not None:
+                c = (float(a) > float(b)) - (float(a) < float(b)) if num else (a > b) - (a < b)
+                if c:
+                    return c * sign
+            return (rk[qa] > rk[qb]) - (rk[qa] < rk[qb])
+        return sorted(us, key=functools.cmp_to_key(cmp))
+
+    def lim_stale():
+        """Papers of this run whose Limit decision changed now that every paper's input is known."""
+        out = []
+        for nid in nodes:
+            if nodes[nid]["kind"] != "limit" or lim_items(nid):
+                continue
+            kept = {q for q, _ in lim_rank(nid)[:lim_n(nodes[nid])]}
+            out += [q for q, was in lim_decided.get(nid, {}).items() if was != (q in kept) and q not in out]
+        return [q for q in todo_papers if q["id"] in out]
+
+    first_lim = next((nid for nid, n in nodes.items() if n["kind"] == "limit" and not lim_items(nid)), None)
+    if first_lim:                                             # in the Limit's order: those ahead are known when a paper is decided
+        pos = {q: i for i, (q, _) in enumerate(lim_rank(first_lim))}
+        todo_papers = sorted(todo_papers, key=lambda q: pos.get(q["id"], len(pos)))
     run_t0, save_ms = _time.perf_counter(), []
     to_embed = {}                                             # model -> {key: text} the Embed nodes reached this run
     print("@progress " + json.dumps({"done": 0, "total": len(todo_papers), "elapsedS": 0}), flush=True)
@@ -380,6 +502,18 @@ def main():
             if src["kind"] in GATES:
                 return reach(src["id"], seen)
             return passes(e, src, res) and reach(src["id"], seen)
+
+        def lim_pass(nid, seen):
+            """Is this paper among the first N reaching the Limit (see lim_rank)?"""
+            ins, oe = lim_parts(nid)
+            fi = any(fires(e, seen) for e in ins if e["from"] not in seen)
+            if lim_items(nid):
+                return fi
+            lim_cur.setdefault(nid, {})[p["id"]] = fi
+            v = order_val(oe, p["id"], res) if fi and oe and oe["from"] not in seen and fires(oe, seen) else None
+            ok = fi and p["id"] in {q for q, _ in lim_rank(nid, p["id"], fi, v)[:lim_n(nodes[nid])]}
+            lim_decided.setdefault(nid, {})[p["id"]] = ok
+            return ok
 
         def map_values(n, seen=()):
             """The value(s) a paper leaves a Map node with. Plain: each arrow that fires in goes out on the first row
@@ -422,6 +556,8 @@ def main():
                 return not ins or any(fires(e, seen) for e in ins)
             if k == "and":
                 return bool(ins) and all(fires(e, seen) for e in ins)
+            if k == "limit":
+                return lim_pass(nid, seen)
             by_src = {}
             for e in ins:
                 by_src.setdefault(e["from"], []).append(e)
@@ -514,7 +650,6 @@ def main():
             return (f"Paper: {p['title']}\nOne {src_n.get('target') or 'answer'} this paper reports: {it.get('text')}{fields}" +
                     (f"\nPassages from the paper:\n{quotes}" if quotes else ""))
 
-        import hashlib
         h = lambda t: hashlib.sha1(t.encode()).hexdigest()[:12]
 
         def embed_units(n):
@@ -666,6 +801,8 @@ def main():
                     res[nid] = a
         results[p["id"]] = {**{k: v for k, v in old.items() if k not in nodes}, **{k: v for k, v in res.items() if not v.get("isDefault")}}   # defaults aren't answers   # inactive or deleted nodes keep theirs
         reached[p["id"]] = [nid for nid in nodes if reach(nid)]
+        for k in [k for k in lim_cache if k[1] == p["id"]]:        # its answers and gates are new: others re-read them
+            del lim_cache[k]
         paper_ran[p["id"]] = stamp
         print(p["title"][:60], "| reached:", [nodes[x].get("code") for x in reached[p["id"]]], flush=True)
         paper_s = _time.perf_counter() - paper_t0
@@ -679,6 +816,11 @@ def main():
             again += [q for q in pairs_stale() if q not in again]    # and papers whose pairs changed because others did
             if again:
                 print(f"pairs: {len(again)} paper{'s' if len(again) != 1 else ''} again, now that the pairs are known", flush=True)
+            stale = [q for q in lim_stale() if q not in again]       # and papers a Limit now keeps or drops
+            if stale:
+                print(f"limit: {len(stale)} paper{'s' if len(stale) != 1 else ''} again, now that every paper's place is known", flush=True)
+            again += stale
+            if again:
                 queue += again
     if not todo_papers:
         save()
