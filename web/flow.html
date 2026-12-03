@@ -369,6 +369,8 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.sheet td.inc div { width: 280px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .node.sheet td.inc.none div { color: var(--muted); }
 .node.sheet td.filled { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.node.sheet .shadd { padding: 6px 8px; font: 12px var(--sans); }
+.node.sheet .pp [data-rowdel] { float: right; padding: 0 4px; }
 .node.sheet .shempty { padding: 14px; color: var(--muted); font: 13px var(--sans); }
 @media (pointer: coarse) { .node.sheet td input, .node.sheet .colh input { font-size: 16px; } }
 .node.multi { box-shadow: 6px 6px 0 -1.5px var(--ext-bg), 6px 6px 0 0 var(--ext-border), 12px 12px 0 -1.5px var(--ext-bg), 12px 12px 0 0 var(--ext-border); }
@@ -1414,6 +1416,7 @@ function edgeGrain(e) {          // what one unit on this wire is: only an extra
   if (src && src.kind === "manual") { const w = itemWire(src); if (w && w !== e) return edgeGrain(w); }     // sorting items: its ports carry those items
   if (src && src.kind === "match") { const m = matchSource(src); return ["paper", (m && m.target) || "item"]; }
   if (src && (src.kind === "pairs" || src.kind === "fill")) return ["paper", "pair"];     // one unit per pair of papers
+  if (sheetOwn(src)) return ["sheet", "row"];                 // a Sheet's own rows: not papers
   if (src && src.kind === "extract" && e.port === "old") return src.multi ? ["paper", "call", src.target || "item"] : ["paper", "call"];
   if (src && src.kind === "extract" && src.multi && e.port === "answered") return ["paper", src.target || "item"];
   return ["paper"];
@@ -2006,7 +2009,7 @@ function manualHtml(n) {
     <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
-    <div class="mcount${(iw ? left : q.waiting.length && !defaultOf(n)) ? "" : " none"}">${iw ? (left ? `${left} of ${U.length} ${esc(nodeById(iw.from).target || "item")}s waiting for you` : U.length ? "all sorted" : "nothing waiting") : q.waiting.length ? q.waiting.length + (defaultOf(n) ? ` to check · passing as “${esc(defaultOf(n))}” until you do` : " waiting for you") : "nothing waiting"}</div>${board ? boardSummary(n) + `<div class="bd">
+    <div class="mcount${(iw ? left : q.waiting.length && !defaultOf(n)) ? "" : " none"}">${iw ? (left ? `${left} of ${U.length} ${esc(sheetOwn(nodeById(iw.from)) ? "row" : nodeById(iw.from).target || "item")}s waiting for you` : U.length ? "all sorted" : "nothing waiting") : q.waiting.length ? q.waiting.length + (defaultOf(n) ? ` to check · passing as “${esc(defaultOf(n))}” until you do` : " waiting for you") : "nothing waiting"}</div>${board ? boardSummary(n) + `<div class="bd">
     <div class="btool">${n.question ? `<span class="mq-q">${esc(n.question)}</span>` : ""}<span class="muted">Drag on the board to circle cards, then name the group. Drag a card into a group, or back to the unsorted strip. Tap a card to read all of it, a group's name to rename it. Pan with two fingers. The groups are this node's answers and ports.</span></div>
     ${boardHtml(n)}</div>` : `<div class="bd">
     <label class="f full"><span>Question to you</span>${ta("question", n.question, "What should you decide or provide for each paper?")}</label>
@@ -2092,6 +2095,13 @@ function itemsOn(e, pid) {   // the items one paper sends down such a wire
 }
 function boardUnits(n) {     // the board's cards: papers, or one per item (id = the item's id in the store)
   const papers = (run && run.papers) || [], mine = manualAns[n.id] || {}, e = itemWire(n);
+  const ss = e && nodeById(e.from);
+  if (sheetOwn(ss)) {         // a Sheet's own rows: a card per row, named by the wired column; answers kept under the Sheet's id
+    const col = String(e.port).slice(4), cols = ss.columns || [], cells = manualAns[ss.id] || {};
+    return { of: "row", units: (ss.rows || []).map((r, i) => { const c = (cells[r.id] || {}).cells || {}, name = String(c[col] || "").trim() || `Row ${i + 1}`, item = { id: r.id, text: name };
+      cols.forEach(k => { if (k.id !== col && String(c[k.id] || "").trim()) item[k.name || "column"] = c[k.id]; });
+      return { id: r.id, pid: ss.id, paper: {}, num: i + 1, tag: "R", title: name, item }; }) };
+  }
   if (!e) return { units: papers.filter(p => reachedFor(p.id).has(n.id))     // only papers that reach it: your answers for others are kept, not shown
                      .map(p => ({ id: p.id, pid: p.id, paper: p, title: p.title, num: papers.indexOf(p) + 1 })) };
   const units = []; let noId = 0;
@@ -2150,8 +2160,8 @@ function boardHtml(n) {
     ${L.groups.filter(g => g.empty).map(g => `<div class="bempty" data-bdrop="${esc(g.name)}" style="left:${g.rect[0]}px;top:${g.rect[1]}px;--gc:${groupColor(n, g.name)}"><button class="blabel" data-bl="${esc(g.name)}">${esc(g.name)} · 0</button><span>drop cards here</span></div>`).join("")}
     ${L.groups.filter(g => !g.empty).map(g => `<button class="blabel" data-bl="${esc(g.name)}" style="left:${g.label.x}px;top:${g.label.y}px;--gc:${groupColor(n, g.name)}">${esc(g.name)} · ${g.members.length}</button>`).join("")}
     ${L.cards.map(c => { const v = unitText(n, c.p);
-      return `<div class="pcard${isOpen(n, c.p.id) ? " open" : ""}${boardSel && boardSel.node === n.id && boardSel.pids.includes(c.p.id) ? " sel" : ""}${c.p.pid === focusPaper ? " picked" : ""}" data-pc="${c.p.id}" style="left:${c.x}px;top:${c.y}px${c.g ? `;--gc:${groupColor(n, c.g)}` : ""}"${c.p.item ? ` title="${esc("P" + c.num + " " + c.p.paper.title)}"` : ""}>
-        <div class="pc-h"><b>P${c.num}</b> ${esc(c.p.title)}${c.p.paper.pdf && isOpen(n, c.p.id) ? " " + pdfLink(c.p.paper) : ""}<span class="pc-x" title="${isOpen(n, c.p.id) ? "Shrink the card" : "Keep the card open, full text"}">${isOpen(n, c.p.id) ? "▴" : "▾"}</span></div>${v ? `<div class="pc-v">${hlHtml(v, hl[c.p.id])}</div>` : `<div class="pc-v muted">nothing came in on the wires</div>`}${isOpen(n, c.p.id) && c.p.item ? `<div class="pc-l muted">${esc(c.p.paper.title)}</div>` : ""}${isOpen(n, c.p.id) && paperLinks(c.p.paper) ? `<div class="pc-l">${paperLinks(c.p.paper)}</div>` : ""}${(hl[c.p.id] || []).length && !isOpen(n, c.p.id) ? `<span class="pc-n">${hl[c.p.id].length} highlight${hl[c.p.id].length === 1 ? "" : "s"}</span>` : ""}</div>`; }).join("")}
+      return `<div class="pcard${isOpen(n, c.p.id) ? " open" : ""}${boardSel && boardSel.node === n.id && boardSel.pids.includes(c.p.id) ? " sel" : ""}${c.p.pid === focusPaper ? " picked" : ""}" data-pc="${c.p.id}" style="left:${c.x}px;top:${c.y}px${c.g ? `;--gc:${groupColor(n, c.g)}` : ""}"${c.p.item ? ` title="${esc((c.p.tag || "P") + c.num + " " + (c.p.paper.title || c.p.title))}"` : ""}>
+        <div class="pc-h"><b>${c.p.tag || "P"}${c.num}</b> ${esc(c.p.title)}${c.p.paper.pdf && isOpen(n, c.p.id) ? " " + pdfLink(c.p.paper) : ""}<span class="pc-x" title="${isOpen(n, c.p.id) ? "Shrink the card" : "Keep the card open, full text"}">${isOpen(n, c.p.id) ? "▴" : "▾"}</span></div>${v ? `<div class="pc-v">${hlHtml(v, hl[c.p.id])}</div>` : `<div class="pc-v muted">nothing came in on the wires</div>`}${isOpen(n, c.p.id) && c.p.item ? `<div class="pc-l muted">${esc(c.p.paper.title)}</div>` : ""}${isOpen(n, c.p.id) && paperLinks(c.p.paper) ? `<div class="pc-l">${paperLinks(c.p.paper)}</div>` : ""}${(hl[c.p.id] || []).length && !isOpen(n, c.p.id) ? `<span class="pc-n">${hl[c.p.id].length} highlight${hl[c.p.id].length === 1 ? "" : "s"}</span>` : ""}</div>`; }).join("")}
     ${L.cards.length ? "" : `<p class="bnone muted">No cards yet. A card appears here for each ${L.of ? esc(L.of) + " that comes in" : "paper the arrows into this node fire for"}.</p>`}
     ${L.noId ? `<p class="bnoid muted">${L.noId} ${esc(L.of || "item")}${L.noId === 1 ? " has" : "s have"} no id yet, so ${L.noId === 1 ? "it isn't" : "they aren't"} here: run the node they come from again.</p>` : ""}
     <svg class="blasso" width="${B.w}" height="${L.h}"><path/></svg></div>`;
@@ -2427,7 +2437,9 @@ function bindManual(el, n) {
   };
   el.querySelectorAll(".mq input, .mq textarea, .mq button, .mq label, .mq select, .mq summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
 }
-const sheetRows = n => ((run && run.papers) || []).map((p, i) => ({ p, i })).filter(({ p }) => reachedFor(p.id).has(n.id));
+const sheetOwn = n => !!n && n.kind === "sheet" && !flow.edges.some(e => e.to === n.id && !isOrderWire(e));   // nothing wired in: rows you make, not papers
+const sheetRows = n => sheetOwn(n) ? (n.rows || []).map((r, i) => ({ key: r.id, tag: `R${i + 1}`, title: "" }))
+  : ((run && run.papers) || []).map((p, i) => ({ key: p.id, tag: `P${i + 1}`, title: p.title, pid: p.id })).filter(r => reachedFor(r.key).has(n.id));
 function sheetHtml(n) {
   const ro = canWrite ? "" : " disabled", cols = n.columns || [], ans = manualAns[n.id] || {}, rows = sheetRows(n);
   const wired = flow.edges.some(e => e.to === n.id && !isOrderWire(e));
@@ -2439,19 +2451,20 @@ function sheetHtml(n) {
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
-    <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${wired ? "the papers that reach it" : "every paper: wire something in to narrow it"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port${ins.length ? ` · ${ins.length} wired in (read-only)` : ""}</div>
+    <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${wired ? "the papers that reach it" : "yours: nothing is wired in, so it lists no papers"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port${ins.length ? ` · ${ins.length} wired in (read-only)` : ""}</div>
     <div class="bd shbd">`;
-  if (!run || !run.papers || !run.papers.length) h += `<div class="shempty">No papers yet.</div>`;
+  if (wired && (!run || !run.papers || !run.papers.length)) h += `<div class="shempty">No papers yet.</div>`;
   else {
-    h += `<table><thead><tr><th class="pp">Paper</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}</th>`).join("")}${cols.map(c => `<th><div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div></th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
-    h += rows.map(({ p, i }) => { const c = (ans[p.id] || {}).cells || {};
-      const inc = ins.map(x => { const v = edgeValue(x.e, x.m, p.id), t = v.ok ? [v.head, ...v.lines].join(" · ") : "";
+    h += `<table><thead><tr><th class="pp">${wired ? "Paper" : "Row"}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}</th>`).join("")}${cols.map(c => `<th><div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div></th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
+    h += rows.map(r => { const c = (ans[r.key] || {}).cells || {};
+      const inc = ins.map(x => { const v = edgeValue(x.e, x.m, r.pid), t = v.ok ? [v.head, ...v.lines].join(" · ") : "";
         return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("");
-      return `<tr><th class="pp" title="${esc(p.title)}"><b>P${i + 1}</b>${esc(p.title)}</th>${inc}${cols.map(col => `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><input type="text" data-cell="${p.id}|${col.id}" value="${esc(c[col.id] || "")}" aria-label="P${i + 1}, ${esc(col.name)}"${ro}></td>`).join("")}<td></td></tr>`; }).join("");
+      return `<tr><th class="pp" title="${esc(r.title)}"><b>${r.tag}</b>${esc(r.title)}${wired ? "" : `<button class="mini" data-rowdel="${r.key}"${ro} aria-label="Delete row ${r.tag}" title="Delete this row">✕</button>`}</th>${inc}${cols.map(col => `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><input type="text" data-cell="${r.key}|${col.id}" value="${esc(c[col.id] || "")}" aria-label="${r.tag}, ${esc(col.name)}"${ro}></td>`).join("")}<td></td></tr>`; }).join("");
     h += `</tbody></table>`;
-    if (!rows.length) h += `<div class="shempty">No paper reaches it yet.</div>`;
+    if (!wired) h += `<div class="shadd"><button class="mini" data-rowadd${ro} title="Add a row">+ row</button>${rows.length ? "" : ` <span class="muted">Make a row for each thing you want to work with; wire a column into a Manual board to sort them as cards.</span>`}</div>`;
+    else if (!rows.length) h += `<div class="shempty">No paper reaches it yet.</div>`;
   }
-  h += `</div><div class="ports">${portsOf(n).map(p => `<span class="port${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="This column's text, for papers whose cell is filled. Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("") || `<span class="muted">add a column to get ports</span>`}</div>`;
+  h += `</div><div class="ports">${portsOf(n).map(p => `<span class="port${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="${wired ? "This column's text, for papers whose cell is filled" : "Your rows, named by this column: a Manual board wired from it gets a card per row"}. Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("") || `<span class="muted">add a column to get ports</span>`}</div>`;
   return h;
 }
 let sheetSaveT = null;
@@ -2471,6 +2484,14 @@ function bindSheet(el, n) {
     x.addEventListener("change", () => render());                      // the port's label follows
     x.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); x.blur(); } });
   });
+  const radd = el.querySelector("[data-rowadd]");
+  if (radd) radd.onclick = () => { const id = uid("r"); change(() => { n.rows = [...(n.rows || []), { id }]; n.editedAt = now(); });
+    const i = document.querySelector(`.node[data-id="${n.id}"] [data-cell^="${id}|"]`); if (i) i.focus(); };
+  el.querySelectorAll("[data-rowdel]").forEach(b => b.onclick = () => {
+    const id = b.dataset.rowdel, filled = Object.values(((manualAns[n.id] || {})[id] || {}).cells || {}).filter(v => String(v).trim()).length;
+    if (filled && !confirm(`Delete this row and its ${filled} filled ${filled === 1 ? "cell" : "cells"}?`)) return;
+    change(() => { n.rows = (n.rows || []).filter(r => r.id !== id); n.editedAt = now(); });
+    if (manualAns[n.id] && manualAns[n.id][id]) { delete manualAns[n.id][id]; remerge(); saveManual(true); render(); } });
   const add = el.querySelector("[data-coladd]");
   if (add) add.onclick = () => { const id = uid("c"); change(() => { n.columns = [...(n.columns || []), { id, name: "Column " + ((n.columns || []).length + 1) }]; });
     const i = document.querySelector(`.node[data-id="${n.id}"] [data-colname="${id}"]`); if (i) { i.focus(); i.select(); } };
