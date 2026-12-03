@@ -34,7 +34,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import calls as C, config, fulltext, store  # noqa: E402
+from . import calls as C, config, fulltext, routes, store  # noqa: E402
 from . import quotes as Q  # noqa: E402  fuzzy matcher for quoted passages
 from . import embed as E  # noqa: E402  Embed nodes: vectors and similarity
 
@@ -228,6 +228,8 @@ def main():
     off = {n["id"] for n in flow["nodes"] if n.get("inactive")}      # inactive nodes are not run, and their arrows are dropped
     flow["nodes"] = [n for n in flow["nodes"] if n["id"] not in off]
     flow["edges"] = [e for e in flow["edges"] if e["from"] not in off and e["to"] not in off]
+    flow["edges"] = routes.through(flow["nodes"], flow["edges"])        # route points: a wire out of one is the wire into it
+    flow["nodes"] = [n for n in flow["nodes"] if n.get("kind") != "route"]
     nodes = {n["id"]: n for n in flow["nodes"]}
     for n in nodes.values():                                  # an empty Model field: this FlowM's default (as the page shows it)
         if n["kind"] in ASKED_WITH:

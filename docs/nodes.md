@@ -36,6 +36,7 @@ rough, from OpenRouter's reported prices in late 2026.
 |---|---|---|
 | **Papers** (`source`) | P | All the project's papers. Holds the paper list and Run buttons. Port `papers`. |
 | **And** / **Or** (`and` / `join`) | A / R | Pass when every / any incoming arrow fires. And shows a table of which papers pass. "Run the N below" runs the questions downstream on the papers passing now. |
+| **Route point** (`route`) | J | A dot on a wire, to bend it around other nodes (like a reroute in ComfyUI). It carries exactly what its one wire in carries, so a wire out of it means the same as the original wire (same port, same papers or rows); drag from its bottom edge to branch. **Right-click a wire** to put one where you clicked (on a phone: tap the wire, then **Route point here**); right-click the dot, or select it and press Delete, to remove it and join the wire back up. The runner takes route points out before it plans. |
 | **Map** (`map`) | T | Rewrites values (e.g. yes → no); its ports are the output values. |
 | **Concatenate** (`concat`) | C | Joins the answers that reached it, per paper, into one text for a question to read. |
 | **Rank** (`rank`) | K | Orders papers by the product of the probabilities wired in; its `order` wire sorts a Manual or Full text queue. Wired from a question asked once per item (e.g. per pair), it orders the items instead. **Top** N shows only the first N. |

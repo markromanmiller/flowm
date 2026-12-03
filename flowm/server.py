@@ -22,7 +22,7 @@ import urllib.error, urllib.request
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import arxiv, config, fulltext, store  # noqa: E402
+from . import arxiv, config, fulltext, routes, store  # noqa: E402
 
 FLOW = "flows/flow"
 ALLOWED = {FLOW, "flows/additions", "runs/latest", "runs/request", "runs/status", "manual/answers"}
@@ -342,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
             from . import dendro
             nid, fl = self.arg("node"), read_doc(FLOW, pr)["data"] or {}
             kinds = {n["id"]: n["kind"] for n in fl.get("nodes", [])}
-            src = next((e["from"] for e in fl.get("edges", []) if e["to"] == nid and kinds.get(e["from"]) == "embed"), None)
+            src = next((e["from"] for e in routes.through(fl.get("nodes", []), fl.get("edges", [])) if e["to"] == nid and kinds.get(e["from"]) == "embed"), None)
             if not src:
                 return self.send(200, '{"error": "Wire an Embed node into it."}')
             f = project_dir(pr) / "docs" / f"embeddings__{src}.json"

@@ -56,6 +56,9 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
   Citations, Sketch: any, or every paper when nothing is wired in. Papers (`source`), Cluster, Search: always.
   The same rules exist twice, in `reaches()`/`arrowFires()` in flow.html and `reach()`/`passes()` in runner.py:
   **change both together**.
+- Route points (`route`) are dots on a wire: a wire out of one means the wire into it. The page's rules read
+  `wires()` (wires as they mean, through `thru()`); only drawing and editing read `flow.edges`. The runner and server
+  collapse them with `flowm/routes.py`. A new rule that looks at incoming wires should use `wires()`.
 - Ports by kind: yes/no → `yes`, `no`; choice → one per option plus `value` ("answer": any option); extraction →
   `answered` (and `field=value` ports for multi-item option fields); Manual → like its answer kind; Full text → `got`,
   `cannot`; Attribute → `text`; Papers → `papers`; Rank → `order` (sorts a Manual queue, never gates); Map → its
