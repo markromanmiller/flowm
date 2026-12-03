@@ -164,6 +164,8 @@ def passes(edge, src, res):
         return False
     port = edge.get("port")
     if src["kind"] == "sheet":                         # a Sheet column (col:<id>): fires when the paper's cell is filled
+        if port == "rows":                             # the rows port: the whole row, fires when any cell is filled
+            return any(str(v or "").strip() for v in (a.get("cells") or {}).values())
         return bool(str((a.get("cells") or {}).get(str(port or "")[4:]) or "").strip())
     if src["kind"] == "manual" and isinstance(a.get("items"), dict):   # sorted per item: fires if ANY item has it
         vs = [str((x or {}).get("value") or "").strip() for x in a["items"].values()]
@@ -380,6 +382,15 @@ def main():
         v = sheet_out(T, show, (((manual.get(T["id"]) or {}).get(raw) or {}).get("cells") or {}).get(show), d + 1) if show else ""
         return v or name
 
+    def sheet_row(m, cells):
+        """A whole row as text, "Column: value" per filled column (rowLines() in flow.html: keep in step)."""
+        out = []
+        for c in m.get("columns") or []:
+            v = sheet_out(m, c.get("id"), (cells or {}).get(c.get("id")))
+            if v:
+                out.append(f"{c.get('name') or 'column'}: {v}")
+        return "\n".join(out)
+
     def lim_parts(nid):
         n = nodes[nid]
         oe = next((e for e in ins_of(nid) if n.get("orderBy") and f'{e["from"]}|{e.get("port")}' == n["orderBy"]), None)
@@ -426,7 +437,7 @@ def main():
                 oa_docs[src["id"]] = json.loads(f.read_text()) if f.exists() else {}
             v = ((oa_docs[src["id"]].get("papers") or {}).get(q) or {}).get(port[3:])
         elif k == "sheet":
-            v = sheet_out(src, port[4:], (a.get("cells") or {}).get(port[4:]))
+            v = sheet_row(src, a.get("cells")).split("\n")[0] if port == "rows" else sheet_out(src, port[4:], (a.get("cells") or {}).get(port[4:]))
         elif k == "attr":
             vs = attr_values.get(src.get("attribute"), {}).get(q, [])
             v = vs[0] if vs else None
@@ -647,6 +658,8 @@ def main():
             def part(e):
                 m = nodes[e["from"]]
                 if m["kind"] == "sheet":                   # one column of a Sheet: its cell, under the column's name
+                    if e.get("port") == "rows":
+                        return f"{m.get('code', '')} rows:\n{sheet_row(m, res[e['from']].get('cells'))}"
                     col = next((c for c in m.get("columns") or [] if "col:" + c.get("id", "") == e.get("port")), {})
                     return f"{m.get('code', '')} {col.get('name', '')}:\n{sheet_out(m, col.get('id'), (res[e['from']].get('cells') or {}).get(col.get('id')))}"
                 if e.get("port") == "old":                  # the node's earlier calls' answers

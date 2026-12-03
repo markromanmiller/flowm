@@ -514,6 +514,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 .port { font: 600 11.5px var(--mono); text-transform: uppercase; letter-spacing: .04em; padding: 3px 9px 4px; border-radius: 5px; cursor: crosshair; touch-action: none;
   border: 1.5px solid currentColor; background: transparent; color: inherit; position: relative; user-select: none; }
 .port::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: currentColor; }
+.port.rows { font-style: italic; }
 .port.yes { color: var(--ok); } .port.no { color: var(--no); } .port.answer { font-style: italic; }
 .node.jev .port.yes { color: #8fd09c; } .node.jev .port.no { color: #e59a88; }
 .port.armed { background: var(--edge-hot); color: var(--panel) !important; border-color: var(--edge-hot); }
@@ -1301,7 +1302,7 @@ function portsOf(n) {
   if (n.kind === "rank") return [{ key: "order", label: "order", cls: "" }];
   if (n.kind === "attr") return [{ key: "text", label: "text", cls: "" }];
   if (n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist") return [];     // wire to a Manual or Full text node: orders its queue, never gates
-  if (n.kind === "sheet") return (n.columns || []).map(c => ({ key: "col:" + c.id, label: c.name || "(unnamed)", cls: "" }));
+  if (n.kind === "sheet") return (n.columns || []).map(c => ({ key: "col:" + c.id, label: c.name || "(unnamed)", cls: "" })).concat((n.columns || []).length ? [{ key: "rows", label: "rows", cls: "rows" }] : []);     // rows: each row whole
   if (n.kind === "match") return [{ key: "items", label: "items", cls: "" }];
   if (n.kind === "pairs") return [{ key: "pairs", label: "pairs", cls: "" }];
   if (n.kind === "fill") return [{ key: "text", label: "text", cls: "" }];
@@ -1423,7 +1424,8 @@ function drawEdges(temp) {
 // Which nodes a paper reaches is worked out here from the stored answers and the current arrows and thresholds,
 // so rewiring needs no new calls. Rules match the runner: arrows into a question from one node are alternatives,
 // arrows from different nodes must all fire; a route node passes when any arrow into it fires.
-const sheetCell = (r, port) => String((((r || {}).cells) || {})[String(port || "").slice(4)] || "").trim();   // a Sheet's cell for a col:<id> port
+const sheetCell = (r, port) => port === "rows" ? Object.values(((r || {}).cells) || {}).map(v => String(v || "").trim()).filter(Boolean).join("\n")   // the rows port: any filled cell
+  : String((((r || {}).cells) || {})[String(port || "").slice(4)] || "").trim();   // a Sheet's cell for a col:<id> port
 // A reference column (col.type "ref", col.ref = {sheet, show}) holds the key of a row of another Sheet (or this one).
 // Read as text, it is that row's cell in the shown column (the first column if none is picked), else the row's name.
 // runner.py's sheet_out() does the same: keep them in step.
@@ -1438,8 +1440,10 @@ function cellOut(n, colId, raw, d = 0) {   // a cell as text
   const show = refShow(col, T), v = show ? cellOut(T, show, ((((manualAns[T.id] || {})[raw] || {}).cells) || {})[show], d + 1) : "";
   return v || row.name;
 }
-const sheetOut = (n, r, port) => cellOut(n, String(port || "").slice(4), sheetCell(r, port));   // a col:<id> port's value as text
-const sheetCol = (n, port) => (n.columns || []).find(c => "col:" + c.id === port) || {};
+// A whole row as text: "Column: value" per filled column, in column order (runner.py's sheet_row(): keep in step)
+const rowLines = (n, cells) => (n.columns || []).map(k => { const v = cellOut(n, k.id, (cells || {})[k.id]); return v ? `${k.name || "column"}: ${v}` : ""; }).filter(Boolean);
+const sheetOut = (n, r, port) => port === "rows" ? rowLines(n, (r || {}).cells).join("\n") : cellOut(n, String(port || "").slice(4), sheetCell(r, port));   // a col:<id> port's value as text
+const sheetCol = (n, port) => port === "rows" ? { name: "rows" } : (n.columns || []).find(c => "col:" + c.id === port) || {};
 function arrowFires(e, res, seen, memo) {
   const src = nodeById(e.from); if (!src) return false;
   if (src.kind === "map") {                          // fires when an arrow into the map fires on a port that maps to this one
@@ -1642,7 +1646,7 @@ function arrowFor(colors) {     // an arrowhead per colour set; two colours spli
   }
   return `url(#${id})`;
 }
-const VALUE_PORTS = ["answered", "text", "papers", "value", "old", "items", "pairs"];
+const VALUE_PORTS = ["answered", "text", "papers", "value", "old", "items", "pairs", "rows"];
 const isValuePort = port => VALUE_PORTS.includes(port) || String(port || "").startsWith("col:") || String(port || "").startsWith("oa:");     // col:<id>: a Sheet column      // wires that carry a value, not just yes/no or an option
 const openViewers = new Set();
 function edgeValue(e, src, pid) {                 // {ok, head, lines} for one paper on one wire
@@ -1659,7 +1663,7 @@ function edgeValue(e, src, pid) {                 // {ok, head, lines} for one p
     return { ok: its.length > 0, head: its.length ? `${its.length} ${grainName("pair", its.length)}` : (res[src.id] ? "none" : "not run yet"), lines: its.map(it => src.kind === "fill" ? it.pair || "" : pairLabel(it)) }; }
   if (src.kind === "concat") { const t = concatText(src, pid) || ""; return { ok: !!t.trim(), head: t.trim() ? t.trim().split("\n")[0] : "empty", lines: t.trim().split("\n").slice(1).filter(Boolean) }; }
   if (src.kind === "oadata") { const v = oaValue(src, pid, e.port); return { ok: v != null, head: v == null ? (oaDoc[src.id] && oaDoc[src.id].papers ? "none" : "not fetched yet") : String(v), lines: [] }; }
-  if (src.kind === "sheet") { const v = sheetOut(src, res[src.id], e.port); return { ok: !!v, head: v || "empty", lines: [] }; }
+  if (src.kind === "sheet") { const v = sheetOut(src, res[src.id], e.port).split("\n"); return { ok: !!v[0], head: v[0] || "empty", lines: v.slice(1) }; }
   const r = res[src.id]; if (!r) return { ok: false, head: isManual(src) ? "waiting for you" : "not asked yet", lines: [] };
   if (src.kind === "extract" && e.port === "old") { const olds = r.old || [];
     if (!src.multi) { const xs = olds.map(o => String(o.answer || "")).filter(Boolean); return { ok: xs.length > 0, head: xs.length ? `${xs.length} earlier answer${xs.length === 1 ? "" : "s"}` : "no earlier answers", lines: xs }; }
@@ -1675,7 +1679,7 @@ function edgeValue(e, src, pid) {                 // {ok, head, lines} for one p
 function rowsOn(e) {         // [{tag, text, ok}] for a wire whose units are a Sheet's own rows; null for any other wire
   const src = nodeById(e.from); if (!src || edgeGrain(e)[0] !== "sheet") return null;
   if (sheetOwn(src)) { const cells = manualAns[src.id] || {}, col = String(e.port).slice(4);
-    return (src.rows || []).map((r, i) => { const v = cellOut(src, col, (((cells[r.id] || {}).cells) || {})[col]); return { tag: `R${i + 1}`, text: v || "empty", ok: !!v }; }); }
+    return (src.rows || []).map((r, i) => { const c = ((cells[r.id] || {}).cells) || {}, v = e.port === "rows" ? rowLines(src, c).join("; ") : cellOut(src, col, c[col]); return { tag: `R${i + 1}`, text: v || "empty", ok: !!v }; }); }
   if (isManual(src)) return boardUnits(src).units.map(u => { const v = String((unitAns(src, u) || {}).value || "").trim();
     return { tag: `R${u.num}`, text: `${u.title}: ${v || "not sorted"}`, ok: e.port === "value" || src.answerKind === "text" ? !!v : v === e.port }; });
   return null;
@@ -2286,7 +2290,7 @@ function boardUnits(n) {     // the board's cards: papers, or one per item (id =
   const papers = (run && run.papers) || [], mine = manualAns[n.id] || {}, e = itemWire(n);
   const ss = e && nodeById(e.from);
   if (sheetOwn(ss)) {         // a Sheet's own rows: a card per row, named by the wired column; answers kept under the Sheet's id
-    const col = String(e.port).slice(4), cols = ss.columns || [], cells = manualAns[ss.id] || {};
+    const cols = ss.columns || [], col = e.port === "rows" ? (cols[0] || {}).id : String(e.port).slice(4), cells = manualAns[ss.id] || {};     // rows: named by the first column
     return { of: "row", units: (ss.rows || []).map((r, i) => { const c = (cells[r.id] || {}).cells || {}, name = cellOut(ss, col, c[col]) || `Row ${i + 1}`, item = { id: r.id, text: name };
       cols.forEach(k => { const v = cellOut(ss, k.id, c[k.id]); if (k.id !== col && v) item[k.name || "column"] = v; });
       return { id: r.id, pid: ss.id, paper: {}, num: i + 1, tag: "R", title: name, item }; }) };
@@ -2641,7 +2645,7 @@ function sheetHtml(n) {
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
-    <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${wired ? "the papers that reach it" : "yours: nothing is wired in, so it lists no papers"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port${ins.length ? ` · ${ins.length} wired in (read-only)` : ""}</div>
+    <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${wired ? "the papers that reach it" : "yours: nothing is wired in, so it lists no papers"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port${cols.length ? ", plus rows (whole rows)" : ""}${ins.length ? ` · ${ins.length} wired in (read-only)` : ""}</div>
     <div class="bd shbd">`;
   if (wired && (!run || !run.papers || !run.papers.length)) h += `<div class="shempty">No papers yet.</div>`;
   else {
