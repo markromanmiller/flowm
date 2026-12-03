@@ -332,6 +332,22 @@ class Handler(BaseHTTPRequestHandler):
             if not re.fullmatch(r"[A-Za-z0-9_-]+", nid or "") or not f.exists():
                 return self.send(404, '{"error": "no embeddings for that node yet"}')
             return self.send(200, f.read_text())
+        if u.path == "/api/dendro":                    # a Dendrogram node's tree, from the Embed node wired into it
+            from . import dendro
+            nid, fl = self.arg("node"), read_doc(FLOW, pr)["data"] or {}
+            kinds = {n["id"]: n["kind"] for n in fl.get("nodes", [])}
+            src = next((e["from"] for e in fl.get("edges", []) if e["to"] == nid and kinds.get(e["from"]) == "embed"), None)
+            if not src:
+                return self.send(200, '{"error": "Wire an Embed node into it."}')
+            f = project_dir(pr) / "docs" / f"embeddings__{src}.json"
+            if not f.exists():
+                return self.send(200, json.dumps({"embed": src, "error": "The Embed node hasn't run yet."}))
+            doc = json.loads(f.read_text())
+            try:
+                t = dendro.tree(doc, self.arg("method") or "average", self.arg("cut") or "none", self.arg("v"))
+            except ImportError:
+                t = {"error": "Drawing a tree needs scipy (pip install scipy)."}
+            return self.send(200, json.dumps({"embed": src, "units": doc.get("units", []), **t}))
         if u.path in ("/api/search/check", "/api/search/run"):    # OpenAlex Search node (Q#)
             from . import search_oa
             q = self.arg("q")
