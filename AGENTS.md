@@ -59,6 +59,9 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
 - Route points (`route`) are dots on a wire: a wire out of one means the wire into it. The page's rules read
   `wires()` (wires as they mean, through `thru()`); only drawing and editing read `flow.edges`. The runner and server
   collapse them with `flowm/routes.py`. A new rule that looks at incoming wires should use `wires()`.
+- Named inputs: a card can have several input points (`slotsOf()` in flow.html: Set, Join); an edge records which one it
+  arrived at as `edge.slot` (none: the first). A Sheet's own rows travel down wires as `{sid, key}` (`rowUnits()`), through
+  Filter, Follow, Set, Join and boards; this is page-only, since rows aren't papers and never reach the runner.
 - Ports by kind: yes/no → `yes`, `no`; choice → one per option plus `value` ("answer": any option); extraction →
   `answered` (and `field=value` ports for multi-item option fields); Manual → like its answer kind; Full text → `got`,
   `cannot`; Attribute → `text`; Papers → `papers`; Rank → `order` (sorts a Manual queue, never gates); Map → its

@@ -499,6 +499,9 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 .node.route .port { position: absolute; left: 6px; bottom: -6px; width: 10px; height: 8px; padding: 0; border-radius: 0 0 6px 6px; opacity: 0; }
 .node.route:hover .port { opacity: .8; background: var(--edge); }
 .node.join.limit { width: 400px; height: auto; }
+.node .in-port.slot { margin-left: -7px; width: 14px; height: 14px; top: -8px; }
+.node .slot-lab { position: absolute; top: 3px; transform: translateX(-50%); font: 600 9.5px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.node.join.sets .hd { margin-top: 10px; }
 .node.join .flt-picks { display: flex; flex-direction: column; gap: 1px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; }
 .node.join .flt-picks label { display: flex; gap: 6px; align-items: center; flex: none; min-height: 20px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .node.join .flt-picks label input { flex: none; margin: 0; width: 14px; height: 14px; }
@@ -573,7 +576,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
       <div class="sec"><span>Add a node</span><div class="grid2">
         <button id="addNoul">Jev yes/no</button><button id="addChoice">Jev choice</button>
         <button id="addExtract">Extraction</button><button id="addConcat" title="Joins the answers wired into it, grouped by paper">Concatenate</button><button id="addSketch" title="A placeholder: title and free notes, no call">Sketch</button><button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the papers that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Map</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Rank</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addMatch" title="Link an extraction's old results to its current items, paper by paper: which old item became which, and what was added or deleted">Match</button><button id="addPairs" title="Every ordered pair of two different papers reaching it: one item per pair">Pairs</button><button id="addFill" title="A template filled in for each pair, e.g. both abstracts, for a question to read">Fill</button><button id="addEmbed" title="A vector for each text reaching it (e.g. each abstract), and the cosine similarity of every pair">Embed</button><button id="addDendro" title="A tree of what an Embed node compared: hierarchical clustering, with a choice of linkage">Dendrogram</button><button id="addOadata" title="Each paper's citation count and publication dates, from OpenAlex and arXiv">OpenAlex data</button><button id="addPlot" title="A scatter or line plot of values wired in: pick what goes on x, y and color">Plot</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
-        <button id="addAnd" title="Passes only when every arrow into it fires">And</button><button id="addJoin" title="Passes when any arrow into it fires">Or</button><button id="addFilter" title="Passes or fails each paper by a value wired in: an attribute is one of…, a number is at least…">Filter</button><button id="addLimit" title="Passes only the first N papers or items: by a value wired in, or a seeded shuffle">Limit</button><button id="addRoute" title="A point to bend a wire around: it carries whatever its one wire in carries. Right-click a wire to put one there">Route point</button></div>
+        <button id="addAnd" title="Passes only when every arrow into it fires">And</button><button id="addJoin" title="Passes when any arrow into it fires">Or</button><button id="addFollow" title="Rows of a Sheet → the rows one of their reference columns points at">Follow</button><button id="addSet" title="Two sets of rows: minus, in both, in either">Set</button><button id="addJoinRows" title="Pairs of rows from two Sheets whose columns agree">Join</button><button id="addFilter" title="Passes or fails each paper by a value wired in: an attribute is one of…, a number is at least…">Filter</button><button id="addLimit" title="Passes only the first N papers or items: by a value wired in, or a seeded shuffle">Limit</button><button id="addRoute" title="A point to bend a wire around: it carries whatever its one wire in carries. Right-click a wire to put one there">Route point</button></div>
         <span style="text-transform:none;letter-spacing:0;font:12px var(--sans)">Or double-tap empty canvas, or drag from a port to empty canvas.</span></div>
       <div class="sec"><span>View</span><div class="grid2"><button id="toggleInactive" title="Inactive nodes are not run; show them to edit or reactivate">Show inactive</button></div></div>
       <div class="sec"><span>Edit</span><div class="grid2"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div></div>
@@ -617,16 +620,16 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 </div>
 <script>
 const FLOW_DOC = "flows/flow", RUN_DOC = "runs/latest", REQ_DOC = "runs/request";
-const KINDS = { noul: "Jev yes/no", choice: "Jev choice", extract: "Extraction", join: "Or", and: "And", concat: "Concatenate", sketch: "Sketch", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Map", fulltext: "Full text", rank: "Rank", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", match: "Match", pairs: "Pairs", fill: "Fill", embed: "Embed", dendro: "Dendrogram", oadata: "OpenAlex data", plot: "Plot", route: "Route", limit: "Limit", filter: "Filter" };
+const KINDS = { noul: "Jev yes/no", choice: "Jev choice", extract: "Extraction", join: "Or", and: "And", concat: "Concatenate", sketch: "Sketch", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Map", fulltext: "Full text", rank: "Rank", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", match: "Match", pairs: "Pairs", fill: "Fill", embed: "Embed", dendro: "Dendrogram", oadata: "OpenAlex data", plot: "Plot", route: "Route", limit: "Limit", filter: "Filter", follow: "Follow", set: "Set", rjoin: "Join" };
 const isManual = n => !!n && (n.kind === "manual" || n.kind === "fulltext");          // a node you answer, not a model
 const mkind = n => n.kind === "fulltext" ? "full text" : (n.answerKind || "yes/no");
 const defaultOf = n => n && n.kind === "manual" && n.defaultAnswer && ["yes/no", "choice"].includes(mkind(n)) && portsOf(n).some(p => p.key === n.defaultAnswer && p.key !== "value") ? n.defaultAnswer : null;   // unanswered papers pass on this port
-const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "source" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "cites" || k === "search" || k === "citelist" || k === "match" || k === "pairs" || k === "fill" || k === "embed" || k === "dendro" || k === "oadata" || k === "plot" || k === "route" || k === "limit" || k === "filter";       // routing nodes: no call of their own
+const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "source" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "cites" || k === "search" || k === "citelist" || k === "match" || k === "pairs" || k === "fill" || k === "embed" || k === "dendro" || k === "oadata" || k === "plot" || k === "route" || k === "limit" || k === "filter" || k === "follow" || k === "set" || k === "rjoin";       // routing nodes: no call of their own
 const GATE_NOTE = { join: "Passes when any arrow into it fires. No call.", and: "Passes only when every arrow into it fires. No call.",
   concat: "Joins the answers of the nodes wired into it, in top-to-bottom order. A question wired from here reads this text instead of the paper.",
   sketch: "A placeholder for a step not built yet. No call: it passes whatever reaches it.",
   source: "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection." };
-const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", source: "P", map: "T", rank: "K", attr: "V", cluster: "X", cites: "L", search: "Q", citelist: "B", match: "H", pairs: "D", fill: "F", embed: "E", dendro: "G", oadata: "O", plot: "Y", route: "J", limit: "I", filter: "U" };
+const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", source: "P", map: "T", rank: "K", attr: "V", cluster: "X", cites: "L", search: "Q", citelist: "B", match: "H", pairs: "D", fill: "F", embed: "E", dendro: "G", oadata: "O", plot: "Y", route: "J", limit: "I", filter: "U", follow: "FW", set: "ST", rjoin: "JN" };
 GATE_NOTE.attr = "Passes one attribute on as text, read from the store in data/sets: of the paper, or, wired from a multi-answer extraction, of each of its items (one value per item, and the items carry on down the wire). Wire its text into a Manual node, a concatenation or a question. With nothing wired in, every paper passes. No call.";
 const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for papers
 function attrItemWire(n) {      // the wire bringing a multi-answer extraction's items into an Attribute node (straight, or through a Match node), if any
@@ -910,6 +913,8 @@ function rowName(r) { const S = nodeById(r.sid), c0 = ((S && S.columns) || [])[0
 function rowUnits(e, d = 0) {   // the rows a wire carries, or null if it carries papers
   const src = nodeById(e.from); if (!src || d > 30) return null;
   if (sheetOwn(src)) return (src.rows || []).map((r, i) => ({ sid: src.id, key: r.id, num: i + 1 }));
+  if (src.kind === "follow") return followRows(src);
+  if (src.kind === "set") return setRows(src);
   if (src.kind === "filter") { const w = filterRowWire(src), rs = w && rowUnits(w, d + 1); if (!rs) return null;
     const pass = e.port !== "fail"; return rs.filter(r => filterTest(src, filterRowVals(src, w, r)) === pass); }
   if (isManual(src)) { const w = itemWire(src), rs = w && rowUnits(w, d + 1); if (!rs) return null;      // a board sorting rows: the rows in this group
@@ -924,6 +929,82 @@ function filterRowOn(n, w, S) {   // which column of the rows a Filter tests: pi
 }
 function filterRowVals(n, w, r) { const S = nodeById(r.sid); if (!S) return [];
   return sheetOut(S, { cells: rowCells(r) }, filterRowOn(n, w, S)).split("\n").map(x => x.trim()).filter(Boolean); }
+// ---------------- Follow, Set, Join: working with a Sheet's rows as sets (page only; rows aren't papers) ----------------
+// A row is the same row wherever it travels ({sid, key}), so a set of rows never holds one twice.
+const rowId = r => r.sid + ":" + r.key;
+function rowsInto(n, slot) {      // the rows every wire into this slot brings, once each, in order
+  const out = [], seen = new Set();
+  for (const e of wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e) && (!slot || slotOf(e) === slot)))
+    for (const r of rowUnits(e) || []) if (!seen.has(rowId(r))) { seen.add(rowId(r)); out.push(r); }
+  return out;
+}
+const sheetOfRows = (rs, n, slot) => rs.length ? nodeById(rs[0].sid) : (w => w && nodeById(w.from) && nodeById(w.from).kind === "sheet" ? nodeById(w.from) : null)(wires().find(e => e.to === n.id && (!slot || slotOf(e) === slot)));
+function followCol(n, S) { const refs = ((S && S.columns) || []).filter(c => c.type === "ref"); return refs.find(c => c.id === n.col) || refs[0] || null; }
+function followRows(n) {          // the rows the picked reference column of the rows coming in points at
+  const rs = rowsInto(n), S = sheetOfRows(rs, n), col = followCol(n, S), T = col && nodeById((col.ref || {}).sheet); if (!T) return [];
+  const keys = new Set(rs.map(r => String(rowCells(r)[col.id] || "").trim()).filter(Boolean));
+  return refRows(T).map((x, i) => ({ sid: T.id, key: x.key, num: i + 1 })).filter(x => keys.has(x.key));
+}
+function setRows(n) {
+  const A = rowsInto(n, "a"), B = rowsInto(n, "b"), inB = new Set(B.map(rowId)), op = n.op || "minus";
+  if (op === "both") return A.filter(r => inB.has(rowId(r)));
+  if (op === "either") { const inA = new Set(A.map(rowId)); return [...A, ...B.filter(r => !inA.has(rowId(r)))]; }
+  return A.filter(r => !inB.has(rowId(r)));
+}
+function joinCols(n, SA, SB) {    // the columns compared: picked, else two of the same name, else two references to the same Sheet, else the first
+  const ca = (SA && SA.columns) || [], cb = (SB && SB.columns) || [];
+  let a = ca.find(c => c.id === n.colA), b = cb.find(c => c.id === n.colB);
+  if (!a || !b) { const same = ca.find(c => cb.some(d => d.name && d.name === c.name)) ;
+    const refPair = ca.filter(c => c.type === "ref").map(c => [c, cb.find(d => d.type === "ref" && (d.ref || {}).sheet === (c.ref || {}).sheet)]).find(x => x[1]);
+    a = a || (same ? same : refPair ? refPair[0] : ca[0]); b = b || (same && !n.colB ? cb.find(d => d.name === same.name) : refPair && a === refPair[0] ? refPair[1] : cb[0]); }
+  return [a || null, b || null];
+}
+function joinPairs(n) {           // every left row with every right row whose compared columns agree
+  const A = rowsInto(n, "a"), B = rowsInto(n, "b"), SA = sheetOfRows(A, n, "a"), SB = sheetOfRows(B, n, "b"), [ca, cb] = joinCols(n, SA, SB);
+  if (!ca || !cb) return [];
+  const refs = ca.type === "ref" && cb.type === "ref" && (ca.ref || {}).sheet === (cb.ref || {}).sheet;     // both point at one Sheet: the same row
+  const key = (c, r) => { const raw = String(rowCells(r)[c.id] || "").trim(); if (!raw) return "";
+    return refs ? raw : String(cellOut(nodeById(r.sid), c.id, raw) || "").trim().toLowerCase(); };
+  const byB = {}; B.forEach(r => { const k = key(cb, r); if (k) (byB[k] = byB[k] || []).push(r); });
+  const out = []; A.forEach(a => { const k = key(ca, a); (k && byB[k] || []).forEach(b => out.push({ a, b, key: a.key + "~" + b.key, num: out.length + 1 })); });
+  return out;
+}
+const pairName = p => rowName(p.a) + " × " + rowName(p.b);
+function unitsOn(e) {             // a wire carrying rows or pairs: {of, units: [{key, name, cols: [[label, value]]}]}, else null
+  const g = edgeGrain(e); if (g[0] !== "sheet") return null;
+  const colsOf = (r, pre) => { const S = nodeById(r.sid); return ((S && S.columns) || []).map(c => [pre + (c.name || "column"), cellOut(S, c.id, rowCells(r)[c.id])]); };
+  if (g[1] === "pair") { const src = nodeById(e.from); return { of: "pair", units: (src && src.kind === "rjoin" ? joinPairs(src) : []).map(p => {
+    const SA = nodeById(p.a.sid), SB = nodeById(p.b.sid);
+    return { key: p.key, name: pairName(p), cols: [...colsOf(p.a, (SA.code || "") + " · "), ...colsOf(p.b, (SB.code || "") + " · ")] }; }) }; }
+  return { of: "row", units: (rowUnits(e) || []).map(r => ({ key: r.key, name: rowName(r), cols: colsOf(r, "") })) };
+}
+function setsListHtml(units, more) {
+  return units.length ? `<ol class="lim-list">${units.slice(0, 12).map(u => `<li>${esc(String(u).slice(0, 100))}</li>`).join("")}${units.length > 12 ? `<li class="muted">…and ${units.length - 12} more</li>` : ""}</ol>` : `<div class="muted">${more || "Nothing yet."}</div>`;
+}
+function followBody(n) {
+  const ro = canWrite ? "" : " disabled", rs = rowsInto(n), S = sheetOfRows(rs, n), refs = ((S && S.columns) || []).filter(c => c.type === "ref"), col = followCol(n, S), out = followRows(n), T = col && nodeById((col.ref || {}).sheet);
+  if (!S) return `<div class="lim muted">Wire in a Sheet's rows (a column, its rows port, or a Filter's pass).</div>`;
+  if (!refs.length) return `<div class="lim muted">${esc(S.code || "")} has no reference column: set a column's type to → another Sheet.</div>`;
+  return `<div class="lim"><div class="lim-row"><label>Follow <select data-xk="col"${ro}>${refs.map(c => `<option value="${c.id}"${c === col ? " selected" : ""}>${esc(c.name || "(unnamed)")}</option>`).join("")}</select></label>
+    <span class="muted">of ${rs.length} ${grainName("row", rs.length)} of ${esc(S.code || "")}</span></div>
+    <div><b>${out.length} ${grainName("row", out.length)} of ${esc(T ? (T.code || "") + (T.title ? " " + T.title : "") : "?")}</b> <span class="muted">(each once)</span></div>${setsListHtml(out.map(rowName))}</div>`;
+}
+function setBody(n) {
+  const ro = canWrite ? "" : " disabled", A = rowsInto(n, "a"), B = rowsInto(n, "b"), out = setRows(n), op = n.op || "minus";
+  return `<div class="lim"><div class="lim-row"><select data-xk="op"${ro}>${[["minus", "from, minus take away"], ["both", "in both A and B"], ["either", "in A or B (or both)"]].map(([k, l]) => `<option value="${k}"${k === op ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="muted">${op === "minus" ? "from" : "A"}: ${A.length} ${grainName("row", A.length)} · ${op === "minus" ? "take away" : "B"}: ${B.length} ${grainName("row", B.length)}</div>
+    <div><b>${out.length} ${grainName("row", out.length)}</b></div>${setsListHtml(out.map(rowName))}</div>`;
+}
+function joinBody(n) {
+  const ro = canWrite ? "" : " disabled", A = rowsInto(n, "a"), B = rowsInto(n, "b"), SA = sheetOfRows(A, n, "a"), SB = sheetOfRows(B, n, "b"), [ca, cb] = joinCols(n, SA, SB), ps = joinPairs(n);
+  const pick = (S, c, k) => S ? `<select data-xk="${k}"${ro}>${(S.columns || []).map(x => `<option value="${x.id}"${x === c ? " selected" : ""}>${esc(x.name || "(unnamed)")}</option>`).join("")}</select>` : `<span class="muted">(wire rows in)</span>`;
+  return `<div class="lim"><div class="lim-row"><label>${esc(SA ? SA.code || "left" : "left")} ${pick(SA, ca, "colA")}</label> = <label>${esc(SB ? SB.code || "right" : "right")} ${pick(SB, cb, "colB")}</label></div>
+    <div class="muted">left: ${A.length} ${grainName("row", A.length)} · right: ${B.length} ${grainName("row", B.length)}</div>
+    <div><b>${ps.length} ${ps.length === 1 ? "pair" : "pairs"}</b></div>${setsListHtml(ps.map(pairName), "No two rows agree yet.")}</div>`;
+}
+GATE_NOTE.follow = "Takes rows of a Sheet and follows one of their reference columns: passes on the rows they point at, each once. No call.";
+GATE_NOTE.set = "Two sets of rows: from minus take away (rows in the first that aren't in the second), in both, or in either. Wire each set into its own input at the top. No call.";
+GATE_NOTE.rjoin = "Pairs every left row with every right row whose picked columns agree (two references to the same Sheet agree when they point at the same row; text, ignoring case). Wire a Sheet's rows into each side; a Sheet wired from its pairs port gets a row per pair. No call.";
 // ---------------- Filter node: pass or fail each paper by a value wired in (no call) ----------------
 // runner.py's filter_ok() / wire_vals() do the same: keep them in step.
 const FILTER_OPS = [["one", "is one of"], ["none", "is none of"], ["eq", "is"], ["ne", "is not"], ["has", "contains"], ["gt", ">"], ["ge", "≥"], ["lt", "<"], ["le", "≤"], ["filled", "is filled"], ["empty", "is empty"]];
@@ -1411,7 +1492,9 @@ function portsOf(n) {
   if (n.kind === "dendro" || n.kind === "plot") return [];
   if (n.kind === "route") return [{ key: "out", label: "", cls: "" }];
   if (n.kind === "limit") return [{ key: "pass", label: "pass", cls: "yes" }];
-  if (n.kind === "filter") return [{ key: "pass", label: "pass", cls: "yes" }, { key: "fail", label: "fail", cls: "no" }];     // carries whatever its one wire in carries (see thru)
+  if (n.kind === "filter") return [{ key: "pass", label: "pass", cls: "yes" }, { key: "fail", label: "fail", cls: "no" }];
+  if (n.kind === "follow" || n.kind === "set") return [{ key: "rows", label: "rows", cls: "" }];
+  if (n.kind === "rjoin") return [{ key: "pairs", label: "pairs", cls: "" }];     // carries whatever its one wire in carries (see thru)
   if (n.kind === "oadata") return OA_FIELDS.map(([k, l]) => ({ key: "oa:" + k, label: l, cls: "" }));
   if (isManual(n)) {
     const k = mkind(n);
@@ -1446,13 +1529,24 @@ function endLink(e) {
   document.querySelectorAll(".node").forEach(x => x.classList.remove("target-ok"));
   if (!d.moved) { armed = (armed && armed.from === d.from && armed.port === d.port) ? null : { from: d.from, port: d.port }; render(); return; }
   const t = document.elementFromPoint(e.clientX, e.clientY)?.closest(".node");
-  if (t && t.dataset.id !== d.from) addEdge(d.from, d.port, t.dataset.id);
+  if (t && t.dataset.id !== d.from) addEdge(d.from, d.port, t.dataset.id, pickSlot(t, e.clientX));
   else { const p0 = portPoint(d.from, d.port), b = toLayer(e.clientX, e.clientY); drawEdges({ x1: p0.x, y1: p0.y, x2: b.x, y2: b.y });
          openMenu(e.clientX, e.clientY, { from: d.from, port: d.port }); }
 }
-function addEdge(from, port, to) {
-  if (flow.edges.some(x => x.from === from && x.port === port && x.to === to)) { armed = null; render(); return; }
-  armed = null; change(() => flow.edges.push({ id: uid("e"), from, port, to }));
+function addEdge(from, port, to, slot) {
+  if (flow.edges.some(x => x.from === from && x.port === port && x.to === to && (x.slot || "") === (slot || ""))) { armed = null; render(); return; }
+  armed = null; change(() => flow.edges.push({ id: uid("e"), from, port, to, ...(slot ? { slot } : {}) }));
+}
+function pickSlot(el, cx) {      // a card with named inputs: the one nearest where the arrow was let go
+  const ss = [...el.querySelectorAll(".in-port[data-slot]")]; if (!ss.length) return undefined;
+  const d = x => Math.abs(x.getBoundingClientRect().left + x.getBoundingClientRect().width / 2 - cx);
+  return ss.sort((a, b) => d(a) - d(b))[0].dataset.slot;
+}
+const slotOf = e => e.slot || "a";      // an arrow drawn before the card had named inputs: the first one
+function slotsOf(n) {            // [[key, label]] for kinds with named inputs
+  if (n.kind === "set") return (n.op || "minus") === "minus" ? [["a", "from"], ["b", "take away"]] : [["a", "A"], ["b", "B"]];
+  if (n.kind === "rjoin") return [["a", "left"], ["b", "right"]];
+  return null;
 }
 // Arrow ends come from where the cards and ports are on screen, so arrows follow whatever is displayed.
 function onLayer(r) { const L = $("layer").getBoundingClientRect(); return { x: (r.left - L.left) / view.k, y: (r.top - L.top) / view.k, w: r.width / view.k, h: r.height / view.k }; }
@@ -1464,7 +1558,10 @@ function portPoint(nid, key) {
   const r = onLayer((p || el).getBoundingClientRect());
   return p ? { x: r.x + r.w / 2, y: r.y + r.h + 7 } : { x: r.x + r.w / 2, y: r.y + r.h };
 }
-function inPoint(nid) { const rm = routeMid(nid); if (rm) return rm; const el = document.querySelector(`.node[data-id="${nid}"]`); if (!el) return { x: 0, y: 0 }; const r = onLayer(el.getBoundingClientRect()); return { x: r.x + r.w / 2, y: r.y - 7 }; }
+function inPoint(nid, slot) { const rm = routeMid(nid); if (rm) return rm;
+  const sp = slot && document.querySelector(`.node[data-id="${nid}"] .in-port[data-slot="${slot}"]`);
+  if (sp) { const r = onLayer(sp.getBoundingClientRect()); return { x: r.x + r.w / 2, y: r.y }; }
+  const el = document.querySelector(`.node[data-id="${nid}"]`); if (!el) return { x: 0, y: 0 }; const r = onLayer(el.getBoundingClientRect()); return { x: r.x + r.w / 2, y: r.y - 7 }; }
 function curve(x1, y1, x2, y2) { const dy = Math.max(40, Math.abs(y2 - y1) / 2); return `M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2 - 2}`; }
 function drawEdges(temp) {
   if (!flow) return;
@@ -1473,7 +1570,7 @@ function drawEdges(temp) {
   const fres = focusPaper && run && run.results && run.results[focusPaper], fmemo = {};
   for (const e of flow.edges) {
     if (!nodeById(e.from) || !nodeById(e.to) || hiddenNode(nodeById(e.from)) || hiddenNode(nodeById(e.to))) continue;
-    const a = portPoint(e.from, e.port), b = inPoint(e.to), d = curve(a.x, a.y, b.x, b.y), hot = selEdge === e.id;
+    const a = portPoint(e.from, e.port), b = inPoint(e.to, e.slot), d = curve(a.x, a.y, b.x, b.y), hot = selEdge === e.id;
     const te = thru(e), fire = fres ? arrowFires(te, fres, [], fmemo) : null;
     const grain = edgeGrain(te), colors = grain.map((x, i) => i ? grainColor(x) : grainVar("--grain-paper"));
     const grp = document.createElementNS(ns, "g");
@@ -1508,7 +1605,7 @@ function drawEdges(temp) {
   for (const raw of flow.edges) {                  // a see-through section of each wire that carries a value (on a routed wire, its last stretch)
     const e = thru(raw), src = nodeById(e.from), dst = nodeById(e.to);
     if (!src || !dst || dst.kind === "route" || hiddenNode(src) || hiddenNode(dst) || hiddenNode(nodeById(raw.from)) || !(isValuePort(e.port) || edgeGrain(e)[0] === "sheet")) continue;     // rows: every wire shows them
-    const a = portPoint(raw.from, raw.port), b = inPoint(e.to), dy = Math.max(40, Math.abs(b.y - a.y) / 2);
+    const a = portPoint(raw.from, raw.port), b = inPoint(e.to, raw.slot), dy = Math.max(40, Math.abs(b.y - a.y) / 2);
     const mx = (a.x + 3 * a.x + 3 * b.x + b.x) / 8, my = (a.y + 3 * (a.y + dy) + 3 * (b.y - dy) + b.y) / 8;
     const grain = edgeGrain(e), v = document.createElement("div");
     v.className = "viewer" + (openViewers.has(e.id) ? " open" : "");
@@ -1580,6 +1677,7 @@ function reaches(nid, res, seen = [], memo = {}) {
   let ok;
   if (n.kind === "join" || n.kind === "route" || n.kind === "filter" || n.kind === "concat" || n.kind === "map" || n.kind === "rank" || n.kind === "match" || n.kind === "pairs" || n.kind === "fill") ok = ins.some(e => arrowFires(e, res, s2, memo));
   else if (n.kind === "attr" || n.kind === "cites" || n.kind === "embed" || n.kind === "oadata" || n.kind === "plot") ok = !ins.length || ins.some(e => arrowFires(e, res, s2, memo));     // alone, every paper passes
+  else if (n.kind === "follow" || n.kind === "set" || n.kind === "rjoin") ok = false;     // rows, not papers
   else if (n.kind === "source" || n.kind === "cluster" || n.kind === "search" || n.kind === "citelist" || n.kind === "dendro") ok = true;
   else if (n.kind === "sketch") ok = !ins.length || ins.some(e => arrowFires(e, res, s2, memo));   // passes anything; with nothing wired in, always
   else if (n.kind === "limit") { const pid = pidOf(res); ok = !!pid && limitKeep(n).byPid.has(pid); }     // across papers: see limitKeep
@@ -1701,7 +1799,9 @@ function edgeGrain(e) {          // what one unit on this wire is: only an extra
   if (src && src.kind === "manual") { const w = itemWire(src); if (w && w !== e) return edgeGrain(w); }     // sorting items: its ports carry those items
   if (src && src.kind === "match") { const m = matchSource(src); return ["paper", (m && m.target) || "item"]; }
   if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? edgeGrain(w) : ["paper"]; }
-  if (src && src.kind === "filter") return filterRowWire(src) ? ["sheet", "row"] : ["paper"];     // fed rows: passes rows     // passes on what it keeps
+  if (src && src.kind === "filter") return filterRowWire(src) ? ["sheet", "row"] : ["paper"];     // fed rows: passes rows
+  if (src && (src.kind === "follow" || src.kind === "set")) return ["sheet", "row"];
+  if (src && src.kind === "rjoin") return ["sheet", "pair"];     // passes on what it keeps
   if (src && (src.kind === "pairs" || src.kind === "fill")) return ["paper", "pair"];     // one unit per pair of papers
   if (sheetOwn(src)) return ["sheet", "row"];                 // a Sheet's own rows: not papers
   if (src && src.kind === "extract" && e.port === "old") return src.multi ? ["paper", "call", src.target || "item"] : ["paper", "call"];
@@ -1751,7 +1851,7 @@ function arrowFor(colors) {     // an arrowhead per colour set; two colours spli
   }
   return `url(#${id})`;
 }
-const VALUE_PORTS = ["answered", "text", "papers", "value", "old", "items", "pairs", "rows"];
+const VALUE_PORTS = ["answered", "text", "papers", "value", "old", "items", "pairs", "rows"];     // pairs: a Pairs or a Join node's
 const isValuePort = port => VALUE_PORTS.includes(port) || String(port || "").startsWith("col:") || String(port || "").startsWith("oa:");     // col:<id>: a Sheet column      // wires that carry a value, not just yes/no or an option
 const openViewers = new Set();
 function edgeValue(e, src, pid) {                 // {ok, head, lines} for one paper on one wire
@@ -1785,7 +1885,8 @@ function rowsOn(e) {         // [{tag, text, ok}] for a wire whose units are a S
   const src = nodeById(e.from); if (!src || edgeGrain(e)[0] !== "sheet") return null;
   if (sheetOwn(src)) { const cells = manualAns[src.id] || {}, col = String(e.port).slice(4);
     return (src.rows || []).map((r, i) => { const c = ((cells[r.id] || {}).cells) || {}, v = e.port === "rows" ? rowLines(src, c).join("; ") : cellOut(src, col, c[col]); return { tag: `R${i + 1}`, text: v || "empty", ok: !!v }; }); }
-  if (src.kind === "filter") { const rs = rowUnits(e) || []; return rs.map(r => ({ tag: `R${r.num}`, text: rowName(r), ok: true })); }
+  if (src.kind === "filter" || src.kind === "follow" || src.kind === "set") { const rs = rowUnits(e) || []; return rs.map(r => ({ tag: `R${r.num}`, text: rowName(r), ok: true })); }
+  if (src.kind === "rjoin") return joinPairs(src).map(p => ({ tag: `${p.num}`, text: pairName(p), ok: true }));
   if (isManual(src)) return boardUnits(src).units.map(u => { const v = String((unitAns(src, u) || {}).value || "").trim();
     return { tag: `R${u.num}`, text: `${u.title}: ${v || "not sorted"}`, ok: e.port === "value" || src.answerKind === "text" ? !!v : v === e.port }; });
   return null;
@@ -1793,7 +1894,7 @@ function rowsOn(e) {         // [{tag, text, ok}] for a wire whose units are a S
 function viewerHtml(e, src) {
   const grain = edgeGrain(e), cap = `<div class="vcap">${esc(grain.join(" × "))}</div>`, rs = rowsOn(e);
   if (rs) { const ok = rs.filter(r => r.ok).length;
-    return cap + `<div class="vh">${ok} of ${rs.length} ${grainName("row", rs.length)}</div><ul class="per">${rs.map(r => `<li class="${r.ok ? "" : "muted"}"><b>${r.tag}</b> ${esc(r.text)}</li>`).join("")}</ul>`; }
+    return cap + `<div class="vh">${ok} of ${rs.length} ${grain[1] === "pair" ? (rs.length === 1 ? "pair" : "pairs") : grainName("row", rs.length)}</div><ul class="per">${rs.map(r => `<li class="${r.ok ? "" : "muted"}"><b>${r.tag}</b> ${esc(r.text)}</li>`).join("")}</ul>`; }
   if (!run || !run.papers) return cap + `<div class="vh muted">no results yet</div>`;
   const papers = run.papers, li = xs => xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   if (focusPaper) {
@@ -1978,13 +2079,14 @@ function mapRows(n) {
 }
 function joinHtml(n) {
   const ro = canWrite ? "" : " disabled";
-  let h = `${n.kind === "source" || n.kind === "search" || n.kind === "citelist" ? "" : `<div class="in-port"></div>`}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS[n.kind]}</span>${n.kind === "concat" || n.kind === "embed" || n.kind === "limit" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
+  const sl = slotsOf(n);
+  let h = `${n.kind === "source" || n.kind === "search" || n.kind === "citelist" ? "" : sl ? sl.map(([k, l], i) => `<div class="in-port slot" data-slot="${k}" style="left:${(i + 1) * 100 / (sl.length + 1)}%" title="Drop an arrow here: ${esc(l)}"></div><span class="slot-lab" style="left:${(i + 1) * 100 / (sl.length + 1)}%">${esc(l)}</span>`).join("") : `<div class="in-port"></div>`}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS[n.kind]}</span>${n.kind === "concat" || n.kind === "embed" || n.kind === "limit" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
     ${(n.kind === "and" || n.kind === "join") && run && downstreamQuestions(n.id).length ? (k => `<button class="run" data-act="runDown"${ro}${k ? "" : " disabled"} title="Run every question below this node (${esc(downstreamQuestions(n.id).map(id => nodeById(id).code).join(", "))}) on the ${k} paper${k === 1 ? "" : "s"} passing here now">${runLabel(n, `▶ Run the ${k} below`)}</button>`)(passingPapers(n).length) : ""}
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: not run, hidden unless shown. Tap to reactivate" : "Make inactive: not run, and hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Label" data-ph="Label">${esc(n.title)}</div>
-    ${n.kind === "source" ? sourceBody(n) : focusHtml(n)}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "cites" ? citesBody(n) : ""}${n.kind === "search" ? searchBody(n) : ""}${n.kind === "citelist" ? citelistBody(n) : ""}${n.kind === "pairs" ? pairsBody(n) : ""}${n.kind === "fill" ? fillBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "oadata" ? oadataBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "source" ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${n.kind === "concat" ? `<label class="gb">Group by <select data-k="groupBy"${ro}><option value="paper" selected>paper: one text per paper</option></select></label>` : ""}${n.kind === "sketch" || n.kind === "source" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist" || n.kind === "embed" || n.kind === "dendro" || n.kind === "oadata" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" ? "" : `<div class="bd" style="flex:1"></div>`}`;
-  if (run && run.papers && !(n.kind === "filter" && filterRowWire(n)) && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "oadata" && n.kind !== "plot") {
+    ${n.kind === "source" ? sourceBody(n) : focusHtml(n)}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "cites" ? citesBody(n) : ""}${n.kind === "search" ? searchBody(n) : ""}${n.kind === "citelist" ? citelistBody(n) : ""}${n.kind === "pairs" ? pairsBody(n) : ""}${n.kind === "fill" ? fillBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "oadata" ? oadataBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "follow" ? followBody(n) : ""}${n.kind === "set" ? setBody(n) : ""}${n.kind === "rjoin" ? joinBody(n) : ""}${n.kind === "source" ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${n.kind === "concat" ? `<label class="gb">Group by <select data-k="groupBy"${ro}><option value="paper" selected>paper: one text per paper</option></select></label>` : ""}${n.kind === "sketch" || n.kind === "source" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist" || n.kind === "embed" || n.kind === "dendro" || n.kind === "oadata" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" || n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" ? "" : `<div class="bd" style="flex:1"></div>`}`;
+  if (run && run.papers && !(n.kind === "filter" && filterRowWire(n)) && n.kind !== "follow" && n.kind !== "set" && n.kind !== "rjoin" && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "oadata" && n.kind !== "plot") {
     if (openChip[n.id]) h += detailFor(n, openChip[n.id]);
     h += `<div class="res">${run.papers.map((p, i) => chipFor(n, p, i)).join("")}</div>`;
   }
@@ -2739,12 +2841,14 @@ function bindManual(el, n) {
   el.querySelectorAll(".mq input, .mq textarea, .mq button, .mq label, .mq select, .mq summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
 }
 const sheetOwn = n => !!n && n.kind === "sheet" && !wires().some(e => e.to === n.id && !isOrderWire(e));   // nothing wired in: rows you make, not papers
-const sheetRows = n => sheetOwn(n) ? (n.rows || []).map((r, i) => ({ key: r.id, tag: `R${i + 1}`, title: "" }))
+function rowFeed(n) { return wires().find(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e) && edgeGrain(e)[0] === "sheet") || null; }   // rows or pairs wired in
+const sheetRows = n => rowFeed(n) ? ((unitsOn(rowFeed(n)) || {}).units || []).map((u, i) => ({ key: u.key, tag: `R${i + 1}`, title: u.name, u })) : sheetOwn(n) ? (n.rows || []).map((r, i) => ({ key: r.id, tag: `R${i + 1}`, title: "" }))
   : ((run && run.papers) || []).map((p, i) => ({ key: p.id, tag: `P${i + 1}`, title: p.title, pid: p.id })).filter(r => reachedFor(r.key).has(n.id));
 function sheetHtml(n) {
   const ro = canWrite ? "" : " disabled", cols = n.columns || [], ans = manualAns[n.id] || {}, rows = sheetRows(n);
   const wired = wires().some(e => e.to === n.id && !isOrderWire(e));
-  const ins = wires().filter(e => e.to === n.id && !isOrderWire(e) && isValuePort(e.port) && nodeById(e.from))     // wired-in values: read-only columns
+  const feed = rowFeed(n), fed = feed && unitsOn(feed), srcCols = fed ? [...new Set(fed.units.flatMap(u => u.cols.map(c => c[0])))] : [];     // rows or pairs wired in: theirs, read-only
+  const ins = wires().filter(e => e.to === n.id && !isOrderWire(e) && isValuePort(e.port) && nodeById(e.from) && edgeGrain(e)[0] !== "sheet")     // wired-in values: read-only columns
     .map(e => { const m = nodeById(e.from), port = (portsOf(m).find(x => x.key === e.port) || {}).label || e.port;
                 return { e, m, label: `${m.code || "?"} · ${m.kind === "sheet" ? sheetCol(m, e.port).name || port : m.title || port}` }; });
   let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS.sheet}</span><span class="sp"></span>
@@ -2752,22 +2856,23 @@ function sheetHtml(n) {
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
-    <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${wired ? "the papers that reach it" : "yours: nothing is wired in, so it lists no papers"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port${cols.length ? ", plus rows (whole rows)" : ""}${ins.length ? ` · ${ins.length} wired in (read-only)` : ""}</div>
+    <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${fed ? `the ${fed.of === "pair" ? "pairs" : "rows"} wired in from ${esc((nodeById(feed.from) || {}).code || "")}` : wired ? "the papers that reach it" : "yours: nothing is wired in, so it lists no papers"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port${cols.length ? ", plus rows (whole rows)" : ""}${ins.length ? ` · ${ins.length} wired in (read-only)` : ""}</div>
     <div class="bd shbd">`;
-  if (wired && (!run || !run.papers || !run.papers.length)) h += `<div class="shempty">No papers yet.</div>`;
+  if (wired && !fed && (!run || !run.papers || !run.papers.length)) h += `<div class="shempty">No papers yet.</div>`;
   else {
-    const ks = ["pp", ...ins.map(x => "in:" + wireKey(x.e)), ...cols.map(c => c.id)], cw = k => colWidth(n, k);
+    const ks = ["pp", ...ins.map(x => "in:" + wireKey(x.e)), ...srcCols.map(l => "src:" + l), ...cols.map(c => c.id)], cw = k => colWidth(n, k);
     const rz = k => `<span class="colrz" data-colrz="${esc(k)}" title="Drag to resize this column; double-click for its usual width"></span>`;
     h += `<table style="width:${ks.reduce((t, k) => t + cw(k), 0) + SH_ADDW}px"><colgroup>${ks.map(k => `<col data-colk="${esc(k)}" style="width:${cw(k)}px">`).join("")}<col style="width:${SH_ADDW}px"></colgroup>
-      <thead><tr><th class="pp">${wired ? "Paper" : "Row"}${rz("pp")}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}${rz("in:" + wireKey(x.e))}</th>`).join("")}${cols.map(c => `<th>${rz(c.id)}<div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div>${colTypeHtml(n, c, ro)}</th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
+      <thead><tr><th class="pp">${fed ? (fed.of === "pair" ? "Pair" : "Row") : wired ? "Paper" : "Row"}${rz("pp")}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}${rz("in:" + wireKey(x.e))}</th>`).join("")}${srcCols.map(l => `<th class="inc" title="From the ${fed.of === "pair" ? "pairs" : "rows"} wired in: read-only">${esc(l)}${rz("src:" + l)}</th>`).join("")}${cols.map(c => `<th>${rz(c.id)}<div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div>${colTypeHtml(n, c, ro)}</th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
     h += rows.map(r => { const c = (ans[r.key] || {}).cells || {};
       const inc = ins.map(x => { const v = edgeValue(x.e, x.m, r.pid), t = v.ok ? [v.head, ...v.lines].join(" · ") : "";
-        return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("");
+        return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("")
+        + srcCols.map(l => { const v = r.u ? ((r.u.cols.find(c => c[0] === l) || [])[1] || "") : ""; return `<td class="inc${v ? "" : " none"}"><div>${esc(v || "–")}</div></td>`; }).join("");
       const rh = rowHeight(n, r.key), hs = rh ? ` style="height:${rh}px"` : "";
       return `<tr data-rowk="${esc(r.key)}"${rh ? ` class="fixh"` : ""}${hs}><th class="pp" title="${esc(r.title)}"><b>${r.tag}</b>${esc(r.title)}${wired ? "" : `<button class="mini" data-rowdel="${r.key}"${ro} aria-label="Delete row ${r.tag}" title="Delete this row">✕</button>`}<span class="rowrz" data-rowrz="${esc(r.key)}" title="Drag to set this row's height; double-click to fit its text again"></span></th>${inc}${cols.map(col => col.type === "ref" ? refCellHtml(n, col, r, c[col.id], ro) : `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><textarea rows="1" data-cell="${r.key}|${col.id}" aria-label="${r.tag}, ${esc(col.name)}"${ro}>${esc(c[col.id] || "")}</textarea></td>`).join("")}<td></td></tr>`; }).join("");
     h += `</tbody></table>`;
     if (!wired) h += `<div class="shadd"><button class="mini" data-rowadd${ro} title="Add a row">+ row</button>${rows.length ? "" : ` <span class="muted">Make a row for each thing you want to work with; wire a column into a Manual board to sort them as cards.</span>`}</div>`;
-    else if (!rows.length) h += `<div class="shempty">No paper reaches it yet.</div>`;
+    else if (!rows.length) h += `<div class="shempty">${fed ? `Nothing comes in yet.` : "No paper reaches it yet."}</div>`;
   }
   h += `</div><div class="ports">${portsOf(n).map(p => `<span class="port${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="${wired ? "This column's text, for papers whose cell is filled" : "Your rows, named by this column: a Manual board wired from it gets a card per row"}. Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("") || `<span class="muted">add a column to get ports</span>`}</div>`;
   return h;
@@ -3064,7 +3169,7 @@ function render() {
     const el = document.createElement("div");
     const edited = ASKED_WITH[n.kind] ? staleAnswers(n) > 0 : run && n.editedAt && run.ranAt && tms(n.editedAt) > tms(run.ranAt);
     if (focusReached && !focusReached.has(n.id)) el.classList.add("dim");
-    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "route" ? "route" : n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : n.kind === "embed" ? " embed" : n.kind === "dendro" ? " dendro" : n.kind === "oadata" ? " oadata" : n.kind === "plot" ? " plot" : n.kind === "limit" ? " limit" : n.kind === "filter" ? " limit filter" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
+    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "route" ? "route" : n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : n.kind === "embed" ? " embed" : n.kind === "dendro" ? " dendro" : n.kind === "oadata" ? " oadata" : n.kind === "plot" ? " plot" : n.kind === "limit" ? " limit" : n.kind === "filter" ? " limit filter" : n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" ? " limit sets" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
     el.dataset.id = n.id; el.style.left = n.x + "px"; el.style.top = n.y + "px";
     if (n.w && !n.collapsed) el.style.width = n.w + "px";
     if (n.h && !n.collapsed) el.style.height = n.h + "px";
@@ -3158,7 +3263,7 @@ function bindNode(el, n) {
     e => cv.classList.contains("lod-low") || n.collapsed || !!e.target.closest(".hd"),
     () => { if (!selNodes.has(n.id)) { clearSel(); return []; }               // dragging a selected node moves the whole selection
       return [...selNodes].filter(id => id !== n.id).map(id => ({ n: nodeById(id), el: document.querySelector(`.node[data-id="${id}"]`) })).filter(o => o.n && o.el); });
-  el.addEventListener("pointerup", e => { if (armed && armed.from !== n.id && !e.target.closest(".port")) addEdge(armed.from, armed.port, n.id); });
+  el.addEventListener("pointerup", e => { if (armed && armed.from !== n.id && !e.target.closest(".port")) addEdge(armed.from, armed.port, n.id, pickSlot(el, e.clientX)); });
   const edit = (fn, structural) => { if (!canWrite) return; fn(); n.editedAt = now(); flow.updated = now(); queueSave(); if (structural) render(); };
   el.querySelectorAll("[data-k]").forEach(x => {
     x.addEventListener("focus", pushHistory, { once: true });
@@ -3305,6 +3410,8 @@ function bindNode(el, n) {
   if (oaGo) { oaGo.addEventListener("pointerdown", e => e.stopPropagation()); oaGo.onclick = () => oaFetchNow(n); }
   el.querySelectorAll("[data-lk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("change", () => change(() => { n[x.dataset.lk] = x.value; n.editedAt = now(); })); });
+  el.querySelectorAll("[data-xk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
+    x.addEventListener("change", () => change(() => { n[x.dataset.xk] = x.value; n.editedAt = now(); })); });
   el.querySelectorAll("[data-fk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("change", () => change(() => { n[x.dataset.fk] = x.value; n.editedAt = now(); })); });
   el.querySelectorAll("[data-fpick]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
@@ -3412,6 +3519,7 @@ function addNode(kind, at, link) {
   if (kind === "route") Object.assign(n, { title: "" });
   if (kind === "limit") Object.assign(n, { limit: "10", seed: newSeed() });
   if (kind === "filter") Object.assign(n, { op: "one", picks: [] });
+  if (kind === "set") Object.assign(n, { op: "minus" });
   if (kind === "citelist") Object.assign(n, { title: "", text: "" });
   if (kind === "map") Object.assign(n, { title: "Invert", map: [{ in: "yes", out: "no" }, { in: "no", out: "yes" }] });
   if (kind === "fulltext") Object.assign(n, { code: "F" + (flow.nodes.filter(x => x.kind === "fulltext").length + 1), title: "Get the full text" });
@@ -3441,7 +3549,7 @@ function freeSpot(n) {                // the free place nearest the middle of th
   n.x = Math.round(c[0] - w / 2); n.y = Math.round(c[1] - h / 2); render();
 }
 const MENU_ITEMS = [["noul", "Jev yes/no", "jev"], ["choice", "Jev choice", "jev"], ["extract", "Extraction", "extract"],
-                    ["concat", "Concatenate", "join"], ["and", "And", "join"], ["join", "Or", "join"], ["sketch", "Sketch", "sketch"], ["source", "Papers", "join"], ["manual", "Manual", "manual"], ["sheet", "Sheet", "sheet"], ["map", "Map", "join"], ["fulltext", "Full text", "manual"], ["rank", "Rank", "join"], ["attr", "Attribute", "join"], ["cluster", "Cluster", "join"], ["cites", "Citations", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"], ["pairs", "Pairs", "join"], ["fill", "Fill", "join"], ["embed", "Embed", "join"], ["dendro", "Dendrogram", "join"], ["oadata", "OpenAlex data", "join"], ["plot", "Plot", "join"], ["route", "Route point", "join"], ["limit", "Limit", "join"], ["filter", "Filter", "join"]];
+                    ["concat", "Concatenate", "join"], ["and", "And", "join"], ["join", "Or", "join"], ["sketch", "Sketch", "sketch"], ["source", "Papers", "join"], ["manual", "Manual", "manual"], ["sheet", "Sheet", "sheet"], ["map", "Map", "join"], ["fulltext", "Full text", "manual"], ["rank", "Rank", "join"], ["attr", "Attribute", "join"], ["cluster", "Cluster", "join"], ["cites", "Citations", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"], ["pairs", "Pairs", "join"], ["fill", "Fill", "join"], ["embed", "Embed", "join"], ["dendro", "Dendrogram", "join"], ["oadata", "OpenAlex data", "join"], ["plot", "Plot", "join"], ["route", "Route point", "join"], ["limit", "Limit", "join"], ["filter", "Filter", "join"], ["follow", "Follow", "join"], ["set", "Set", "join"], ["rjoin", "Join", "join"]];
 function closeMenu(redraw = true) {            // closing the menu also drops the arrow left hanging from a port
   const had = document.querySelectorAll(".menu"); had.forEach(m => m.remove());
   if (had.length && redraw && !linkDrag) drawEdges();
@@ -3541,7 +3649,7 @@ async function copyHere(p, id) {
 }
 $("findQ").addEventListener("focus", findLoad);
 $("findQ").addEventListener("input", () => { findLoad(); findShow(); });
-$("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addRoute").onclick = () => addNode("route"); $("addLimit").onclick = () => addNode("limit"); $("addFilter").onclick = () => addNode("filter"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addSource").onclick = () => addNode("source"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addFulltext").onclick = () => addNode("fulltext"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addMatch").onclick = () => addNode("match"); $("addPairs").onclick = () => addNode("pairs"); $("addFill").onclick = () => addNode("fill"); $("addEmbed").onclick = () => addNode("embed"); $("addDendro").onclick = () => addNode("dendro"); $("addOadata").onclick = () => addNode("oadata"); $("addPlot").onclick = () => addNode("plot"); $("addCites").onclick = () => addNode("cites"); $("addSearch").onclick = () => addNode("search"); $("addCitelist").onclick = () => addNode("citelist");
+$("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addRoute").onclick = () => addNode("route"); $("addLimit").onclick = () => addNode("limit"); $("addFilter").onclick = () => addNode("filter"); $("addFollow").onclick = () => addNode("follow"); $("addSet").onclick = () => addNode("set"); $("addJoinRows").onclick = () => addNode("rjoin"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addSource").onclick = () => addNode("source"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addFulltext").onclick = () => addNode("fulltext"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addMatch").onclick = () => addNode("match"); $("addPairs").onclick = () => addNode("pairs"); $("addFill").onclick = () => addNode("fill"); $("addEmbed").onclick = () => addNode("embed"); $("addDendro").onclick = () => addNode("dendro"); $("addOadata").onclick = () => addNode("oadata"); $("addPlot").onclick = () => addNode("plot"); $("addCites").onclick = () => addNode("cites"); $("addSearch").onclick = () => addNode("search"); $("addCitelist").onclick = () => addNode("citelist");
 function inactiveLabel() { const k = flow ? flow.nodes.filter(n => n.inactive).length : 0; $("toggleInactive").textContent = (showInactive ? "Hide" : "Show") + " inactive" + (k ? ` (${k})` : ""); }
 $("toggleInactive").onclick = () => { showInactive = !showInactive; try { localStorage.setItem("flowm-show-inactive", showInactive ? "1" : "0"); } catch {} render(); };
 $("showJson").onclick = () => {
