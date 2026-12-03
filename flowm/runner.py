@@ -237,7 +237,7 @@ def main():
         if n["kind"] in ASKED_WITH:
             n["model"] = config.model_of(n)
     flow["edges"] = [e for e in flow["edges"] if nodes.get(e["from"], {}).get("kind") != "rank"]   # a Rank's order wire sorts a queue on the page; it never gates
-    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match", "pairs", "fill", "embed", "dendro", "oadata", "plot", "limit")        # embed: calls the embeddings endpoint, never a question; rank: ordered on the page, no call
+    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match", "pairs", "fill", "embed", "dendro", "oadata", "plot", "limit", "filter")        # embed: calls the embeddings endpoint, never a question; rank: ordered on the page, no call
     norm = lambda v: str(v if v is not None else "").strip().lower()
 
     allowed = set(nodes)                                      # --nodes: ask only these and what they wait on
@@ -530,9 +530,58 @@ def main():
                     return False
                 vals = map_values(src, seen)
                 return bool(vals) if e.get("port") == "value" else e.get("port") in vals
+            if src["kind"] == "filter":
+                if not reach(src["id"], seen):
+                    return False
+                ok = filter_ok(src, seen + (src["id"],))
+                return not ok if e.get("port") == "fail" else ok
             if src["kind"] in GATES:
                 return reach(src["id"], seen)
             return passes(e, src, res) and reach(src["id"], seen)
+
+        def wire_vals(e, seen):
+            """The values this paper sends down a wire (filterVals() in flow.html: keep in step)."""
+            src = nodes[e["from"]]
+            if src["kind"] in ("source", "concat", "map", "fill", "match", "pairs") or not fires(e, seen):
+                return []
+            if src["kind"] == "attr":
+                vs = attr_vals(src)
+            elif src["kind"] == "extract" and src.get("multi"):
+                vs = [it.get("text") for it in (res.get(src["id"]) or {}).get("items") or []]
+            elif src["kind"] == "sheet":
+                a, port = res.get(src["id"]) or {}, str(e.get("port") or "")
+                vs = sheet_row(src, a.get("cells")).split("\n") if port == "rows" else [sheet_out(src, port[4:], (a.get("cells") or {}).get(port[4:]))]
+            else:
+                vs = [order_val(e, p["id"], res)]
+            return [str(v).strip() for v in vs if v is not None and str(v).strip()]
+
+        def filter_ok(n, seen):
+            """Does this paper pass the Filter node n (filterTest() in flow.html)?"""
+            vports = ("answered", "text", "papers", "value", "old", "items", "pairs", "rows")
+            vs_ = [e for e in ins_of(n["id"]) if e.get("port") in vports or str(e.get("port") or "").startswith(("col:", "oa:"))]
+            ve = next((e for e in vs_ if n.get("on") and f'{e["from"]}|{e.get("port")}' == n["on"]), vs_[0] if vs_ else None)
+            vals = wire_vals(ve, seen) if ve and ve["from"] not in seen else []
+            op, arg = n.get("op") or "one", str(n.get("arg") or "").strip().lower()
+            lo, picks = [v.lower() for v in vals], [str(x).lower() for x in n.get("picks") or []]
+            if op == "one":
+                return any(v in picks for v in lo)
+            if op == "none":
+                return not any(v in picks for v in lo)
+            if op == "eq":
+                return arg in lo
+            if op == "ne":
+                return arg not in lo
+            if op == "has":
+                return bool(arg) and any(arg in v for v in lo)
+            if op == "filled":
+                return bool(vals)
+            if op == "empty":
+                return not vals
+            if not LIM_NUM.fullmatch(arg):
+                return False
+            a = float(arg)
+            cmp = {"gt": lambda x: x > a, "ge": lambda x: x >= a, "lt": lambda x: x < a, "le": lambda x: x <= a}.get(op)
+            return bool(cmp) and any(LIM_NUM.fullmatch(v) and cmp(float(v)) for v in vals)
 
         def lim_pass(nid, seen):
             """Is this paper among the first N reaching the Limit (see lim_rank)?"""
@@ -589,6 +638,8 @@ def main():
                 return bool(ins) and all(fires(e, seen) for e in ins)
             if k == "limit":
                 return lim_pass(nid, seen)
+            if k == "filter":                              # reached when any arrow in fires; its pass/fail ports test the value
+                return any(fires(e, seen) for e in ins)
             by_src = {}
             for e in ins:
                 by_src.setdefault(e["from"], []).append(e)
