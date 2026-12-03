@@ -774,7 +774,7 @@ function embedBody(n) {
   if (fi >= 0) h += `<h4>Nearest to ${esc(embLabel(d.units[fi]).split(" ")[0])}</h4><ol>${d.near[fi].slice(0, 8).map(([j, v]) => li([v, fi, j])).join("")}</ol>`;
   return h + `</div>`;
 }
-GATE_NOTE.dendro = "Hierarchical clustering of what an Embed node compared (wire its similarity port in): similar texts join low in the tree, and how far right two branches join shows how different they are. No call: changing the linkage redraws it at once.";
+GATE_NOTE.dendro = "Hierarchical clustering of what an Embed node compared (wire its similarity port in): similar texts join low in the tree, and how far right two branches join shows how different they are. Wire in one more value (e.g. a Manual board's answer) to color each leaf's text by it. No call: changing the linkage redraws it at once.";
 const DG_LINK = { average: ["average (UPGMA)", "Two groups' distance is the mean over all their pairs: balanced; the usual choice for embeddings."],
   complete: ["complete", "The farthest pair: tight, even groups that join late."],
   single: ["single", "The nearest pair: long chained groups; good for spotting near-duplicates."],
@@ -802,6 +802,17 @@ function dgSvg(d, W, rowH) {    // the tree, root at the left, leaves at the rig
   const cut = d.cutAt != null && d.cutAt <= maxH ? `<line x1="${x(d.cutAt)}" x2="${x(d.cutAt)}" y1="0" y2="${H}" stroke="var(--warn)" stroke-dasharray="3 3"/>` : "";
   return `<svg width="${W}" height="${H + 18}" viewBox="0 0 ${W} ${H + 18}" fill="none" stroke-width="1.2" font-size="9" style="fill:none"><g>${paths}</g>${cut}<g style="fill:var(--muted,#888);stroke:none">${ticks}</g></svg>`;
 }
+function dgCats(n, d) {      // an optional second wire (e.g. a Manual board's answer): each leaf's category, colored in its text
+  const e = flow.edges.find(e => e.to === n.id && nodeById(e.from) && nodeById(e.from).kind !== "embed" && !isOrderWire(e)); if (!e) return null;
+  const src = nodeById(e.from), res = pid => ((run && run.results) || {})[pid] || {};
+  const of = un => { if (!un.pid) return null;
+    const a = res(un.pid)[src.id];
+    if (a && a.items && typeof a.items === "object" && un.label) { const it = a.items[un.key]; return it && it.value ? String(it.value) : null; }   // sorted per item: this leaf's item
+    const v = edgeValue(e, src, un.pid); return v.ok ? String(v.head) : null; };
+  const vals = d.units.map(of), seen = [...new Set(vals.filter(v => v != null))];
+  const opt = (src.options || []).map(o => o.name).filter(x => seen.includes(x)), cats = opt.concat(seen.filter(x => !opt.includes(x)).sort());
+  return { src, vals, cats, color: v => v == null ? "" : `var(--cat-${cats.indexOf(v) % 6 + 1})` };
+}
 function dendroBody(n) {
   dgFetch(n);
   const ro = canWrite ? "" : " disabled", d = dgDoc[n.id], link = n.linkage || "average", cut = n.cut || "none";
@@ -813,11 +824,12 @@ function dendroBody(n) {
   if (!E) return h + `<div class="muted">Wire an Embed node's similarity port into it.</div></div>`;
   if (!d) return h + `<div class="muted">Building the tree…</div></div>`;
   if (d.error) return h + `<div class="muted">${esc(d.error)}${d.error.includes("hasn't run") ? ` Run ${esc(E.code || "the Embed node")} first.` : ""}</div></div>`;
-  const ng = d.groups ? new Set(d.groups).size : 0;
-  h += `<div class="muted">${d.n} texts from ${esc(E.code || "")} · ${d.distance} distance${ng ? ` · ${ng} group${ng === 1 ? "" : "s"}` : ""} · the scale is the distance at which branches join</div>`;
-  const rowH = 15, labels = d.order.map(u => { const un = d.units[u] || {}, t = embLabel(un), g = d.groups ? d.groups[u] : 0;
-    return `<div${un.pid && un.pid === focusPaper ? ' class="f"' : ""} title="${esc(t)}">${g ? `<i style="background:var(--cat-${(g - 1) % 6 + 1})"></i>` : ""}${esc(t)}</div>`; }).join("");
-  return h + `<div class="dg-tree">${dgSvg(d, 190, rowH)}<div class="dg-lab">${labels}</div></div></div>`;
+  const ng = d.groups ? new Set(d.groups).size : 0, C = dgCats(n, d);
+  h += `<div class="muted">${d.n} texts from ${esc(E.code || "")}${C ? ` · text colored by ${esc(C.src.code || "")}` : ""} · ${d.distance} distance${ng ? ` · ${ng} group${ng === 1 ? "" : "s"}` : ""} · the scale is the distance at which branches join</div>`;
+  const rowH = 15, labels = d.order.map(u => { const un = d.units[u] || {}, t = embLabel(un), g = d.groups ? d.groups[u] : 0, c = C ? C.vals[u] : null;
+    return `<div${un.pid && un.pid === focusPaper ? ' class="f"' : ""} title="${esc(t + (C ? `\n${C.src.code || ""}: ${c == null ? "none" : c}` : ""))}"${c != null ? ` style="color:${C.color(c)}"` : ""}>${g ? `<i style="background:var(--cat-${(g - 1) % 6 + 1})"></i>` : ""}${esc(t)}</div>`; }).join("");
+  const leg = C ? `<div class="pl-leg">${C.cats.map(c => `<span style="color:${C.color(c)}">■ ${esc(c)} <span class="muted">${C.vals.filter(v => v === c).length}</span></span>`).join("")}${C.vals.some(v => v == null) ? `<span class="muted">■ none ${C.vals.filter(v => v == null).length}</span>` : ""}</div>` : "";
+  return h + `<div class="dg-tree">${dgSvg(d, 190, rowH)}<div class="dg-lab">${labels}</div></div>${leg}</div>`;
 }
 // ---------------- OpenAlex data node: citation counts and dates (flowm/oadata.py), fetched when you ask ----------------
 GATE_NOTE.oadata = "Each paper's citation count (OpenAlex), publication date (OpenAlex: often the venue's date for a preprint later published) and the day it first appeared on arXiv. Fetched when you press Get, about $0.001 per 50 papers; counts change, so it says when. Wire its ports into a Plot or a Sheet.";
