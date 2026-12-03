@@ -233,7 +233,7 @@ def main():
         if n["kind"] in ASKED_WITH:
             n["model"] = config.model_of(n)
     flow["edges"] = [e for e in flow["edges"] if nodes.get(e["from"], {}).get("kind") != "rank"]   # a Rank's order wire sorts a queue on the page; it never gates
-    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match", "pairs", "fill", "embed", "dendro")        # embed: calls the embeddings endpoint, never a question; rank: ordered on the page, no call
+    GATES = ("join", "and", "concat", "sketch", "source", "map", "rank", "attr", "cluster", "cites", "search", "citelist", "match", "pairs", "fill", "embed", "dendro", "oadata", "plot")        # embed: calls the embeddings endpoint, never a question; rank: ordered on the page, no call
     norm = lambda v: str(v if v is not None else "").strip().lower()
 
     allowed = set(nodes)                                      # --nodes: ask only these and what they wait on
@@ -414,7 +414,7 @@ def main():
                 return True
             if k in ("join", "concat", "map", "rank", "match", "pairs", "fill"):     # match: your links between old and current items (on the page)
                 return any(fires(e, seen) for e in ins)
-            if k in ("attr", "cites", "embed"):                       # an attribute of the paper: passes what reaches it; alone, every paper
+            if k in ("attr", "cites", "embed", "oadata", "plot"):     # an attribute of the paper: passes what reaches it; alone, every paper
                 return not ins or any(fires(e, seen) for e in ins)
             if k == "sketch":                              # a placeholder: passes whatever reaches it
                 return not ins or any(fires(e, seen) for e in ins)

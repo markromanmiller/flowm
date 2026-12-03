@@ -332,6 +332,12 @@ class Handler(BaseHTTPRequestHandler):
             if not re.fullmatch(r"[A-Za-z0-9_-]+", nid or "") or not f.exists():
                 return self.send(404, '{"error": "no embeddings for that node yet"}')
             return self.send(200, f.read_text())
+        if u.path == "/api/oadata":                    # an OpenAlex data node's values, as last fetched
+            nid = self.arg("node")
+            f = project_dir(pr) / "docs" / f"oadata__{nid}.json"
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", nid or "") or not f.exists():
+                return self.send(200, '{"papers": null}')
+            return self.send(200, f.read_text())
         if u.path == "/api/dendro":                    # a Dendrogram node's tree, from the Embed node wired into it
             from . import dendro
             nid, fl = self.arg("node"), read_doc(FLOW, pr)["data"] or {}
@@ -427,6 +433,7 @@ class Handler(BaseHTTPRequestHandler):
         POST /api/queue/remove?at=…          take a queued run off the queue
         POST /api/match (PDF body)           keep the PDF in data/pdfs/inbox and say which paper it looks like
         POST /api/upload?paper=&node=[&token=]   file a PDF under a paper (body, or a kept one by token); text it
+        POST /api/oadata/fetch?node=         OpenAlex data node: every paper's citation count and dates, fetched fresh
         POST /api/arxiv?node= {papers: [ids]}  fetch those papers' PDFs from arXiv and text them (Full text node)"""
         u = urlparse(self.path)
         if u.path == "/api/projects/new":
@@ -489,6 +496,17 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 m = {"candidates": [], "sure": False, "pages": False, "problem": str(e)[:200]}
             return self.send(200, json.dumps({"token": token, **m}))
+        if u.path == "/api/oadata/fetch":              # OpenAlex data node: citation counts and dates, fetched fresh
+            nid = self.arg("node")
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", nid or ""):
+                return self.send(400, '{"error": "say which node"}')
+            from . import oadata
+            try:
+                d = oadata.fetch(pr)
+            except Exception as e:
+                return self.send(502, json.dumps({"error": str(e)[:300]}))
+            (project_dir(pr) / "docs" / f"oadata__{nid}.json").write_text(json.dumps(d))
+            return self.send(200, json.dumps(d))
         if u.path == "/api/arxiv":
             node = self.arg("node")
             try:
