@@ -383,6 +383,9 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.sheet td input:focus, .node.sheet .colh input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--field); }
 .node.manual .bnoid { position: absolute; left: 8px; bottom: 6px; font-size: 12px; }
 .node.sheet th.inc, .node.sheet td.inc { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.node.sheet th.inc .colhide { float: right; margin: -1px -4px 0 4px; padding: 0 4px; font-size: 10px; opacity: .45; }
+.node.sheet th.inc .colhide:hover { opacity: 1; }
+.node .shhid { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 0 12px 6px; font-size: 11px; }
 .node.sheet th.inc { text-align: left; padding: 4px 8px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
 .node.sheet td.inc { padding: 5px 8px; }
 .node.sheet td.inc div { width: 100%; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2847,23 +2850,28 @@ const sheetRows = n => rowFeed(n) ? ((unitsOn(rowFeed(n)) || {}).units || []).ma
 function sheetHtml(n) {
   const ro = canWrite ? "" : " disabled", cols = n.columns || [], ans = manualAns[n.id] || {}, rows = sheetRows(n);
   const wired = wires().some(e => e.to === n.id && !isOrderWire(e));
-  const feed = rowFeed(n), fed = feed && unitsOn(feed), srcCols = fed ? [...new Set(fed.units.flatMap(u => u.cols.map(c => c[0])))] : [];     // rows or pairs wired in: theirs, read-only
+  const hid = new Set(n.hideCols || []), hidden = [];     // read-only columns hidden on this card: "in:<wire>" / "src:<label>"
+  const feed = rowFeed(n), fed = feed && unitsOn(feed), srcAll = fed ? [...new Set(fed.units.flatMap(u => u.cols.map(c => c[0])))] : [];     // rows or pairs wired in: theirs, read-only
+  const srcCols = srcAll.filter(l => hid.has("src:" + l) ? (hidden.push(["src:" + l, l]), false) : true);
   const ins = wires().filter(e => e.to === n.id && !isOrderWire(e) && isValuePort(e.port) && nodeById(e.from) && edgeGrain(e)[0] !== "sheet")     // wired-in values: read-only columns
     .map(e => { const m = nodeById(e.from), port = (portsOf(m).find(x => x.key === e.port) || {}).label || e.port;
-                return { e, m, label: `${m.code || "?"} · ${m.kind === "sheet" ? sheetCol(m, e.port).name || port : m.title || port}` }; });
+                return { e, m, label: `${m.code || "?"} · ${m.kind === "sheet" ? sheetCol(m, e.port).name || port : m.title || port}` }; })
+    .filter(x => hid.has("in:" + wireKey(x.e)) ? (hidden.push(["in:" + wireKey(x.e), x.label]), false) : true);
+  const hideBtn = (k, l) => `<button class="mini colhide" data-colhide="${esc(k)}"${ro} aria-label="Hide column ${esc(l)}" title="Hide this column (it comes back from the list above the table)">✕</button>`;
   let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS.sheet}</span><span class="sp"></span>
     <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
     <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${fed ? `the ${fed.of === "pair" ? "pairs" : "rows"} wired in from ${esc((nodeById(feed.from) || {}).code || "")}` : wired ? "the papers that reach it" : "yours: nothing is wired in, so it lists no papers"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port${cols.length ? ", plus rows (whole rows)" : ""}${ins.length ? ` · ${ins.length} wired in (read-only)` : ""}</div>
+    ${hidden.length ? `<div class="shhid"><span class="muted">Hidden:</span> ${hidden.map(([k, l]) => `<button class="mini" data-colunhide="${esc(k)}"${ro} title="Show this column again">${esc(l)} ↺</button>`).join("")}${hidden.length > 1 ? `<button class="mini" data-colunhide=""${ro} title="Show every hidden column">show all</button>` : ""}</div>` : ""}
     <div class="bd shbd">`;
   if (wired && !fed && (!run || !run.papers || !run.papers.length)) h += `<div class="shempty">No papers yet.</div>`;
   else {
     const ks = ["pp", ...ins.map(x => "in:" + wireKey(x.e)), ...srcCols.map(l => "src:" + l), ...cols.map(c => c.id)], cw = k => colWidth(n, k);
     const rz = k => `<span class="colrz" data-colrz="${esc(k)}" title="Drag to resize this column; double-click for its usual width"></span>`;
     h += `<table style="width:${ks.reduce((t, k) => t + cw(k), 0) + SH_ADDW}px"><colgroup>${ks.map(k => `<col data-colk="${esc(k)}" style="width:${cw(k)}px">`).join("")}<col style="width:${SH_ADDW}px"></colgroup>
-      <thead><tr><th class="pp">${fed ? (fed.of === "pair" ? "Pair" : "Row") : wired ? "Paper" : "Row"}${rz("pp")}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}${rz("in:" + wireKey(x.e))}</th>`).join("")}${srcCols.map(l => `<th class="inc" title="From the ${fed.of === "pair" ? "pairs" : "rows"} wired in: read-only">${esc(l)}${rz("src:" + l)}</th>`).join("")}${cols.map(c => `<th>${rz(c.id)}<div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div>${colTypeHtml(n, c, ro)}</th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
+      <thead><tr><th class="pp">${fed ? (fed.of === "pair" ? "Pair" : "Row") : wired ? "Paper" : "Row"}${rz("pp")}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${hideBtn("in:" + wireKey(x.e), x.label)}${esc(x.label)}${rz("in:" + wireKey(x.e))}</th>`).join("")}${srcCols.map(l => `<th class="inc" title="From the ${fed.of === "pair" ? "pairs" : "rows"} wired in: read-only">${hideBtn("src:" + l, l)}${esc(l)}${rz("src:" + l)}</th>`).join("")}${cols.map(c => `<th>${rz(c.id)}<div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div>${colTypeHtml(n, c, ro)}</th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
     h += rows.map(r => { const c = (ans[r.key] || {}).cells || {};
       const inc = ins.map(x => { const v = edgeValue(x.e, x.m, r.pid), t = v.ok ? [v.head, ...v.lines].join(" · ") : "";
         return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("")
@@ -2937,6 +2945,13 @@ function bindSheet(el, n) {
         if (hh !== rowHeight(n, k)) change(() => { n.rowH = { ...(n.rowH || {}), [k]: hh }; }); else render(); };
       h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
     });
+  });
+  el.querySelectorAll("[data-colhide], [data-colunhide]").forEach(b => {
+    b.addEventListener("pointerdown", e => e.stopPropagation());
+    b.addEventListener("click", e => { e.stopPropagation(); if (!canWrite) return; change(() => {
+      const k = b.dataset.colhide, u = b.dataset.colunhide, cur = n.hideCols || [];
+      n.hideCols = k != null ? [...new Set([...cur, k])] : u ? cur.filter(x => x !== u) : [];
+      if (!n.hideCols.length) delete n.hideCols; }); });
   });
   el.querySelectorAll("[data-colrz]").forEach(h => {          // drag a column's right edge: its width, saved on the node
     const k = h.dataset.colrz, col = el.querySelector(`col[data-colk="${CSS.escape(k)}"]`), tbl = el.querySelector(".shbd table");
@@ -3683,7 +3698,7 @@ applyView(); updateButtons();
 // other projects for the same group. Each project keeps its own position, code, board layout, collapsed/inactive state
 // and arrows; deleting or unlinking a copy never touches the others.
 // Older two-copy links ({project, id, base}) are a group named after the pair (pairKey), so both copies agree on it.
-const LINK_LOCAL = new Set(["id", "x", "y", "w", "h", "code", "editedAt", "view", "board", "collapsed", "hideHave", "inactive", "link", "attrNameOld", "status", "colW", "rowH"]);
+const LINK_LOCAL = new Set(["id", "x", "y", "w", "h", "code", "editedAt", "view", "board", "collapsed", "hideHave", "inactive", "link", "attrNameOld", "status", "colW", "rowH", "hideCols"]);
 const settingsOf = n => { const o = {}; for (const k of Object.keys(n || {}).sort()) if (!LINK_LOCAL.has(k) && n[k] !== undefined) o[k] = n[k]; return o; };
 const stable = v => Array.isArray(v) ? "[" + v.map(stable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
 const clone = v => JSON.parse(JSON.stringify(v));
