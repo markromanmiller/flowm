@@ -364,6 +364,11 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.sheet .colh { display: flex; align-items: center; gap: 2px; padding-right: 3px; overflow: hidden; }
 .node.sheet .colh input { font-weight: 600; }
 .node.sheet th.addc { border-right: 0; padding: 3px 6px; white-space: nowrap; }
+.node.sheet .colt { display: flex; gap: 3px; padding: 0 4px 4px 7px; }
+.node.sheet .colt select { font: 500 10.5px var(--mono); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 4px; padding: 1px 2px; min-width: 0; max-width: 100%; flex: 1; }
+.node.sheet td.ref { vertical-align: top; }
+.node.sheet td.ref select { width: 100%; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 4px 4px; }
+.node.sheet td.ref select:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--field); }
 .node.sheet td textarea { display: block; width: 100%; min-width: 0; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 5px 7px;
   resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
 .node.sheet tr.fixh td textarea { height: 100%; overflow: auto; }
@@ -1419,6 +1424,21 @@ function drawEdges(temp) {
 // so rewiring needs no new calls. Rules match the runner: arrows into a question from one node are alternatives,
 // arrows from different nodes must all fire; a route node passes when any arrow into it fires.
 const sheetCell = (r, port) => String((((r || {}).cells) || {})[String(port || "").slice(4)] || "").trim();   // a Sheet's cell for a col:<id> port
+// A reference column (col.type "ref", col.ref = {sheet, show}) holds the key of a row of another Sheet (or this one).
+// Read as text, it is that row's cell in the shown column (the first column if none is picked), else the row's name.
+// runner.py's sheet_out() does the same: keep them in step.
+function refRows(T) {             // every row of Sheet T, reaching it or not: [{key, name}]
+  return sheetOwn(T) ? (T.rows || []).map((r, i) => ({ key: r.id, name: `R${i + 1}` })) : ((run && run.papers) || []).map(p => ({ key: p.id, name: p.title || p.id }));
+}
+const refShow = (col, T) => { const id = (col.ref || {}).show; return (T.columns || []).some(c => c.id === id) ? id : ((T.columns || [])[0] || {}).id; };
+function cellOut(n, colId, raw, d = 0) {   // a cell as text
+  const col = (n.columns || []).find(c => c.id === colId); raw = String(raw == null ? "" : raw).trim();
+  if (!col || col.type !== "ref" || !raw || d > 4) return raw;
+  const T = nodeById((col.ref || {}).sheet), row = T && refRows(T).find(r => r.key === raw); if (!row) return "";
+  const show = refShow(col, T), v = show ? cellOut(T, show, ((((manualAns[T.id] || {})[raw] || {}).cells) || {})[show], d + 1) : "";
+  return v || row.name;
+}
+const sheetOut = (n, r, port) => cellOut(n, String(port || "").slice(4), sheetCell(r, port));   // a col:<id> port's value as text
 const sheetCol = (n, port) => (n.columns || []).find(c => "col:" + c.id === port) || {};
 function arrowFires(e, res, seen, memo) {
   const src = nodeById(e.from); if (!src) return false;
@@ -1639,7 +1659,7 @@ function edgeValue(e, src, pid) {                 // {ok, head, lines} for one p
     return { ok: its.length > 0, head: its.length ? `${its.length} ${grainName("pair", its.length)}` : (res[src.id] ? "none" : "not run yet"), lines: its.map(it => src.kind === "fill" ? it.pair || "" : pairLabel(it)) }; }
   if (src.kind === "concat") { const t = concatText(src, pid) || ""; return { ok: !!t.trim(), head: t.trim() ? t.trim().split("\n")[0] : "empty", lines: t.trim().split("\n").slice(1).filter(Boolean) }; }
   if (src.kind === "oadata") { const v = oaValue(src, pid, e.port); return { ok: v != null, head: v == null ? (oaDoc[src.id] && oaDoc[src.id].papers ? "none" : "not fetched yet") : String(v), lines: [] }; }
-  if (src.kind === "sheet") { const v = sheetCell(res[src.id], e.port); return { ok: !!v, head: v || "empty", lines: [] }; }
+  if (src.kind === "sheet") { const v = sheetOut(src, res[src.id], e.port); return { ok: !!v, head: v || "empty", lines: [] }; }
   const r = res[src.id]; if (!r) return { ok: false, head: isManual(src) ? "waiting for you" : "not asked yet", lines: [] };
   if (src.kind === "extract" && e.port === "old") { const olds = r.old || [];
     if (!src.multi) { const xs = olds.map(o => String(o.answer || "")).filter(Boolean); return { ok: xs.length > 0, head: xs.length ? `${xs.length} earlier answer${xs.length === 1 ? "" : "s"}` : "no earlier answers", lines: xs }; }
@@ -1655,7 +1675,7 @@ function edgeValue(e, src, pid) {                 // {ok, head, lines} for one p
 function rowsOn(e) {         // [{tag, text, ok}] for a wire whose units are a Sheet's own rows; null for any other wire
   const src = nodeById(e.from); if (!src || edgeGrain(e)[0] !== "sheet") return null;
   if (sheetOwn(src)) { const cells = manualAns[src.id] || {}, col = String(e.port).slice(4);
-    return (src.rows || []).map((r, i) => { const v = String((((cells[r.id] || {}).cells) || {})[col] || "").trim(); return { tag: `R${i + 1}`, text: v || "empty", ok: !!v }; }); }
+    return (src.rows || []).map((r, i) => { const v = cellOut(src, col, (((cells[r.id] || {}).cells) || {})[col]); return { tag: `R${i + 1}`, text: v || "empty", ok: !!v }; }); }
   if (isManual(src)) return boardUnits(src).units.map(u => { const v = String((unitAns(src, u) || {}).value || "").trim();
     return { tag: `R${u.num}`, text: `${u.title}: ${v || "not sorted"}`, ok: e.port === "value" || src.answerKind === "text" ? !!v : v === e.port }; });
   return null;
@@ -1692,7 +1712,7 @@ function concatText(n, pid) {
   const txt = (m, a) => m.kind === "attr" ? (attrValsFor(m, pid) || []).join("\n") || "none" : m.kind === "map" ? mapValues(m, res).join(", ") || "none" : a.manual && a.items ? Object.values(a.items).map(x => `- ${x.label || "item"}: ${x.value}`).join("\n") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
     : m.kind === "choice" ? String(a.choice) : m.multi ? (a.items || []).map(i => "- " + i.text).join("\n") : String(a.answer);
   return ins.filter(({ e, m }) => m.kind === "sheet" || e.port === "old" ? reached.has(m.id) && arrowFires(e, res, [], {}) : (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id))
-    .map(({ e, m }) => m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetCell(res[m.id], e.port)}`
+    .map(({ e, m }) => m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetOut(m, res[m.id], e.port)}`
       : e.port === "old" ? `${m.code} ${m.title || ""} (earlier answers):\n${edgeValue(e, m, pid).lines.map(x => "- " + x).join("\n")}` : `${m.code} ${m.title || ""}:\n${txt(m, res[m.id])}`).join("\n\n") || "(nothing yet)";
 }
 function focusFor(n, pid) {
@@ -2267,8 +2287,8 @@ function boardUnits(n) {     // the board's cards: papers, or one per item (id =
   const ss = e && nodeById(e.from);
   if (sheetOwn(ss)) {         // a Sheet's own rows: a card per row, named by the wired column; answers kept under the Sheet's id
     const col = String(e.port).slice(4), cols = ss.columns || [], cells = manualAns[ss.id] || {};
-    return { of: "row", units: (ss.rows || []).map((r, i) => { const c = (cells[r.id] || {}).cells || {}, name = String(c[col] || "").trim() || `Row ${i + 1}`, item = { id: r.id, text: name };
-      cols.forEach(k => { if (k.id !== col && String(c[k.id] || "").trim()) item[k.name || "column"] = c[k.id]; });
+    return { of: "row", units: (ss.rows || []).map((r, i) => { const c = (cells[r.id] || {}).cells || {}, name = cellOut(ss, col, c[col]) || `Row ${i + 1}`, item = { id: r.id, text: name };
+      cols.forEach(k => { const v = cellOut(ss, k.id, c[k.id]); if (k.id !== col && v) item[k.name || "column"] = v; });
       return { id: r.id, pid: ss.id, paper: {}, num: i + 1, tag: "R", title: name, item }; }) };
   }
   if (!e) return { units: papers.filter(p => reachedFor(p.id).has(n.id))     // only papers that reach it: your answers for others are kept, not shown
@@ -2628,12 +2648,12 @@ function sheetHtml(n) {
     const ks = ["pp", ...ins.map(x => "in:" + wireKey(x.e)), ...cols.map(c => c.id)], cw = k => colWidth(n, k);
     const rz = k => `<span class="colrz" data-colrz="${esc(k)}" title="Drag to resize this column; double-click for its usual width"></span>`;
     h += `<table style="width:${ks.reduce((t, k) => t + cw(k), 0) + SH_ADDW}px"><colgroup>${ks.map(k => `<col data-colk="${esc(k)}" style="width:${cw(k)}px">`).join("")}<col style="width:${SH_ADDW}px"></colgroup>
-      <thead><tr><th class="pp">${wired ? "Paper" : "Row"}${rz("pp")}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}${rz("in:" + wireKey(x.e))}</th>`).join("")}${cols.map(c => `<th>${rz(c.id)}<div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div></th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
+      <thead><tr><th class="pp">${wired ? "Paper" : "Row"}${rz("pp")}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}${rz("in:" + wireKey(x.e))}</th>`).join("")}${cols.map(c => `<th>${rz(c.id)}<div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div>${colTypeHtml(n, c, ro)}</th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
     h += rows.map(r => { const c = (ans[r.key] || {}).cells || {};
       const inc = ins.map(x => { const v = edgeValue(x.e, x.m, r.pid), t = v.ok ? [v.head, ...v.lines].join(" · ") : "";
         return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("");
       const rh = rowHeight(n, r.key), hs = rh ? ` style="height:${rh}px"` : "";
-      return `<tr data-rowk="${esc(r.key)}"${rh ? ` class="fixh"` : ""}${hs}><th class="pp" title="${esc(r.title)}"><b>${r.tag}</b>${esc(r.title)}${wired ? "" : `<button class="mini" data-rowdel="${r.key}"${ro} aria-label="Delete row ${r.tag}" title="Delete this row">✕</button>`}<span class="rowrz" data-rowrz="${esc(r.key)}" title="Drag to set this row's height; double-click to fit its text again"></span></th>${inc}${cols.map(col => `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><textarea rows="1" data-cell="${r.key}|${col.id}" aria-label="${r.tag}, ${esc(col.name)}"${ro}>${esc(c[col.id] || "")}</textarea></td>`).join("")}<td></td></tr>`; }).join("");
+      return `<tr data-rowk="${esc(r.key)}"${rh ? ` class="fixh"` : ""}${hs}><th class="pp" title="${esc(r.title)}"><b>${r.tag}</b>${esc(r.title)}${wired ? "" : `<button class="mini" data-rowdel="${r.key}"${ro} aria-label="Delete row ${r.tag}" title="Delete this row">✕</button>`}<span class="rowrz" data-rowrz="${esc(r.key)}" title="Drag to set this row's height; double-click to fit its text again"></span></th>${inc}${cols.map(col => col.type === "ref" ? refCellHtml(n, col, r, c[col.id], ro) : `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><textarea rows="1" data-cell="${r.key}|${col.id}" aria-label="${r.tag}, ${esc(col.name)}"${ro}>${esc(c[col.id] || "")}</textarea></td>`).join("")}<td></td></tr>`; }).join("");
     h += `</tbody></table>`;
     if (!wired) h += `<div class="shadd"><button class="mini" data-rowadd${ro} title="Add a row">+ row</button>${rows.length ? "" : ` <span class="muted">Make a row for each thing you want to work with; wire a column into a Manual board to sort them as cards.</span>`}</div>`;
     else if (!rows.length) h += `<div class="shempty">No paper reaches it yet.</div>`;
@@ -2642,6 +2662,31 @@ function sheetHtml(n) {
   return h;
 }
 const SH_ADDW = 90, SH_MINW = 48;
+function colTypeHtml(n, c, ro) {     // Text, or "→ W2 …": this column points at rows of that Sheet
+  const sheets = flow.nodes.filter(m => m.kind === "sheet"), ref = c.type === "ref" ? (c.ref || {}) : null, T = ref && nodeById(ref.sheet);
+  let h = `<div class="colt"><select data-coltype="${c.id}"${ro} title="Text, or a reference: each cell picks a row of another Sheet"><option value="">Text</option>${sheets.map(m => `<option value="${m.id}"${ref && ref.sheet === m.id ? " selected" : ""}>→ ${esc(m.code || "?")}${m.id === n.id ? " (this sheet)" : m.title ? " " + esc(m.title.slice(0, 30)) : ""}</option>`).join("")}${ref && !T ? `<option value="${esc(ref.sheet || "")}" selected>→ a deleted sheet</option>` : ""}</select>`;
+  if (T && (T.columns || []).length > 1) h += `<select data-colshow="${c.id}"${ro} title="Which of its columns names a row">${T.columns.map(k => `<option value="${k.id}"${refShow(c, T) === k.id ? " selected" : ""}>shows ${esc(k.name || "(unnamed)")}</option>`).join("")}</select>`;
+  return h + `</div>`;
+}
+function refCellHtml(n, col, r, raw, ro) {
+  const T = nodeById((col.ref || {}).sheet), v = String(raw || "").trim(), rows = T ? refRows(T) : [];
+  const opts = rows.map(x => ({ key: x.key, label: cellOut(n, col.id, x.key) || x.name }));
+  const lost = v && !rows.some(x => x.key === v);
+  return `<td class="ref${v && !lost ? " filled" : ""}"><select data-cell="${r.key}|${col.id}" aria-label="${r.tag}, ${esc(col.name)}"${ro}><option value="">${T ? "–" : "(no sheet)"}</option>${opts.map(o => `<option value="${esc(o.key)}"${o.key === v ? " selected" : ""}>${esc(o.label.slice(0, 80))}</option>`).join("")}${lost ? `<option value="${esc(v)}" selected>“${esc(v.slice(0, 40))}”: no such row</option>` : ""}</select></td>`;
+}
+function setColType(n, c, sheetId) {  // switching keeps what it can: text that names a row becomes that row, a row becomes its name
+  const by = manualAns[n.id] || {};
+  for (const [key, a] of Object.entries(by)) {
+    const cur = String((((a || {}).cells) || {})[c.id] || "").trim(); if (!cur) continue;
+    const asText = cellOut(n, c.id, cur) || cur;     // a reference that names no row: the text it was
+    let nv = asText;
+    if (sheetId) { const T = nodeById(sheetId), probe = { ...c, type: "ref", ref: { sheet: sheetId, show: refShow({ ref: {} }, T) } }, tmp = { ...n, columns: (n.columns || []).map(x => x.id === c.id ? probe : x) };
+      const hit = refRows(T).find(x => (cellOut(tmp, c.id, x.key) || x.name).toLowerCase() === asText.toLowerCase()); nv = hit ? hit.key : asText; }
+    setCell(n, key, c.id, nv);
+  }
+  if (sheetId) { c.type = "ref"; c.ref = { sheet: sheetId }; } else { delete c.type; delete c.ref; }
+  saveManual(true);
+}
 const SH_MINH = 24, rowHeight = (n, k) => { const h = +((n.rowH || {})[k]); return h ? Math.max(SH_MINH, h) : 0; };   // 0: as tall as its text
 function sheetFit(el) {          // rows without a set height: each cell as tall as its wrapped text, the row as tall as its tallest
   el.querySelectorAll(".shbd tr:not(.fixh) textarea").forEach(t => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; });
@@ -2657,6 +2702,11 @@ function setCell(n, pid, cid, v) {                // cells live in manual/answer
 }
 function bindSheet(el, n) {
   requestAnimationFrame(() => sheetFit(el));
+  el.querySelectorAll("[data-coltype], [data-colshow]").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  el.querySelectorAll("[data-coltype]").forEach(x => x.addEventListener("change", () => { const c = (n.columns || []).find(c => c.id === x.dataset.coltype); if (!c) return;
+    change(() => { setColType(n, c, x.value); n.editedAt = now(); }); }));
+  el.querySelectorAll("[data-colshow]").forEach(x => x.addEventListener("change", () => { const c = (n.columns || []).find(c => c.id === x.dataset.colshow); if (!c) return;
+    change(() => { c.ref = { ...(c.ref || {}), show: x.value }; n.editedAt = now(); }); }));
   el.querySelectorAll("td").forEach(td => td.addEventListener("pointerdown", e => { const t = td.querySelector("textarea"); if (t && e.target === td) { e.stopPropagation(); e.preventDefault(); t.focus(); } }));   // below the text still edits it
   el.querySelectorAll("[data-rowrz]").forEach(h => {          // drag a row's bottom edge: its height, saved on the node
     const k = h.dataset.rowrz, tr = h.closest("tr");
@@ -2716,9 +2766,9 @@ function bindSheet(el, n) {
     const [pid, cid] = x.dataset.cell.split("|");
     x.addEventListener("input", () => { setCell(n, pid, cid, x.value); x.parentElement.classList.toggle("filled", !!x.value.trim()); sheetSave();
       if (!x.closest("tr.fixh")) { x.style.height = "auto"; x.style.height = x.scrollHeight + "px"; } });
-    x.addEventListener("change", () => { clearTimeout(sheetSaveT); saveManual(true); requestAnimationFrame(drawEdges); });
+    x.addEventListener("change", () => { clearTimeout(sheetSaveT); saveManual(true); if (x.tagName === "SELECT") render(); else requestAnimationFrame(drawEdges); });
     x.addEventListener("keydown", e => {                          // Enter / Shift+Enter: the same column, next / previous row; Alt or Ctrl+Enter: a new line
-      if (e.key !== "Enter") return; e.preventDefault();
+      if (e.key !== "Enter" || x.tagName === "SELECT") return; e.preventDefault();
       if (e.altKey || e.ctrlKey || e.metaKey) { document.execCommand("insertText", false, "\n"); return; }
       const all = [...el.querySelectorAll(`[data-cell$="|${cid}"]`)], i = all.indexOf(x), t = all[i + (e.shiftKey ? -1 : 1)];
       if (t) { t.focus(); t.select(); } else x.blur();

@@ -360,6 +360,26 @@ def main():
     lim_cur, lim_decided, lim_cache = {}, {}, {}           # nid -> {pid: input fires (this run)}; nid -> {pid: kept}; values
     oa_docs = {}
 
+    def sheet_out(m, col_id, raw, d=0):
+        """A Sheet cell as text; a reference column gives the row it points to (cellOut() in flow.html: keep in step)."""
+        col = next((c for c in m.get("columns") or [] if c.get("id") == col_id), None)
+        raw = str(raw if raw is not None else "").strip()
+        if not col or col.get("type") != "ref" or not raw or d > 4:
+            return raw
+        T = nodes.get((col.get("ref") or {}).get("sheet"))
+        if not T:
+            return ""
+        own = not any(e["to"] == T["id"] for e in flow["edges"])
+        rows = [(x["id"], f"R{i + 1}") for i, x in enumerate(T.get("rows") or [])] if own else [(q["id"], q.get("title") or q["id"]) for q in PAPERS]
+        name = next((nm for k, nm in rows if k == raw), None)
+        if name is None:
+            return ""
+        cols = [c.get("id") for c in T.get("columns") or []]
+        show = (col.get("ref") or {}).get("show")
+        show = show if show in cols else (cols[0] if cols else None)
+        v = sheet_out(T, show, (((manual.get(T["id"]) or {}).get(raw) or {}).get("cells") or {}).get(show), d + 1) if show else ""
+        return v or name
+
     def lim_parts(nid):
         n = nodes[nid]
         oe = next((e for e in ins_of(nid) if n.get("orderBy") and f'{e["from"]}|{e.get("port")}' == n["orderBy"]), None)
@@ -406,7 +426,7 @@ def main():
                 oa_docs[src["id"]] = json.loads(f.read_text()) if f.exists() else {}
             v = ((oa_docs[src["id"]].get("papers") or {}).get(q) or {}).get(port[3:])
         elif k == "sheet":
-            v = (a.get("cells") or {}).get(port[4:])
+            v = sheet_out(src, port[4:], (a.get("cells") or {}).get(port[4:]))
         elif k == "attr":
             vs = attr_values.get(src.get("attribute"), {}).get(q, [])
             v = vs[0] if vs else None
@@ -628,7 +648,7 @@ def main():
                 m = nodes[e["from"]]
                 if m["kind"] == "sheet":                   # one column of a Sheet: its cell, under the column's name
                     col = next((c for c in m.get("columns") or [] if "col:" + c.get("id", "") == e.get("port")), {})
-                    return f"{m.get('code', '')} {col.get('name', '')}:\n{str((res[e['from']].get('cells') or {}).get(col.get('id'), '')).strip()}"
+                    return f"{m.get('code', '')} {col.get('name', '')}:\n{sheet_out(m, col.get('id'), (res[e['from']].get('cells') or {}).get(col.get('id')))}"
                 if e.get("port") == "old":                  # the node's earlier calls' answers
                     olds = (res.get(e["from"]) or {}).get("old") or []
                     body = "\n".join("- " + str(it.get("text")) for o in olds for it in o.get("items") or []) if m.get("multi") else \
