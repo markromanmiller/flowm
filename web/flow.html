@@ -351,22 +351,26 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .sw.sheet { background: var(--accent) !important; }
 .node.sheet .shnote { padding: 0 12px 6px; font: 12px var(--sans); color: var(--muted); }
 .node.sheet .shbd { margin: 0 10px 40px; border: 1px solid var(--line); border-radius: 6px; }
-.node.sheet table { border-collapse: separate; border-spacing: 0; font: 13px var(--sans); min-width: 100%; }
+.node.sheet table { border-collapse: separate; border-spacing: 0; font: 13px var(--sans); table-layout: fixed; }
+.node.sheet thead th { overflow: hidden; }
+.node.sheet .colrz { position: absolute; top: 0; right: 0; width: 7px; height: 100%; cursor: col-resize; z-index: 4; touch-action: none; }
+.node.sheet .colrz:hover, .node.sheet .colrz.on { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+@media (pointer: coarse) { .node.sheet .colrz { width: 16px; } }
 .node.sheet th, .node.sheet td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 0; vertical-align: middle; }
 .node.sheet thead th { position: sticky; top: 0; background: var(--panel); z-index: 2; }
-.node.sheet th.pp { position: sticky; left: 0; background: var(--panel); z-index: 1; text-align: left; font-weight: 500; padding: 4px 8px; width: 190px; min-width: 190px; max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node.sheet th.pp { position: sticky; left: 0; background: var(--panel); z-index: 1; text-align: left; font-weight: 500; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .node.sheet thead th.pp { z-index: 3; color: var(--muted); font-weight: 600; }
 .node.sheet th.pp b { font-family: var(--mono); font-size: 11.5px; margin-right: 4px; }
-.node.sheet .colh { display: flex; align-items: center; gap: 2px; padding-right: 3px; }
+.node.sheet .colh { display: flex; align-items: center; gap: 2px; padding-right: 3px; overflow: hidden; }
 .node.sheet .colh input { font-weight: 600; }
 .node.sheet th.addc { border-right: 0; padding: 3px 6px; white-space: nowrap; }
-.node.sheet td input, .node.sheet .colh input { width: 100%; min-width: 130px; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 5px 7px; }
+.node.sheet td input, .node.sheet .colh input { width: 100%; min-width: 0; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 5px 7px; }
 .node.sheet td input:focus, .node.sheet .colh input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--field); }
 .node.manual .bnoid { position: absolute; left: 8px; bottom: 6px; font-size: 12px; }
 .node.sheet th.inc, .node.sheet td.inc { background: color-mix(in srgb, var(--fg) 4%, transparent); }
-.node.sheet th.inc { text-align: left; padding: 4px 8px; font-weight: 600; white-space: nowrap; color: var(--muted); }
+.node.sheet th.inc { text-align: left; padding: 4px 8px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
 .node.sheet td.inc { padding: 5px 8px; }
-.node.sheet td.inc div { width: 280px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.node.sheet td.inc div { width: 100%; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .node.sheet td.inc.none div { color: var(--muted); }
 .node.sheet td.filled { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .node.sheet .shadd { padding: 6px 8px; font: 12px var(--sans); }
@@ -2608,7 +2612,10 @@ function sheetHtml(n) {
     <div class="bd shbd">`;
   if (wired && (!run || !run.papers || !run.papers.length)) h += `<div class="shempty">No papers yet.</div>`;
   else {
-    h += `<table><thead><tr><th class="pp">${wired ? "Paper" : "Row"}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}</th>`).join("")}${cols.map(c => `<th><div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div></th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
+    const ks = ["pp", ...ins.map(x => "in:" + wireKey(x.e)), ...cols.map(c => c.id)], cw = k => colWidth(n, k);
+    const rz = k => `<span class="colrz" data-colrz="${esc(k)}" title="Drag to resize this column; double-click for its usual width"></span>`;
+    h += `<table style="width:${ks.reduce((t, k) => t + cw(k), 0) + SH_ADDW}px"><colgroup>${ks.map(k => `<col data-colk="${esc(k)}" style="width:${cw(k)}px">`).join("")}<col style="width:${SH_ADDW}px"></colgroup>
+      <thead><tr><th class="pp">${wired ? "Paper" : "Row"}${rz("pp")}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${esc(x.label)}${rz("in:" + wireKey(x.e))}</th>`).join("")}${cols.map(c => `<th>${rz(c.id)}<div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div></th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
     h += rows.map(r => { const c = (ans[r.key] || {}).cells || {};
       const inc = ins.map(x => { const v = edgeValue(x.e, x.m, r.pid), t = v.ok ? [v.head, ...v.lines].join(" · ") : "";
         return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("");
@@ -2620,6 +2627,8 @@ function sheetHtml(n) {
   h += `</div><div class="ports">${portsOf(n).map(p => `<span class="port${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="${wired ? "This column's text, for papers whose cell is filled" : "Your rows, named by this column: a Manual board wired from it gets a card per row"}. Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("") || `<span class="muted">add a column to get ports</span>`}</div>`;
   return h;
 }
+const SH_ADDW = 90, SH_MINW = 48;
+const colWidth = (n, k) => Math.max(SH_MINW, +((n.colW || {})[k]) || (k === "pp" ? 190 : k.startsWith("in:") ? 296 : 160));   // the usual widths: as before resizing existed
 let sheetSaveT = null;
 function sheetSave() { clearTimeout(sheetSaveT); sheetSaveT = setTimeout(() => saveManual(true), 600); }
 function setCell(n, pid, cid, v) {                // cells live in manual/answers: {node: {paper: {cells: {column: text}}}}
@@ -2629,6 +2638,19 @@ function setCell(n, pid, cid, v) {                // cells live in manual/answer
   remerge();
 }
 function bindSheet(el, n) {
+  el.querySelectorAll("[data-colrz]").forEach(h => {          // drag a column's right edge: its width, saved on the node
+    const k = h.dataset.colrz, col = el.querySelector(`col[data-colk="${CSS.escape(k)}"]`), tbl = el.querySelector(".shbd table");
+    h.addEventListener("dblclick", e => { e.stopPropagation(); if (!canWrite || !(n.colW || {})[k]) return; change(() => { delete n.colW[k]; if (!Object.keys(n.colW).length) delete n.colW; }); });
+    h.addEventListener("pointerdown", e => {
+      e.stopPropagation(); e.preventDefault(); if (!canWrite || !col) return;
+      try { h.setPointerCapture(e.pointerId); } catch (er) {} h.classList.add("on"); busy = true;
+      const x0 = e.clientX, w0 = colWidth(n, k), t0 = parseFloat(tbl.style.width) || 0; let w = w0;
+      const mv = ev => { w = Math.max(SH_MINW, Math.round(w0 + (ev.clientX - x0) / view.k)); col.style.width = w + "px"; tbl.style.width = t0 + w - w0 + "px"; };
+      const up = () => { h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); h.classList.remove("on"); busy = false;
+        if (w !== w0) change(() => { n.colW = { ...(n.colW || {}), [k]: w }; }); };
+      h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+    });
+  });
   const edit = fn => { if (!canWrite) return; fn(); n.editedAt = now(); flow.updated = now(); queueSave(); };   // as a card's text fields do
   el.querySelectorAll(".shbd input, .shbd button").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
   el.querySelectorAll("[data-colname]").forEach(x => {
@@ -3346,7 +3368,7 @@ applyView(); updateButtons();
 // other projects for the same group. Each project keeps its own position, code, board layout, collapsed/inactive state
 // and arrows; deleting or unlinking a copy never touches the others.
 // Older two-copy links ({project, id, base}) are a group named after the pair (pairKey), so both copies agree on it.
-const LINK_LOCAL = new Set(["id", "x", "y", "w", "h", "code", "editedAt", "view", "board", "collapsed", "hideHave", "inactive", "link", "attrNameOld", "status"]);
+const LINK_LOCAL = new Set(["id", "x", "y", "w", "h", "code", "editedAt", "view", "board", "collapsed", "hideHave", "inactive", "link", "attrNameOld", "status", "colW"]);
 const settingsOf = n => { const o = {}; for (const k of Object.keys(n || {}).sort()) if (!LINK_LOCAL.has(k) && n[k] !== undefined) o[k] = n[k]; return o; };
 const stable = v => Array.isArray(v) ? "[" + v.map(stable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
 const clone = v => JSON.parse(JSON.stringify(v));
