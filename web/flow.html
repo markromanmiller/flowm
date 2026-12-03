@@ -902,6 +902,28 @@ function dendroBody(n) {
   const leg = C ? `<div class="pl-leg">${C.cats.map(c => `<span style="color:${C.color(c)}">■ ${esc(c)} <span class="muted">${C.vals.filter(v => v === c).length}</span></span>`).join("")}${C.vals.some(v => v == null) ? `<span class="muted">■ none ${C.vals.filter(v => v == null).length}</span>` : ""}</div>` : "";
   return h + `<div class="dg-tree">${dgSvg(d, 190, rowH)}<div class="dg-lab">${labels}</div></div>${leg}</div>`;
 }
+// ---------------- rows on a wire: a Sheet's own rows, as they pass Filters and boards (page only: they aren't papers) ----------------
+// A row is {sid: its Sheet, key: its id, num: its place}; a row is the same row wherever it travels, so boards keep their
+// answers under the Sheet's id and the row's id however it arrived.
+const rowCells = r => ((((manualAns[r.sid] || {})[r.key]) || {}).cells) || {};
+function rowName(r) { const S = nodeById(r.sid), c0 = ((S && S.columns) || [])[0]; return (c0 && cellOut(S, c0.id, rowCells(r)[c0.id])) || `R${r.num}`; }
+function rowUnits(e, d = 0) {   // the rows a wire carries, or null if it carries papers
+  const src = nodeById(e.from); if (!src || d > 30) return null;
+  if (sheetOwn(src)) return (src.rows || []).map((r, i) => ({ sid: src.id, key: r.id, num: i + 1 }));
+  if (src.kind === "filter") { const w = filterRowWire(src), rs = w && rowUnits(w, d + 1); if (!rs) return null;
+    const pass = e.port !== "fail"; return rs.filter(r => filterTest(src, filterRowVals(src, w, r)) === pass); }
+  if (isManual(src)) { const w = itemWire(src), rs = w && rowUnits(w, d + 1); if (!rs) return null;      // a board sorting rows: the rows in this group
+    return rs.filter(r => { const v = String((((((manualAns[src.id] || {})[r.sid] || {}).items) || {})[r.key] || {}).value || "").trim();
+      return e.port === "value" || src.answerKind === "text" ? !!v : v === e.port; }); }
+  return null;
+}
+function filterRowWire(n) { return wires().find(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e) && edgeGrain(e)[0] === "sheet") || null; }
+function filterRowOn(n, w, S) {   // which column of the rows a Filter tests: picked on the card, else the column wired in, else the first
+  const ok = k => k === "rows" || (S && (S.columns || []).some(c => "col:" + c.id === k));
+  return ok(n.on) ? n.on : ok(w.port) ? w.port : S && (S.columns || [])[0] ? "col:" + S.columns[0].id : "rows";
+}
+function filterRowVals(n, w, r) { const S = nodeById(r.sid); if (!S) return [];
+  return sheetOut(S, { cells: rowCells(r) }, filterRowOn(n, w, S)).split("\n").map(x => x.trim()).filter(Boolean); }
 // ---------------- Filter node: pass or fail each paper by a value wired in (no call) ----------------
 // runner.py's filter_ok() / wire_vals() do the same: keep them in step.
 const FILTER_OPS = [["one", "is one of"], ["none", "is none of"], ["eq", "is"], ["ne", "is not"], ["has", "contains"], ["gt", ">"], ["ge", "≥"], ["lt", "<"], ["le", "≤"], ["filled", "is filled"], ["empty", "is empty"]];
@@ -936,6 +958,28 @@ function filterOk(n, res) {   // does the paper behind these results pass?
   return filterTest(n, ve ? filterVals(ve, pid) : []);
 }
 function filterBody(n) {
+  const rw = filterRowWire(n); return rw ? filterRowsBody(n, rw) : filterPapersBody(n);
+}
+function filterOpsHtml(n, ro) {
+  const op = n.op || "one";
+  return `<select data-fk="op"${ro}>${FILTER_OPS.map(([k, l]) => `<option value="${k}"${k === op ? " selected" : ""}>${l}</option>`).join("")}</select>
+    ${["eq", "ne", "has", "gt", "ge", "lt", "le"].includes(op) ? `<input type="text" data-fk="arg" value="${esc(n.arg || "")}" placeholder="${["gt", "ge", "lt", "le"].includes(op) ? "a number" : "text"}"${ro}>` : ""}`;
+}
+function filterPicksHtml(n, seen, ro) {
+  const op = n.op || "one"; if (op !== "one" && op !== "none") return "";
+  const picks = n.picks || [], keys = Object.keys(seen).sort((a, b) => seen[b] - seen[a] || a.localeCompare(b));
+  picks.filter(x => !keys.includes(x)).forEach(x => keys.push(x));
+  return `<div class="flt-picks">${keys.slice(0, 80).map(v => `<label title="${esc(v)}"><input type="checkbox" data-fpick="${esc(v)}"${picks.includes(v) ? " checked" : ""}${ro}> ${esc(v.slice(0, 60))} <span class="muted" title="how many have this value">(${seen[v] || 0})</span></label>`).join("") || `<span class="muted">No values have come in yet.</span>`}${keys.length > 80 ? `<span class="muted">…and ${keys.length - 80} more values</span>` : ""}</div>`;
+}
+function filterRowsBody(n, rw) {
+  const ro = canWrite ? "" : " disabled", rs = rowUnits(rw) || [], S = rs.length ? nodeById(rs[0].sid) : null, on = filterRowOn(n, rw, S), seen = {};
+  let pass = 0;
+  for (const r of rs) { const vs = filterRowVals(n, rw, r); if (filterTest(n, vs)) pass++; new Set(vs).forEach(v => { seen[v] = (seen[v] || 0) + 1; }); }
+  const opts = (S ? (S.columns || []).map(c => ["col:" + c.id, c.name || "(unnamed)"]) : []).concat([["rows", "the whole row"]]);
+  return `<div class="lim"><div class="lim-row"><label>Column <select data-fk="on"${ro}>${opts.map(([k, l]) => `<option value="${esc(k)}"${k === on ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>${filterOpsHtml(n, ro)}</div>
+    ${filterPicksHtml(n, seen, ro)}<div><b>${pass} of ${rs.length} ${grainName("row", rs.length)} pass</b>${rs.length - pass ? ` · ${rs.length - pass} fail` : ""}</div></div>`;
+}
+function filterPapersBody(n) {
   const ro = canWrite ? "" : " disabled", { all, ve } = filterParts(n), op = n.op || "one", papers = (run && run.papers) || [];
   const vws = all.filter(e => isValuePort(e.port));
   const label = e => { const m = nodeById(e.from), lab = (portsOf(m).find(x => x.key === e.port) || {}).label || e.port;
@@ -954,7 +998,7 @@ function filterBody(n) {
   h += `<div><b>${pass} of ${nPapers(here.length)} pass</b>${here.length - pass ? ` · ${here.length - pass} fail` : ""}</div>`;
   return h + `</div>`;
 }
-GATE_NOTE.filter = "Tests each paper's value on a wire coming in (an attribute, OpenAlex data, a Sheet column, an extraction's answer): pass goes on where the test holds, fail where it doesn't. A paper with several values (e.g. an attribute with two) passes if any of them does (\"is none of\" and \"is not\": if none does). Numbers compare as numbers. No call.";
+GATE_NOTE.filter = "Tests each paper's value on a wire coming in (an attribute, OpenAlex data, a Sheet column, an extraction's answer): pass goes on where the test holds, fail where it doesn't. Fed a Sheet's own rows, it tests a column of each row and passes the rows on. A paper with several values (e.g. an attribute with two) passes if any of them does (\"is none of\" and \"is not\": if none does). Numbers compare as numbers. No call.";
 // ---------------- Limit node: the first N of what reaches it, by an order wired in or a seeded shuffle ----------------
 // The same order is worked out by the runner (flowm/runner.py, lim_rank): keep the two in step.
 // Shuffle: each unit's key is SHA-256(its id) (first 128 bits) XOR the node's 128-bit seed, sorted as hex. Not for
@@ -1463,7 +1507,7 @@ function drawEdges(temp) {
   document.querySelectorAll(".viewer").forEach(x => x.remove());
   for (const raw of flow.edges) {                  // a see-through section of each wire that carries a value (on a routed wire, its last stretch)
     const e = thru(raw), src = nodeById(e.from), dst = nodeById(e.to);
-    if (!src || !dst || dst.kind === "route" || hiddenNode(src) || hiddenNode(dst) || hiddenNode(nodeById(raw.from)) || !isValuePort(e.port)) continue;
+    if (!src || !dst || dst.kind === "route" || hiddenNode(src) || hiddenNode(dst) || hiddenNode(nodeById(raw.from)) || !(isValuePort(e.port) || edgeGrain(e)[0] === "sheet")) continue;     // rows: every wire shows them
     const a = portPoint(raw.from, raw.port), b = inPoint(e.to), dy = Math.max(40, Math.abs(b.y - a.y) / 2);
     const mx = (a.x + 3 * a.x + 3 * b.x + b.x) / 8, my = (a.y + 3 * (a.y + dy) + 3 * (b.y - dy) + b.y) / 8;
     const grain = edgeGrain(e), v = document.createElement("div");
@@ -1656,7 +1700,8 @@ function edgeGrain(e) {          // what one unit on this wire is: only an extra
   if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return edgeGrain(w); }
   if (src && src.kind === "manual") { const w = itemWire(src); if (w && w !== e) return edgeGrain(w); }     // sorting items: its ports carry those items
   if (src && src.kind === "match") { const m = matchSource(src); return ["paper", (m && m.target) || "item"]; }
-  if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? edgeGrain(w) : ["paper"]; }     // passes on what it keeps
+  if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? edgeGrain(w) : ["paper"]; }
+  if (src && src.kind === "filter") return filterRowWire(src) ? ["sheet", "row"] : ["paper"];     // fed rows: passes rows     // passes on what it keeps
   if (src && (src.kind === "pairs" || src.kind === "fill")) return ["paper", "pair"];     // one unit per pair of papers
   if (sheetOwn(src)) return ["sheet", "row"];                 // a Sheet's own rows: not papers
   if (src && src.kind === "extract" && e.port === "old") return src.multi ? ["paper", "call", src.target || "item"] : ["paper", "call"];
@@ -1740,6 +1785,7 @@ function rowsOn(e) {         // [{tag, text, ok}] for a wire whose units are a S
   const src = nodeById(e.from); if (!src || edgeGrain(e)[0] !== "sheet") return null;
   if (sheetOwn(src)) { const cells = manualAns[src.id] || {}, col = String(e.port).slice(4);
     return (src.rows || []).map((r, i) => { const c = ((cells[r.id] || {}).cells) || {}, v = e.port === "rows" ? rowLines(src, c).join("; ") : cellOut(src, col, c[col]); return { tag: `R${i + 1}`, text: v || "empty", ok: !!v }; }); }
+  if (src.kind === "filter") { const rs = rowUnits(e) || []; return rs.map(r => ({ tag: `R${r.num}`, text: rowName(r), ok: true })); }
   if (isManual(src)) return boardUnits(src).units.map(u => { const v = String((unitAns(src, u) || {}).value || "").trim();
     return { tag: `R${u.num}`, text: `${u.title}: ${v || "not sorted"}`, ok: e.port === "value" || src.answerKind === "text" ? !!v : v === e.port }; });
   return null;
@@ -1938,7 +1984,7 @@ function joinHtml(n) {
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Label" data-ph="Label">${esc(n.title)}</div>
     ${n.kind === "source" ? sourceBody(n) : focusHtml(n)}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "cites" ? citesBody(n) : ""}${n.kind === "search" ? searchBody(n) : ""}${n.kind === "citelist" ? citelistBody(n) : ""}${n.kind === "pairs" ? pairsBody(n) : ""}${n.kind === "fill" ? fillBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "oadata" ? oadataBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "source" ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${n.kind === "concat" ? `<label class="gb">Group by <select data-k="groupBy"${ro}><option value="paper" selected>paper: one text per paper</option></select></label>` : ""}${n.kind === "sketch" || n.kind === "source" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist" || n.kind === "embed" || n.kind === "dendro" || n.kind === "oadata" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" ? "" : `<div class="bd" style="flex:1"></div>`}`;
-  if (run && run.papers && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "oadata" && n.kind !== "plot") {
+  if (run && run.papers && !(n.kind === "filter" && filterRowWire(n)) && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "oadata" && n.kind !== "plot") {
     if (openChip[n.id]) h += detailFor(n, openChip[n.id]);
     h += `<div class="res">${run.papers.map((p, i) => chipFor(n, p, i)).join("")}</div>`;
   }
@@ -2349,11 +2395,12 @@ function itemsOn(e, pid) {   // the items one paper sends down such a wire
 function boardUnits(n) {     // the board's cards: papers, or one per item (id = the item's id in the store)
   const papers = (run && run.papers) || [], mine = manualAns[n.id] || {}, e = itemWire(n);
   const ss = e && nodeById(e.from);
-  if (sheetOwn(ss)) {         // a Sheet's own rows: a card per row, named by the wired column; answers kept under the Sheet's id
-    const cols = ss.columns || [], col = e.port === "rows" ? (cols[0] || {}).id : String(e.port).slice(4), cells = manualAns[ss.id] || {};     // rows: named by the first column
-    return { of: "row", units: (ss.rows || []).map((r, i) => { const c = (cells[r.id] || {}).cells || {}, name = cellOut(ss, col, c[col]) || `Row ${i + 1}`, item = { id: r.id, text: name };
-      cols.forEach(k => { const v = cellOut(ss, k.id, c[k.id]); if (k.id !== col && v) item[k.name || "column"] = v; });
-      return { id: r.id, pid: ss.id, paper: {}, num: i + 1, tag: "R", title: name, item }; }) };
+  const rws = e && rowUnits(e);
+  if (rws) {                  // a Sheet's own rows (straight in, or through Filters): a card per row, named by the wired column (else the first); answers kept under the Sheet's id
+    return { of: "row", units: rws.map(r => { const S = nodeById(r.sid), cols = S.columns || [], c = rowCells(r);
+      const col = S === ss && String(e.port).startsWith("col:") ? String(e.port).slice(4) : (cols[0] || {}).id, name = cellOut(S, col, c[col]) || `Row ${r.num}`, item = { id: r.key, text: name };
+      cols.forEach(k => { const v = cellOut(S, k.id, c[k.id]); if (k.id !== col && v) item[k.name || "column"] = v; });
+      return { id: r.key, pid: r.sid, paper: {}, num: r.num, tag: "R", title: name, item }; }) };
   }
   if (!e) return { units: papers.filter(p => reachedFor(p.id).has(n.id))     // only papers that reach it: your answers for others are kept, not shown
                      .map(p => ({ id: p.id, pid: p.id, paper: p, title: p.title, num: papers.indexOf(p) + 1 })) };
