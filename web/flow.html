@@ -1494,8 +1494,18 @@ function edgeValue(e, src, pid) {                 // {ok, head, lines} for one p
   if (src.multi) { const its = r.items || []; return { ok: its.length > 0, head: its.length + (its.length === 1 ? " item" : " items"), lines: its.map(it => it.text) }; }
   const s = String(r.answer || ""); return { ok: !!s && !/^not stated/i.test(s), head: s || "not stated", lines: [] };
 }
+function rowsOn(e) {         // [{tag, text, ok}] for a wire whose units are a Sheet's own rows; null for any other wire
+  const src = nodeById(e.from); if (!src || edgeGrain(e)[0] !== "sheet") return null;
+  if (sheetOwn(src)) { const cells = manualAns[src.id] || {}, col = String(e.port).slice(4);
+    return (src.rows || []).map((r, i) => { const v = String((((cells[r.id] || {}).cells) || {})[col] || "").trim(); return { tag: `R${i + 1}`, text: v || "empty", ok: !!v }; }); }
+  if (isManual(src)) return boardUnits(src).units.map(u => { const v = String((unitAns(src, u) || {}).value || "").trim();
+    return { tag: `R${u.num}`, text: `${u.title}: ${v || "not sorted"}`, ok: e.port === "value" || src.answerKind === "text" ? !!v : v === e.port }; });
+  return null;
+}
 function viewerHtml(e, src) {
-  const grain = edgeGrain(e), cap = `<div class="vcap">${esc(grain.join(" × "))}</div>`;
+  const grain = edgeGrain(e), cap = `<div class="vcap">${esc(grain.join(" × "))}</div>`, rs = rowsOn(e);
+  if (rs) { const ok = rs.filter(r => r.ok).length;
+    return cap + `<div class="vh">${ok} of ${rs.length} ${grainName("row", rs.length)}</div><ul class="per">${rs.map(r => `<li class="${r.ok ? "" : "muted"}"><b>${r.tag}</b> ${esc(r.text)}</li>`).join("")}</ul>`; }
   if (!run || !run.papers) return cap + `<div class="vh muted">no results yet</div>`;
   const papers = run.papers, li = xs => xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   if (focusPaper) {
@@ -1585,7 +1595,7 @@ async function addWork(wid, via, show) {   // "+ add": the paper, then the works
 }
 const nPapers = k => k + (k === 1 ? " paper" : " papers");
 function grainName(g, k) {     // a grain as words, for k of it: "paper"/"papers", "call"/"calls", HumanSubjectsDataSource → "Human Subjects Data Sources"
-  const s = g === "paper" || g === "call" || g === "item" ? g : String(g).replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  const s = g === "paper" || g === "call" || g === "item" || g === "row" ? g : String(g).replace(/([a-z0-9])([A-Z])/g, "$1 $2");
   return k === 1 || /s$/.test(s) ? s : s + "s";
 }
 const paperLinks = p => { const d = (p.doi || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""), w = (p.openalex || "").replace(/^https?:\/\/openalex\.org\//, "");
