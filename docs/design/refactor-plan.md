@@ -89,6 +89,20 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     removal time passes (its cache didn't).
   - Later: renaming an option makes a new option item today; renames as `theName` replacements (options, columns, a
     node's title) come with step 6. Two devices answering the same thing at once: the last write wins, as before.
+- **Step 4d**: stored model answers become statements too. `calls.py` gains Jev calls (`jev_call_for`, `record_jev`):
+  JevNoulCall `<call> of <item> is <probability>`; JevChoiceCall with a JevChoiceCallChoice per option, each option's
+  probability under its choice, and `<call> of <item> is <best choice>`; asked again, earlier answers end. The runner
+  writes fresh Jev answers this way (beside runs/latest, as it already did for extractions). `migrate.py results` moves
+  what runs/latest holds (Jev answers, per item too, and extraction answers from before calls.py, whose items get ids),
+  recorded when each paper ran; `migrate.py check-results` reads every one back: all the same. runs/latest is left as it
+  is: the page reads it until step 5.
+  - `calls.py` names FlowM's own terms by id (`KNOWN`), not by name: the theInputText rename broke it otherwise.
+    Components and fields people name are still found by name (open item: minting by name).
+  - Removal times are compared as moments (they came with different offsets).
+  - Accepted difference: Attribute cards list the Jev calls papers now have, by id prefix as extraction calls already
+    were on master. Labeling a call by its node belongs with step 6.
+  - For step 5: an extraction that found nothing writes nothing today, so "asked, nothing" looks like "not asked".
+    Trunky's nil UUID records a value known to be absent; the reader will need to see it (`read_current` drops it).
   - Kept as today, to change in step 6 with the new drawing: an Or (and other union nodes) passes papers, not the items
     that came in; under the grammar its type would be `T or T`. `unitOf()` (the card's unit label) is unchanged.
 

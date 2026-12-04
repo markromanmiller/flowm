@@ -28,6 +28,13 @@ INSTRUCTIONS = "8a9ec1f7-11cd-46cb-bb38-cdbec00b08e1"      # theInstructions
 MODEL = "bedaf236-bd15-4093-ad71-be3b9acae25f"             # theModel
 INPUT_TEXT = "e6e56b95-36fb-4e83-ad41-e2c4fe7d2d75"        # theInputText (was theInputSection)
 
+JEV_NOUL_CALL = "aa582fd9-9b2b-4e25-97a6-6e91a926e6fd"
+TRUE_CRIT = "838f7a5b-b5c1-4bac-9cee-7d6700b2d757"         # theTrueCriterion
+FALSE_CRIT = "ddbd60f4-d69e-4c9b-8bbb-d93ac984b1c7"        # theFalseCriterion
+A_CALL = "11fd20a7-fd86-483e-b2f0-401c74f00613"            # aCall (FlowMNode -> a call it has made)
+CURRENT_CALL = "b1da9b47-ea70-49a0-9026-0d39ad8bda67"      # theCurrentCall
+LAST_RUN_CALL = "fc2528e6-f245-4ee6-8e5c-712aa6a4b569"     # theLastRunCall
+
 # New with the refactor
 FLOWM_SHEET_COMPONENT = "44eb0fee-07d0-409e-8092-5398aa3df009"
 JEV_CHOICE_CALL = "99f69263-c810-4624-bdf9-e9370c5c899d"
@@ -62,6 +69,8 @@ SLOTS = [   # (component, slot kind, attribute): by id, never by name (names cha
     (JEV_CHOICE_CALL, SLOT_REQ, INSTRUCTIONS), (JEV_CHOICE_CALL, SLOT_REQ, MODEL),
     (JEV_CHOICE_CALL, SLOT_REQ, INPUT_TEXT), (JEV_CHOICE_CALL, SLOT_REQ, A_CHOICE),
     (JEV_CHOICE_CALL_CHOICE, SLOT_REQ, store.NAME), (JEV_CHOICE_CALL_CHOICE, SLOT_OPT, OPTION_CRITERION),
+    (JEV_NOUL_CALL, SLOT_REQ, INSTRUCTIONS), (JEV_NOUL_CALL, SLOT_REQ, TRUE_CRIT), (JEV_NOUL_CALL, SLOT_REQ, FALSE_CRIT),
+    (JEV_NOUL_CALL, SLOT_REQ, MODEL), (JEV_NOUL_CALL, SLOT_REQ, INPUT_TEXT),
 ]
 COMPONENTS = [(JEV_CHOICE_CALL, FLOWM_QUESTION)]   # aComponent of x is y
 COPIED = [   # Trunky's own terms, copied with Trunky's ids (the intention as Trunky has it, or widened where noted)
@@ -96,6 +105,11 @@ INTENTIONS = [   # (item, widened intention): replaces the current one
      "Tags a component whose items are questions FlowM asks of items (papers, or anything else). Each such item is a "
      "call, used as an attribute of its answers: `<call> of <item> is <answer>`. A call may list further items that are "
      "attributes too (a JevChoiceCall's choices)."),
+    (JEV_NOUL_CALL,
+     "Tags an entity as one Jev 'noul' question: the exact question sent to a Jev model, carrying everything needed to "
+     "re-ask it. The tagged entity is itself used as an attribute: `<call> of <item> is <probability>` records the noul "
+     "probability (0-1 float) Jev returned when this question was asked about that item (a paper, a part of one, a pair). "
+     "(Widened by FlowM from Trunky's, which names papers.)"),
     (OPTION_CRITERION,
      "What counts as an option, verbatim: placed on the option's own item (a JevChoiceCallChoice, an enumerated option), "
      "or, in earlier extraction calls, on an aFieldOption statement (by its handle)."),

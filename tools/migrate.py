@@ -3,6 +3,7 @@
     python3 tools/migrate.py --data DIR [--project P]            what would be written
     python3 tools/migrate.py --data DIR [--project P] --write    write it: the vocabulary, then each project
     python3 tools/migrate.py --data DIR check                    read the statements back and compare with manual/answers
+    python3 tools/migrate.py --data DIR results [--write]        stored Jev and extraction answers (runs/latest) -> statements
 
 Run it on a copy of the data. It refuses the live folder (FLOWM_DATA in ~/flowm/.env): moving the live data goes
 through a running server's flows/additions, with Mark's OK, and isn't done here.
@@ -21,6 +22,12 @@ Each answer has its own ProvenanceInfo: recorded at the time it was given, with 
 The flow gets each node's Trunky ids in `terms` (a field linked copies don't compare): {attr, options: {name: item},
 columns: {column id: attr}, component, rows: {row key: item}}. A key that is already a UUID is the item itself.
 Full text answers (PDFs on file) stay in manual/answers until the papers library moves (step 7).
+
+`results` (step 4d) writes what runs/latest holds and calls.py didn't already write, through calls.py, each answer
+recorded at the time its paper was run: Jev noul and choice answers (JevNoulCall, JevChoiceCall), per item where they
+were asked of each answer, and extraction answers from before calls.py (their items get ids then; a per-item Jev answer
+finds its item by the item's text). An answer asked with wording the node no longer has needs that wording: it's looked
+for in the project's history/; without it the answer is skipped and listed. runs/latest itself is left as it is.
 """
 import argparse, json, os, re, sys, uuid
 from pathlib import Path
@@ -203,7 +210,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -217,6 +224,10 @@ def main():
     store.config = config
     if a.cmd == "check":
         return check(a, store, vocab)
+    if a.cmd == "results":
+        return results(a, store, vocab)
+    if a.cmd == "check-results":
+        return check_results(a, store, vocab)
     if a.write:
         out, said = vocab.plan()
         if out:
@@ -245,6 +256,177 @@ def main():
             if n["id"] in terms:
                 n["terms"] = terms[n["id"]]
         tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(raw, indent=1)); os.replace(tmp, f)
+
+
+def utc(t):
+    import datetime as dt
+    try:
+        x = dt.datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+        return (x if x.tzinfo else x.replace(tzinfo=dt.timezone.utc)).astimezone(dt.timezone.utc).isoformat(timespec="seconds")
+    except ValueError:
+        return None
+
+
+def results(a, store, vocab):
+    from flowm import calls as C, runner
+    for p in store.projects():
+        if a.project and p["name"] != a.project:
+            continue
+        pdir = store.config.PROJECTS / p["name"]
+        flow, lat = doc(pdir, "flows/flow") or {}, doc(pdir, "runs/latest") or {}
+        nodes = {n["id"]: n for n in flow.get("nodes", [])}
+        res = lat.get("results") or {}
+        if not isinstance(res, dict) or not res:
+            continue
+        for n in nodes.values():
+            if n["kind"] in runner.ASKED_WITH:
+                n["model"] = store.config.model_of(n)           # as the runner resolves it before taking signatures
+        history = sorted((pdir / "history").glob("flow-*.json")) if (pdir / "history").exists() else []
+        older = {}                                     # (node id, sig) -> that version of the node, from history
+
+        def version(nid, sig):
+            if (nid, sig) not in older:
+                older[(nid, sig)] = None
+                for f in reversed(history):
+                    try:
+                        h = json.loads(f.read_text()); h = h.get("data", h)
+                    except ValueError:
+                        continue
+                    m = next((x for x in h.get("nodes", []) if x.get("id") == nid), None)
+                    if m:
+                        m = {**m, "model": store.config.model_of(m)}
+                        if runner.sig(m) == sig:
+                            older[(nid, sig)] = m; break
+            return older[(nid, sig)]
+
+        count, skipped, item_of = {}, {}, {}       # item_of: (paper, item text) -> item id
+        bump = lambda d, k, by=1: d.__setitem__(k, d.get(k, 0) + by)
+        order = sorted(nodes.values(), key=lambda n: n["kind"] != "extract")      # extractions first: their items get ids
+        for n in order:
+            if n["kind"] not in runner.ASKED_WITH:
+                continue
+            for pid, r in res.items():
+                x = (r or {}).get(n["id"])
+                if not isinstance(x, dict) or x.get("error") or "sig" not in x:
+                    continue
+                if n["kind"] == "extract":
+                    for it in x.get("items") or []:
+                        if it.get("id") and it.get("text"):
+                            item_of.setdefault((pid, str(it["text"]).strip()), it["id"])
+                    if x.get("call"):
+                        continue                       # calls.py wrote it
+                m = n if runner.sig(n) == x["sig"] else version(n["id"], x["sig"])
+                if not m:
+                    bump(skipped, f"{n.get('code')} ({n['id']}): asked with wording no longer known"); continue
+                when = utc((lat.get("paperRanAt") or {}).get(pid) or lat.get("ranAt"))
+                note = f"FlowM: {n.get('code') or n['id']}'s answer, moved from runs/latest by tools/migrate.py."
+                if not a.write:
+                    bump(count, n["kind"] + (" per item" if x.get("perItem") else "")); continue
+                if n["kind"] == "extract":
+                    if m is not n:
+                        bump(skipped, f"{n.get('code')}: an extraction asked with older wording"); continue
+                    call = C.call_for(p["name"], n)
+                    rows = store.current()
+                    have = [r["value"] for r in rows if r["attribute"] == call and r["entity"] == pid]
+                    if have:                           # moved already: its items, for the per-item answers below
+                        texts = {r["entity"]: r["value"].strip() for r in rows if r["attribute"] == C.KNOWN["theAnswerText"] and r["entity"] in set(have)}
+                        for mid in have:
+                            item_of.setdefault((pid, texts.get(mid, "")), mid)
+                        continue
+                    made = C.record(p["name"], n, call, pid, x, recorded=when, note=note)
+                    for it, mid in zip(x.get("items") or [], made):
+                        item_of.setdefault((pid, str(it.get("text") or "").strip()), mid)
+                    bump(count, "extraction answers")
+                    continue
+                call = C.jev_call_for(p["name"], n, want=C.jev_def(m), note=f"FlowM: {n.get('code') or n['id']}'s call, moved by tools/migrate.py.")
+                rows = store.current()
+                if any(r["attribute"] == call and r["entity"] == pid for r in rows):
+                    continue                           # moved already
+                if x.get("perItem") is not None:
+                    pairs = []
+                    for it in x["perItem"]:
+                        e = it.get("id") or item_of.get((pid, str(it.get("text") or "").strip()))
+                        if e:
+                            pairs.append((e, it))
+                        else:
+                            bump(skipped, f"{n.get('code')}: a per-item answer whose item has no id")
+                    if pairs and not any(r["attribute"] == call and r["entity"] in {e for e, _ in pairs} for r in rows):
+                        bump(count, f"{n['kind']} per-item answers", C.record_jev(p["name"], n, call, pairs, recorded=when, note=note) and len(pairs))
+                else:
+                    C.record_jev(p["name"], n, call, [(pid, x)], recorded=when, note=note); bump(count, f"{n['kind']} answers")
+        print(f"{p['name']}: {count}")
+        for k, v in skipped.items():
+            print(f"   skipped {v}: {k}")
+
+
+def check_results(a, store, vocab):
+    """Every stored Jev and extraction answer in runs/latest, read back from the statements under its node's calls."""
+    from flowm import calls as C
+    rows = store.current()
+    by_ent, under = {}, {}
+    for r in rows:
+        by_ent.setdefault(r["entity"], []).append(r)
+        under.setdefault((r["attribute"], r["entity"]), []).append(r["value"])
+    bad = 0
+    for p in store.projects():
+        if a.project and p["name"] != a.project:
+            continue
+        pdir = store.config.PROJECTS / p["name"]
+        flow, lat = doc(pdir, "flows/flow") or {}, doc(pdir, "runs/latest") or {}
+        res = lat.get("results") or {}
+        if not isinstance(res, dict):
+            continue
+        nodes = {n["id"]: n for n in flow.get("nodes", [])}
+        node_item = {r["value"]: r["entity"] for r in rows if r["attribute"] == store.FLOWM_NODE_ID}
+        calls = lambda nid: [r["value"] for r in by_ent.get(node_item.get(f"{p['name']}/{nid}"), []) if r["attribute"] == vocab.A_CALL]
+        same = diff = 0
+        def cmp(what, want, got):
+            nonlocal same, diff
+            if want == got:
+                same += 1
+            else:
+                diff += 1
+                if diff <= 5:
+                    print(f"   {p['name']} {what}: runs/latest {str(want)[:120]} | statements {str(got)[:120]}")
+        texts = {}                                       # item -> its answer text
+        for r in rows:
+            if r["attribute"] == C.KNOWN["theAnswerText"]:
+                texts[r["entity"]] = r["value"].strip()
+        for pid, rr in res.items():
+            for nid, x in (rr or {}).items():
+                n = nodes.get(nid)
+                if not n or not isinstance(x, dict) or x.get("error") or "sig" not in x or n["kind"] not in ("noul", "choice", "extract"):
+                    continue
+                cs = [x["call"]] if x.get("call") else calls(nid)      # an answer calls.py wrote names its call; earlier calls keep theirs
+                vals = lambda e: [v for c in cs for v in under.get((c, e), [])]
+                if n["kind"] == "extract":
+                    if n.get("multi"):
+                        cmp(f"{nid} {pid[:8]} items", [str(i.get("text") or "").strip() for i in x.get("items") or []], [texts.get(v, "") for v in vals(pid)])
+                    elif str(x.get("answer") or "").strip() and not str(x["answer"]).startswith("[the model's answer could not be read"):
+                        cmp(f"{nid} {pid[:8]}", [str(x["answer"]).strip()], vals(pid))
+                    continue
+                item_by_text = {texts.get(v, ""): v for c in calls_extract(nodes, calls, pid, under) for v in [c]} if x.get("perItem") else {}
+                for e, ans in ([(it.get("id") or item_by_text.get(str(it.get("text") or "").strip()), it) for it in x["perItem"]] if x.get("perItem") is not None else [(pid, x)]):
+                    if not e:
+                        continue
+                    if n["kind"] == "noul":
+                        cmp(f"{nid} {e[:8]}", [f"{float(ans['noul']):.6g}"] if ans.get("noul") is not None else [], vals(e))
+                    else:
+                        ch = {}
+                        for c in cs:
+                            ch.update(C.jev_choices(c, by_ent))
+                        name = {v: k for k, v in ch.items()}
+                        cmp(f"{nid} {e[:8]} best", [ans.get("choice")] if ans.get("choice") in ch else [], [name.get(v, v) for v in vals(e)])
+                        cmp(f"{nid} {e[:8]} probabilities", {k: f"{float(v):.6g}" for k, v in (ans.get("probabilities") or {}).items() if k in ch and v is not None},
+                            {k: under.get((cid, e), [None])[-1] for k, cid in ch.items() if under.get((cid, e))})
+        bad += diff
+        print(f"{p['name']}: {same} same, {diff} different")
+    print("same" if not bad else f"{bad} different")
+
+
+def calls_extract(nodes, calls, pid, under):
+    """The items every extraction of this paper made (for finding a per-item answer's item by its text)."""
+    return [v for nid, n in nodes.items() if n["kind"] == "extract" and n.get("multi") for c in calls(nid) for v in under.get((c, pid), [])]
 
 
 def check(a, store, vocab):

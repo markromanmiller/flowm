@@ -796,6 +796,18 @@ def main():
                 olds.append({k: v for k, v in before.items() if k != "old"})
             return {**a, "call": call, "old": olds}
 
+        def keep_jev(n, answers):
+            """Write fresh Jev answers as statements under the node's call (flowm/calls.py); items without ids are skipped."""
+            answers = [(e, a) for e, a in answers if e and not a.get("error")]
+            if not answers:
+                return
+            try:
+                if n["id"] not in call_of:
+                    call_of[n["id"]] = C.jev_call_for(PROJECT, n)
+                C.record_jev(PROJECT, n, call_of[n["id"]], answers)
+            except Exception as ex:                         # the answer still counts; the statements didn't get written
+                print(f"  couldn't write {n.get('code')}'s Jev answers as statements: {ex}", flush=True)
+
         def cached(nid):
             """A stored answer is reused when its question is worded exactly as when asked and it read the same text."""
             a = old.get(nid)
@@ -877,6 +889,7 @@ def main():
                                              **{k: it[k] for k in ("id", "first", "next") if it.get(k)}})
                     for n in g["nodes"]:
                         ps = per[n["id"]]
+                        keep_jev(n, [(x.get("id"), x) for x in ps])
                         res[n["id"]] = {"perItem": ps, "noul": max((x.get("noul") or 0 for x in ps), default=0) if n["kind"] == "noul" else None,
                                         "input": used, "sig": sigs[n["id"]], "inputHash": h(text)}
                     continue
@@ -886,6 +899,8 @@ def main():
                     a = {**a, "sig": sigs[nid], "inputHash": h(text)}
                     if fam == "extract" and not a.get("error"):
                         a = keep_call(nodes[nid], a, old.get(nid))
+                    if fam == "jev":
+                        keep_jev(nodes[nid], [(p["id"], a)])
                     res[nid] = a
         results[p["id"]] = {**{k: v for k, v in old.items() if k not in nodes}, **{k: v for k, v in res.items() if not v.get("isDefault")}}   # defaults aren't answers   # inactive or deleted nodes keep theirs
         reached[p["id"]] = [nid for nid in nodes if reach(nid)]

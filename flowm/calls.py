@@ -30,18 +30,42 @@ u = lambda: str(uuid.uuid4())
 utc_now = lambda: dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
+KNOWN = {   # FlowM's own terms, by id: names change (theInputSection is now theInputText) and needn't be unique
+    "theFlowMNodeID": "88f4a800-61c8-49d4-ad27-c48d12d52fa4", "FlowMNode": "f69b4321-0364-4ae4-b81a-5b6b8fa4d794",
+    "aCall": "11fd20a7-fd86-483e-b2f0-401c74f00613", "FlowMExtraction": "c5591fe1-e34e-448a-8147-9dc6d1ef3c25",
+    "theInstructions": "8a9ec1f7-11cd-46cb-bb38-cdbec00b08e1", "theModel": "bedaf236-bd15-4093-ad71-be3b9acae25f",
+    "theInputSection": "e6e56b95-36fb-4e83-ad41-e2c4fe7d2d75", "theQuotePolicy": "1584d948-ccc4-4e26-9b56-411e8aecebe5",
+    "theItemComponent": "e5c0c362-780f-409d-b8b2-b09002f1669d", "anItemField": "73d3c104-93e4-468e-86f1-49a2ae370c92",
+    "theFieldInstructions": "5dda008b-aaee-4665-8946-f20bb3bea245", "aFieldOption": "c1d215f2-95ae-41a5-9934-fe6b55492741",
+    "theOptionCriterion": "7d68e971-604f-4639-9bb1-9b2292e05867", "theCurrentCall": "b1da9b47-ea70-49a0-9026-0d39ad8bda67",
+    "theLastRunCall": "fc2528e6-f245-4ee6-8e5c-712aa6a4b569", "aSupportingQuote": "56096680-5019-4aa0-9040-dec59e6c51e5",
+    "VerbatimFromPaper": "bf803044-4ef6-4671-ba50-910d967a175b", "theDescription": "05d61805-e171-4bdc-a770-3cf2ed75cf44",
+    "theQuoteMatchScore": "22580962-230f-469a-8ae6-fc9c715abe06", "theAnswerText": "e7978ea0-06b6-47f5-849a-0218daf81600",
+    "FlowMPair": "53b34a81-ff0b-494e-b9bb-994ff4d73e85", "theFirst": "2818b279-904b-4cc3-884a-3073b8edfe16",
+    "theNext": "4e24372e-d633-4e6d-bee2-f9bf60198ef1", "ExtractedItem": "fb424ce1-6623-4988-bae4-9370190fe0d9",
+}
+
+
 def _index():
     rows = store.current()
     by_ent, ids = {}, {}
     for r in rows:
         by_ent.setdefault(r["entity"], []).append(r)
-        if r["attribute"] == store.NAME and (r["value"] not in ids or r["set"] == VOCAB):   # name -> id, FlowM's vocabulary first
-            ids[r["value"]] = r["entity"]
+        if r["attribute"] == store.NAME and (r["value"] not in ids or r["set"] == VOCAB):   # name -> id (components and
+            ids[r["value"]] = r["entity"]                                                  # fields people name)
+    ids.update(KNOWN)
     return rows, by_ent, ids
 
 
 def _term(name, ids, note):
-    """The id of the attribute or component called name, minting it in the vocabulary set if there is none."""
+    """The id of the attribute or component called name, minting it in the vocabulary set if there is none. FlowM's own
+    terms (KNOWN) keep their ids; the first use names one that a new data folder doesn't have yet."""
+    if name in KNOWN:
+        i = KNOWN[name]
+        if i not in store.names():
+            store.write(VOCAB, [(store.NAME, i, name, "str"), (INTENT, i, MINTED[name], "str") if name in MINTED else (store.NOTE, i, note, "str")],
+                        f"Minted by FlowM: {name}.")
+        return i
     if name in ids:
         return ids[name]
     i = u()
@@ -134,10 +158,11 @@ def call_for(project, n):
     return call
 
 
-def record(project, n, call, pid, answer):
-    """Write one paper's fresh answer to the call. Returns the new item ids, in the answer's order (many-answer), or []."""
+def record(project, n, call, pid, answer, recorded=None, note=None):
+    """Write one paper's fresh answer to the call. Returns the new item ids, in the answer's order (many-answer), or [].
+    recorded, note: when it was asked and what to say, if not now (moving earlier answers in)."""
     rows, by_ent, ids = _index()
-    st = [(store.REMOVAL, r["handle"], utc_now(), "str") for r in rows if r["attribute"] == call and r["entity"] == pid]
+    st = [(store.REMOVAL, r["handle"], recorded or utc_now(), "str") for r in rows if r["attribute"] == call and r["entity"] == pid]
 
     def quotes(on, qs):
         for q in qs or []:
@@ -172,8 +197,101 @@ def record(project, n, call, pid, answer):
             st.append((h, call, pid, text, "str"))
             quotes(h, answer.get("quotes"))
     if st:
-        store.write(store.project(project)["set"], st, f"FlowM: {n.get('code') or n['id']}'s answer for one paper.")
+        store.write(store.project(project)["set"], st, note or f"FlowM: {n.get('code') or n['id']}'s answer for one paper.", recorded=recorded)
     return made
+
+
+# ---- Jev calls (noul, choice): the same node/call split as extractions, by UUID (flowm/vocab.py) ----
+
+def jev_def(n):
+    """What a Jev call of this node would be, in the terms jev_call_def reads back."""
+    d = {"kind": n["kind"], "instructions": str(n.get("question") or n.get("title") or "").strip(), "model": config.model_of(n),
+         "input": n.get("input") or "title + abstract"}
+    if n["kind"] == "noul":
+        d.update(true=str(n.get("trueCrit") or "yes").strip(), false=str(n.get("falseCrit") or "no").strip())
+    else:
+        d["choices"] = [(str(o["name"]).strip(), str(o.get("criterion") or "").strip()) for o in n.get("options") or [] if str(o.get("name") or "").strip()]
+    return d
+
+
+def jev_call_def(call, by_ent):
+    from . import vocab as V
+    st = by_ent.get(call, [])
+    one = lambda rows, a: next((r["value"].strip() for r in rows if r["attribute"] == a), "")
+    kind = "noul" if any(r["attribute"] == store.COMPONENT and r["value"] == V.JEV_NOUL_CALL for r in st) else \
+        "choice" if any(r["attribute"] == store.COMPONENT and r["value"] == V.JEV_CHOICE_CALL for r in st) else None
+    d = {"kind": kind, "instructions": one(st, V.INSTRUCTIONS), "model": one(st, V.MODEL), "input": one(st, V.INPUT_TEXT)}
+    if kind == "noul":
+        d.update(true=one(st, V.TRUE_CRIT), false=one(st, V.FALSE_CRIT))
+    else:
+        d["choices"] = [(one(by_ent.get(r["value"], []), store.NAME), one(by_ent.get(r["value"], []), V.OPTION_CRITERION))
+                        for r in st if r["attribute"] == V.A_CHOICE]
+    return d
+
+
+def jev_choices(call, by_ent):
+    """{option name: its JevChoiceCallChoice} of a choice call."""
+    from . import vocab as V
+    return {next((x["value"].strip() for x in by_ent.get(r["value"], []) if x["attribute"] == store.NAME), ""): r["value"]
+            for r in by_ent.get(call, []) if r["attribute"] == V.A_CHOICE}
+
+
+def jev_call_for(project, n, want=None, note=None):
+    """The Jev call this node's text makes (want: a definition other than the node's current one, e.g. an older wording
+    that stored answers were asked with): an earlier call of the node with the same definition, or a new one."""
+    from . import vocab as V
+    rows, by_ent, _ = _index()
+    want = want or jev_def(n)
+    key = f"{project}/{n['id']}"
+    node = next((r["entity"] for r in rows if r["attribute"] == store.FLOWM_NODE_ID and r["value"] == key), None)
+    st = []
+    if not node:
+        node = u()
+        st += [(store.COMPONENT, node, V.FLOWM_NODE, "uuid"), (store.FLOWM_NODE_ID, node, key, "str")]
+    calls = [r["value"] for r in by_ent.get(node, []) if r["attribute"] == V.A_CALL]
+    call = next((c for c in calls if jev_call_def(c, by_ent) == want), None)
+    if not call:
+        call = u()
+        st += [(store.COMPONENT, call, V.JEV_NOUL_CALL if want["kind"] == "noul" else V.JEV_CHOICE_CALL, "uuid"),
+               (V.INSTRUCTIONS, call, want["instructions"], "str"), (V.MODEL, call, want["model"], "str"),
+               (V.INPUT_TEXT, call, want["input"], "str"), (V.A_CALL, node, call, "uuid")]
+        if want["kind"] == "noul":
+            st += [(V.TRUE_CRIT, call, want["true"], "str"), (V.FALSE_CRIT, call, want["false"], "str")]
+        for name, crit in want.get("choices") or []:
+            c = u()
+            st += [(store.COMPONENT, c, V.JEV_CHOICE_CALL_CHOICE, "uuid"), (store.NAME, c, name, "str"), (V.A_CHOICE, call, c, "uuid")]
+            if crit:
+                st.append((V.OPTION_CRITERION, c, crit, "str"))
+    if want == jev_def(n):
+        _point(node, V.CURRENT_CALL, call, by_ent, st)
+        _point(node, V.LAST_RUN_CALL, call, by_ent, st)
+    if st:
+        store.write(store.project(project)["set"], st, note or f"FlowM: {n.get('code') or n['id']}'s call{' (new)' if call not in calls else ''}.")
+    return call
+
+
+def record_jev(project, n, call, answers, recorded=None, note=None):
+    """Write Jev answers to one call, one write for all: answers [(item, answer)], the item a paper, a part or a pair.
+    Noul: `<call> of <item> is <probability>`; choice: each option's probability under its JevChoiceCallChoice, and
+    `<call> of <item> is <best option>`. Asking the same call of an item again ends its earlier answers there."""
+    rows, by_ent, _ = _index()
+    choices = jev_choices(call, by_ent) if n["kind"] == "choice" else {}
+    attrs, st, said = {call, *choices.values()}, [], 0
+    num = lambda x: f"{float(x):.6g}"
+    for entity, a in answers:
+        st += [(store.REMOVAL, r["handle"], recorded or utc_now(), "str") for r in by_ent.get(entity, []) if r["attribute"] in attrs]
+        if n["kind"] == "noul":
+            if a.get("noul") is not None:
+                st.append((call, entity, num(a["noul"]), "float")); said += 1
+        else:
+            for name, p in (a.get("probabilities") or {}).items():
+                if name in choices and p is not None:
+                    st.append((choices[name], entity, num(p), "float")); said += 1
+            if a.get("choice") in choices:
+                st.append((call, entity, choices[a["choice"]], "uuid"))
+    if said:
+        store.write(store.project(project)["set"], st, note or f"FlowM: {n.get('code') or n['id']}'s Jev answer{'s' if len(answers) > 1 else ''}.", recorded=recorded)
+    return said
 
 
 def pair_ids(project, pairs):

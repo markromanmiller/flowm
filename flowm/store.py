@@ -56,11 +56,10 @@ def _key():
 def current():
     """All current statements, as dicts (plus "set": the file name). Cached until a set file changes."""
     k = _key()
-    now = dt.datetime.now(dt.timezone.utc).isoformat()
-    if _cache["key"] == k and not (_cache.get("expires") and _cache["expires"] <= now):
+    if _cache["key"] == k and not (_cache.get("expires") and _time(_cache["expires"]) <= dt.datetime.now(dt.timezone.utc)):
         return _cache["rows"]
     cur = read_current(_files())
-    _cache.update(key=k, rows=cur, expires=min(_FUTURE) if _FUTURE else None)
+    _cache.update(key=k, rows=cur, expires=min(_FUTURE, key=_time) if _FUTURE else None)
     return cur
 
 
@@ -74,10 +73,11 @@ def read_current(files):
             for r in csv.DictReader(fh):
                 r["set"] = Path(f).name
                 rows.append(r)
-    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    now = dt.datetime.now(dt.timezone.utc)
     gone = {r["entity"] for r in rows if r["attribute"] in (REPLACEMENT, ERRATUM)}
-    gone |= {r["entity"] for r in rows if r["attribute"] == REMOVAL and r["value"] <= now}
-    _FUTURE[:] = [r["value"] for r in rows if r["attribute"] == REMOVAL and r["value"] > now]   # current() reads again when one passes
+    when = {r["handle"]: _time(r["value"]) for r in rows if r["attribute"] == REMOVAL}
+    gone |= {r["entity"] for r in rows if r["attribute"] == REMOVAL and when[r["handle"]] <= now}
+    _FUTURE[:] = [t.isoformat() for t in when.values() if t > now]      # current() reads again when one passes
     return [r for r in rows if r["handle"] not in gone and (r.get("value") or "") not in ("", NIL)]
 
 
@@ -121,6 +121,15 @@ def project_statements(name):
 def version():
     """Changes whenever a set file does."""
     return __import__("hashlib").sha1(repr(_key()).encode()).hexdigest()[:16]
+
+
+def _time(v):
+    """A removal time as a moment (times are compared as moments, whatever their offset); unreadable: already passed."""
+    try:
+        t = dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
 
 def names():
