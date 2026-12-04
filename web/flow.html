@@ -2076,16 +2076,16 @@ function downstreamQuestions(nid) {
 const passingPapers = n => ((run && run.papers) || []).filter(p => reachedFor(p.id).has(n.id)).map(p => p.id);
 function mapRows(n) {
   const ro = canWrite ? "" : " disabled", ins = wires().filter(e => e.to === n.id && nodeById(e.from)), rows = n.map || [];
-  const wires = [...new Map(ins.map(e => [e.from + "|" + e.port, e])).values()], ports = [...new Set(ins.map(e => e.port))];
+  const ws = [...new Map(ins.map(e => [e.from + "|" + e.port, e])).values()], ports = [...new Set(ins.map(e => e.port))];
   const code = id => (nodeById(id) || {}).code || "?";
   const pick = (r, i) => {
     const cur = (r.from || "") + "|" + (r.in || "");
-    const opts = [...wires.map(e => [e.from + "|" + e.port, `${code(e.from)} · ${e.port}`]), ...ports.map(p => ["|" + p, `any · ${p}`])];
+    const opts = [...ws.map(e => [e.from + "|" + e.port, `${code(e.from)} · ${e.port}`]), ...ports.map(p => ["|" + p, `any · ${p}`])];
     if (!opts.some(o => o[0] === cur)) opts.unshift([cur, r.from ? `${code(r.from)} · ${r.in}` : r.in ? `any · ${r.in}` : "pick a wire…"]);
     return `<select data-mi="${i}"${ro}>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   };
   const hit = (r, e) => !r.other && mapNorm(e.port) === mapNorm(r.in) && (!r.from || r.from === e.from);
-  const loose = wires.filter(e => !rows.some(r => hit(r, e))), other = rows.some(r => r.other);
+  const loose = ws.filter(e => !rows.some(r => hit(r, e))), other = rows.some(r => r.other);
   return `<div class="maprows">
     <label class="mfirst"><input type="checkbox" data-mfirst${n.first ? " checked" : ""}${ro}> First match wins <span class="muted">(rows in priority order)</span></label>
     ${rows.map((r, i) => `<div class="mrow2">${n.first ? `<span class="num">${r.other ? "" : i + 1}</span>` : ""}${r.other ? `<span class="oth">otherwise</span>` : pick(r, i)}<span class="arr">→</span><input type="text" data-mo="${i}" value="${esc(r.out)}" placeholder="out"${ro}>${n.first && !r.other ? `<button class="mini" data-mup="${i}"${ro}${i ? "" : " disabled"} aria-label="Higher priority">↑</button><button class="mini" data-mdown="${i}"${ro}${i < rows.length - 1 && !(rows[i + 1] || {}).other ? "" : " disabled"} aria-label="Lower priority">↓</button>` : ""}<button class="mini" data-mdel="${i}"${ro} aria-label="Remove row">✕</button></div>`).join("")}
