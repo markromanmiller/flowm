@@ -176,7 +176,7 @@ def record(project, n, call, pid, answer, recorded=None, note=None):
     """Write one paper's fresh answer to the call. Returns the new item ids, in the answer's order (many-answer), or [].
     recorded, note: when it was asked and what to say, if not now (moving earlier answers in)."""
     rows, by_ent, ids = _index()
-    st = [(store.REMOVAL, r["handle"], recorded or utc_now(), "str") for r in rows if r["attribute"] == call and r["entity"] == pid]
+    st = [(store.REMOVAL, r["handle"], recorded or utc_now(), "str") for r in store.current(nil=True) if r["attribute"] == call and r["entity"] == pid]
 
     def quotes(on, qs):
         for q in qs or []:
@@ -205,8 +205,12 @@ def record(project, n, call, pid, answer, recorded=None, note=None):
             if str(it.get("text") or "").strip():
                 st.append((ids["theAnswerText"], m, str(it["text"]).strip(), "str"))
             quotes(m, it.get("quotes"))
+        if not made:                              # asked, and it found nothing: Trunky's nil UUID ("known to be absent")
+            st.append((call, pid, store.NIL, "uuid"))
     else:
         text = str(answer.get("answer") or "").strip()
+        if not text:
+            st.append((call, pid, store.NIL, "uuid"))
         if text and not text.startswith("[the model's answer could not be read"):
             h = u()
             st.append((h, call, pid, text, "str"))

@@ -1680,7 +1680,15 @@ const TID = {      // Trunky ids the page writes with (flowm/store.py, flowm/voc
   enumerated: "52f1a174-a1da-4594-9e7e-9e72fca7ba08", enumOption: "eb7d9144-af89-4b89-9958-8bbcc533a6d3", optionCrit: "7d68e971-604f-4639-9bb1-9b2292e05867",
   defined: "650c40e1-7840-4a27-a33c-144ea1a51325", nodeId: "88f4a800-61c8-49d4-ad27-c48d12d52fa4", flowmNode: "f69b4321-0364-4ae4-b81a-5b6b8fa4d794",
   sheetComp: "44eb0fee-07d0-409e-8092-5398aa3df009", note: "29a25e0e-3f32-4787-965e-3ecc917d6fef", pair: "53b34a81-ff0b-494e-b9bb-994ff4d73e85",
-  first: "2818b279-904b-4cc3-884a-3073b8edfe16", next: "4e24372e-d633-4e6d-bee2-f9bf60198ef1" };
+  first: "2818b279-904b-4cc3-884a-3073b8edfe16", next: "4e24372e-d633-4e6d-bee2-f9bf60198ef1",
+  // calls (flowm/calls.py)
+  aCall: "11fd20a7-fd86-483e-b2f0-401c74f00613", instructions: "8a9ec1f7-11cd-46cb-bb38-cdbec00b08e1", model: "bedaf236-bd15-4093-ad71-be3b9acae25f",
+  inputText: "e6e56b95-36fb-4e83-ad41-e2c4fe7d2d75", trueCrit: "838f7a5b-b5c1-4bac-9cee-7d6700b2d757", falseCrit: "ddbd60f4-d69e-4c9b-8bbb-d93ac984b1c7",
+  jevNoul: "aa582fd9-9b2b-4e25-97a6-6e91a926e6fd", jevChoice: "99f69263-c810-4624-bdf9-e9370c5c899d", aChoice: "9c2d418e-18f9-48f5-af28-8eca16defc34",
+  extraction: "c5591fe1-e34e-448a-8147-9dc6d1ef3c25", itemComponent: "e5c0c362-780f-409d-b8b2-b09002f1669d", itemField: "73d3c104-93e4-468e-86f1-49a2ae370c92",
+  fieldInstr: "5dda008b-aaee-4665-8946-f20bb3bea245", fieldOption: "c1d215f2-95ae-41a5-9934-fe6b55492741", quotePolicy: "1584d948-ccc4-4e26-9b56-411e8aecebe5",
+  answerText: "e7978ea0-06b6-47f5-849a-0218daf81600", quote: "56096680-5019-4aa0-9040-dec59e6c51e5", quoteScore: "22580962-230f-469a-8ae6-fc9c715abe06",
+  description: "05d61805-e171-4bdc-a770-3cf2ed75cf44", nil: "00000000-0000-0000-0000-000000000000" };   // nil: asked, found nothing
 const isUid = s => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(s));
 function newUid() {              // crypto.randomUUID needs https; a phone on the LAN has http
   const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
@@ -1743,6 +1751,94 @@ function answersFromStatements(json) {
       }
     } else if (n.kind === "match") {
       for (const r of stmtsUnder(t.attr)) { if (!whole.has(r[2])) continue; const m = at(mine, whole.get(r[2])); (m.links = m.links || []).push([r[2], r[3]]); }
+    }
+  }
+  return out;
+}
+// ---------------- Model answers as statements (refactor step 5) ----------------
+// A Jev or extraction node's answers are statements under its calls (flowm/calls.py): `<call> of <item> is <answer>`.
+// For each paper the node shows the answer of its call written last; it's stale when that call isn't the one the node's
+// text makes now (callKey vs nodeCallKey, as calls.py's call_def and node_def); other calls' answers are its "old" ones.
+// A node with no calls in the statements keeps what runs/latest says.
+const UNNAMED_COMPONENT = "(a component of its own, unnamed)";
+const trimS = v => String(v ?? "").trim();
+function nodeCallKey(n) {        // calls.py jev_def / node_def
+  const d = { instructions: trimS(n.question || n.title), model: modelOf(n) };
+  if (n.kind === "noul") Object.assign(d, { kind: "noul", input: n.input || "title + abstract", true: trimS(n.trueCrit || "yes"), false: trimS(n.falseCrit || "no") });
+  else if (n.kind === "choice") Object.assign(d, { kind: "choice", input: n.input || "title + abstract", choices: (n.options || []).filter(o => trimS(o.name)).map(o => [trimS(o.name), trimS(o.criterion)]) });
+  else Object.assign(d, { kind: "extract", input: n.input || "full text", component: n.multi ? (trimS(n.target) || UNNAMED_COMPONENT) : null,
+    quotes: n.quotes === false ? "no quotes" : "supporting quotes required",
+    fields: n.multi ? (n.itemFields || []).filter(f => trimS(f.name)).map(f => [trimS(f.name), trimS(f.question), (f.options || []).filter(o => trimS(o.name)).map(o => [trimS(o.name), trimS(o.criterion)])]) : [] });
+  return stable(d);
+}
+const callMemo = new Map();      // call -> its key, per statements version
+function callKey(c) {            // calls.py jev_call_def / call_def
+  const k = stmts.version + c; if (callMemo.has(k)) return callMemo.get(k);
+  const one = (e, a) => trimS(oneValue(e, a)), isA = x => stmtsAbout(c).some(r => r[1] === TID.component && r[3] === x);
+  const d = { instructions: one(c, TID.instructions), model: one(c, TID.model), input: one(c, TID.inputText) };
+  if (isA(TID.jevNoul)) Object.assign(d, { kind: "noul", true: one(c, TID.trueCrit), false: one(c, TID.falseCrit) });
+  else if (isA(TID.jevChoice)) Object.assign(d, { kind: "choice", choices: stmtValues(c, TID.aChoice).map(x => [one(x, TID.name), one(x, TID.optionCrit)]) });
+  else { const comp = oneValue(c, TID.itemComponent);
+    Object.assign(d, { kind: "extract", component: comp ? (one(comp, TID.name) || UNNAMED_COMPONENT) : null, quotes: one(c, TID.quotePolicy),
+      fields: stmtsAbout(c).filter(r => r[1] === TID.itemField).map(r => [one(r[3], TID.name), one(r[0], TID.fieldInstr),
+        stmtsAbout(r[0]).filter(o => o[1] === TID.fieldOption).map(o => [trimS(o[3]), one(o[0], TID.optionCrit)])]) }); }
+  const key = stable(d); callMemo.set(k, key); return key;
+}
+function quotesOn(e) { return stmtsAbout(e).filter(r => r[1] === TID.quote).map(r => { const sc = oneValue(r[3], TID.quoteScore);
+  return { quote: oneValue(r[3], TID.description) || "", ...(sc != null ? { score: parseFloat(sc) } : {}) }; }); }
+function answerOf(n, c, e, multi, rows) {   // one call's answer about one item, in runs/latest's shape
+  const at = stmtsAbout(e).filter(r => r[1] === c);
+  if (n.kind === "noul") return at.length ? { noul: parseFloat(at[at.length - 1][3]), confidence: null } : null;
+  if (n.kind === "choice") {
+    const probabilities = {}; let best = null;
+    for (const ch of stmtValues(c, TID.aChoice)) { const v = stmtsAbout(e).filter(r => r[1] === ch).pop(); if (v) probabilities[oneValue(ch, TID.name)] = parseFloat(v[3]); }
+    if (at.length) best = oneValue(at[at.length - 1][3], TID.name);
+    const N = Object.keys(probabilities).length, pb = best != null ? probabilities[best] : null;
+    return best == null && !N ? null : { choice: best, probabilities, confidence: N > 1 && pb != null ? (N * pb - 1) / (N - 1) : null };   // docs.typesafe.ai/confidence
+  }
+  if (multi) {
+    const fields = stmtsAbout(c).filter(r => r[1] === TID.itemField).map(r => [oneValue(r[3], TID.name), r[3]]);
+    return { items: at.filter(r => r[3] !== TID.nil).map(r => { const it = { id: r[3], text: oneValue(r[3], TID.answerText) || "", quotes: quotesOn(r[3]) };
+      for (const [name, attr] of fields) { const v = oneValue(r[3], attr); if (v != null) it[name] = v; } return it; }) };
+  }
+  const last = at[at.length - 1];
+  return last ? { answer: last[3] === TID.nil ? "" : last[3], quotes: quotesOn(last[0]) } : null;
+}
+function callsOfNode(n) { const node = (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2]; return node ? stmtValues(node, TID.aCall) : []; }
+function resultsFromStatements() {   // {paper: {node: answer}} for model nodes whose calls are in the statements
+  const out = {}; if (!stmts || !flow || !run) return out;
+  const order = stmts.order || (stmts.order = new Map(stmts.rows.map((r, i) => [r[0], i])));
+  const papers = new Set((run.papers || []).map(p => p.id)), whole = new Map();
+  for (const r of stmts.rows) if (r[4] === "uuid" && papers.has(r[2]) && !whole.has(r[3])) whole.set(r[3], r[2]);   // an extraction's item -> its paper
+  for (const r of stmtsUnder(TID.first)) if (papers.has(r[3]) && isPairItem(r[2]) && !whole.has(r[2])) whole.set(r[2], r[3]);   // a pair -> its first paper
+  const label = new Map();       // pair/Fill items' text, from run bookkeeping (computed, not answered)
+  for (const res of Object.values((runRaw && runRaw.results) || {})) for (const a of Object.values(res || {})) for (const it of Array.isArray(a && a.items) ? a.items : []) if (it && it.id) label.set(it.id, it.pair || it.text);
+  for (const n of flow.nodes) {
+    if (!["noul", "choice", "extract"].includes(n.kind)) continue;
+    const node = (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2], calls = node ? stmtValues(node, TID.aCall) : [];
+    if (!calls.length) continue;
+    const now = nodeCallKey(n), sigNow = nodeSig(n), multi = n.kind === "extract" && !!n.multi;
+    const byPaper = new Map();   // paper -> [{call, e, i}] answers about it or its parts
+    for (const c of calls) for (const r of stmtsUnder(c)) { const p = papers.has(r[2]) ? r[2] : whole.get(r[2]); if (!p) continue;
+      const xs = byPaper.get(p) || (byPaper.set(p, []), byPaper.get(p)); xs.push({ c, e: r[2], i: order.get(r[0]) ?? 0 }); }
+    for (const [p, xs] of byPaper) {
+      const last = xs.reduce((a, b) => b.i > a.i ? b : a), c = last.c, ofPart = last.e !== p;
+      const base = { input: oneValue(c, TID.inputText) || "", sig: callKey(c) === now ? sigNow : "call:" + c, ...(n.kind === "extract" ? { call: c } : {}) };
+      let a;
+      if (ofPart && n.kind !== "extract") {   // asked of each answer (or pair): one answer per item, in the order written
+        const seen = new Set(), per = [];
+        for (const x of xs.filter(x => x.c === c && x.e !== p).sort((u, v) => u.i - v.i)) { if (seen.has(x.e)) continue; seen.add(x.e);
+          const v = answerOf(n, c, x.e); if (!v) continue;
+          const f = oneValue(x.e, TID.first), nx = oneValue(x.e, TID.next);
+          per.push({ ...v, text: label.get(x.e) ?? oneValue(x.e, TID.answerText) ?? "", id: x.e, ...(f && nx ? { first: f, next: nx } : {}) }); }
+        a = { perItem: per, noul: n.kind === "noul" ? Math.max(0, ...per.map(x => x.noul || 0)) : null };
+      } else a = answerOf(n, c, p, multi);
+      if (!a) continue;
+      if (n.kind === "extract") {    // the other calls' answers here: the "old" port
+        const olds = calls.filter(o => o !== c && xs.some(x => x.c === o)).map(o => ({ call: o, ...answerOf(n, o, p, multi) }));
+        a.old = olds;
+      }
+      (out[p] = out[p] || {})[n.id] = { ...base, ...a };
     }
   }
   return out;
@@ -3100,6 +3196,12 @@ function remerge() {             // results = the run's answers, plus yours from
   setsStale();
   if (!runRaw) { run = null; return; }
   run = { ...runRaw, results: { ...(runRaw.results || {}) } };
+  if (window.LOCAL_MODE && stmts) {  // model answers from statements; nodes without calls there keep runs/latest's
+    const asked = resultsFromStatements(), withCalls = new Set(Object.values(asked).flatMap(Object.keys));
+    for (const n of flow ? flow.nodes : []) if (["noul", "choice", "extract"].includes(n.kind) && callsOfNode(n).length) withCalls.add(n.id);
+    for (const pid of Object.keys(run.results)) { const r = { ...run.results[pid] }; for (const nid of withCalls) delete r[nid]; run.results[pid] = r; }
+    for (const [pid, r] of Object.entries(asked)) run.results[pid] = { ...(run.results[pid] || {}), ...r };
+  }
   for (const [nid, by] of Object.entries(manualAns || {})) for (const [pid, a] of Object.entries(by || {})) {
     if (!a || a.status === "converting") continue;
     run.results[pid] = { ...(run.results[pid] || {}), [nid]: { manual: true, ...a } };

@@ -362,8 +362,14 @@ def results(a, store, vocab):
                     for it in x.get("items") or []:
                         if it.get("id") and it.get("text"):
                             item_of.setdefault((pid, str(it["text"]).strip()), it["id"])
-                    if x.get("call"):
-                        continue                       # calls.py wrote it
+                    if x.get("call"):                  # calls.py wrote it; an empty answer it didn't: write nil
+                        empty = not (x.get("items") if n.get("multi") else str(x.get("answer") or "").strip())
+                        if a.write and empty and not any(r["attribute"] == x["call"] and r["entity"] == pid for r in store.current(nil=True)):
+                            store.write(p["name"] and store.project(p["name"])["set"], [(x["call"], pid, store.NIL, "uuid")],
+                                        f"FlowM: {n.get('code') or n['id']} found nothing; moved from runs/latest by tools/migrate.py.",
+                                        recorded=utc((lat.get("paperRanAt") or {}).get(pid) or lat.get("ranAt")))
+                            bump(count, "empty answers (nil)")
+                        continue
                 m = n if runner.sig(n) == x["sig"] else version(n["id"], x["sig"])
                 if not m:
                     bump(skipped, f"{n.get('code')} ({n['id']}): asked with wording no longer known"); continue
@@ -375,11 +381,11 @@ def results(a, store, vocab):
                     if m is not n:
                         bump(skipped, f"{n.get('code')}: an extraction asked with older wording"); continue
                     call = C.call_for(p["name"], n)
-                    rows = store.current()
+                    rows = store.current(nil=True)
                     have = [r["value"] for r in rows if r["attribute"] == call and r["entity"] == pid]
                     if have:                           # moved already: its items, for the per-item answers below
                         texts = {r["entity"]: r["value"].strip() for r in rows if r["attribute"] == C.KNOWN["theAnswerText"] and r["entity"] in set(have)}
-                        for mid in have:
+                        for mid in [h for h in have if h != store.NIL]:
                             item_of.setdefault((pid, texts.get(mid, "")), mid)
                         continue
                     made = C.record(p["name"], n, call, pid, x, recorded=when, note=note)

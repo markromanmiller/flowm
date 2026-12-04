@@ -119,10 +119,20 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     earlier one if the text goes back to it; theLastRunCall: the one last asked). A paper not yet asked with the current
     call shows its earlier call's answer, marked stale, as today. The runner should reuse an answer a shared call already
     has, whichever project asked it (today it reuses only its own runs/latest).
-  - For step 5: an extraction that found nothing writes nothing today, so "asked, nothing" looks like "not asked".
-    Trunky's nil UUID records a value known to be absent; the reader will need to see it (`read_current` drops it).
   - Kept as today, to change in step 6 with the new drawing: an Or (and other union nodes) passes papers, not the items
     that came in; under the grammar its type would be `T or T`. `unitOf()` (the card's unit label) is unchanged.
+
+- **Step 5a**: the page reads model answers from statements (`resultsFromStatements()`): for each Jev or extraction node
+  with calls, each paper shows the answer of the call written last about it or its parts; it's stale when that call's
+  definition (`callKey()`, as calls.py's `call_def`) isn't the one the node's text makes now (`nodeCallKey()`, as
+  `node_def`); an extraction's other calls are its "old" answers. Per-item answers come back in the order written; a pair
+  item's text still comes from runs/latest (it's computed, not answered). A node with no calls keeps runs/latest's.
+  - An extraction that found nothing now writes Trunky's nil UUID (`<call> of <paper> is nil`): calls.py for new runs,
+    `migrate.py results` for stored ones (one, in ismar). `store.current()` drops nil unless asked (`nil=True`); the
+    page's statements keep it, and include everything under the project's calls.
+  - Checked on the migrated copy: same snapshot as reading runs/latest, except the extraction items moved by the
+    migration (they have ids now), which also makes triads-xr's M5 board show its 2 items (master skipped items with no
+    id). Write test and smoke test pass.
 
 ## Why this order
 

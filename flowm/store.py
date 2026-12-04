@@ -55,20 +55,21 @@ def _key():
     return tuple((f.name, f.stat().st_mtime_ns) for f in fs)
 
 
-def current():
-    """All current statements, as dicts (plus "set": the file name). Cached until a set file changes."""
+def current(nil=False):
+    """All current statements, as dicts (plus "set": the file name). Cached until a set file changes. nil: keep the
+    statements whose value is Trunky's nil UUID ("known to be absent": a question asked that found nothing)."""
     k = _key()
-    if _cache["key"] == k and not (_cache.get("expires") and _time(_cache["expires"]) <= dt.datetime.now(dt.timezone.utc)):
-        return _cache["rows"]
-    cur = read_current(_files())
-    _cache.update(key=k, rows=cur, expires=min(_FUTURE, key=_time) if _FUTURE else None)
-    return cur
+    if not (_cache["key"] == k and not (_cache.get("expires") and _time(_cache["expires"]) <= dt.datetime.now(dt.timezone.utc))):
+        every = read_current(_files())
+        _cache.update(key=k, every=every, rows=[r for r in every if r["value"] != NIL],
+                      expires=min(_FUTURE, key=_time) if _FUTURE else None)
+    return _cache["every"] if nil else _cache["rows"]
 
 
 def read_current(files):
     """The current view of any set files (also a Trunky instance's sets/): every row, minus rows replaced or retracted
-    (aReplacement, anErratum), rows whose theRemovalTime has passed, and empty values (Trunky's nil UUID included: it
-    records that a value is known to be absent)."""
+    (aReplacement, anErratum), rows whose theRemovalTime has passed, and empty values. current() also drops Trunky's
+    nil UUID, which records that a value is known to be absent, unless asked to keep it."""
     rows = []
     for f in files:
         with open(f, newline="", encoding="utf-8") as fh:
@@ -80,11 +81,13 @@ def read_current(files):
     when = {r["handle"]: _time(r["value"]) for r in rows if r["attribute"] == REMOVAL}
     gone |= {r["entity"] for r in rows if r["attribute"] == REMOVAL and when[r["handle"]] <= now}
     _FUTURE[:] = [t.isoformat() for t in when.values() if t > now]      # current() reads again when one passes
-    return [r for r in rows if r["handle"] not in gone and (r.get("value") or "") not in ("", NIL)]
+    return [r for r in rows if r["handle"] not in gone and (r.get("value") or "") != ""]
 
 
 FLOWM_NODE_ID = "88f4a800-61c8-49d4-ad27-c48d12d52fa4"     # theFlowMNodeID ("<project>/<node id>")
 DEFINED_TERM = "650c40e1-7840-4a27-a33c-144ea1a51325"      # aDefinedTerm (FlowMNode -> an attribute or component it defines)
+A_CALL = "11fd20a7-fd86-483e-b2f0-401c74f00613"            # aCall (FlowMNode -> a call it has made)
+A_CHOICE = "9c2d418e-18f9-48f5-af28-8eca16defc34"          # aChoice (JevChoiceCall -> one of its options)
 
 
 def project_statements(name):
@@ -95,13 +98,15 @@ def project_statements(name):
     p = project(name)
     if not p:
         return []
-    rows = current()
+    rows = current(nil=True)
     by_ent, order = {}, {}
     for i, r in enumerate(rows):
         by_ent.setdefault(r["entity"], []).append(r)
         order.setdefault(r["handle"], i)
     mine = [r["entity"] for r in rows if r["attribute"] == FLOWM_NODE_ID and r["value"].startswith(name + "/")]
     defined = {r["value"] for n in mine for r in by_ent.get(n, ()) if r["attribute"] == DEFINED_TERM}
+    calls = {r["value"] for n in mine for r in by_ent.get(n, ()) if r["attribute"] == A_CALL}
+    defined |= calls | {r["value"] for c in calls for r in by_ent.get(c, ()) if r["attribute"] == A_CHOICE}   # answers under them
     # what nothing points to: the items of components the nodes define (a Sheet's rows), and what their attributes are about
     start = [p["review"]] + mine + [r["entity"] for r in rows if r["attribute"] in defined or (r["attribute"] == COMPONENT and r["value"] in defined)]
     seen, front, out, done = set(start), list(start), [], set()
