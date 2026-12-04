@@ -782,6 +782,7 @@ def main():
             carry the earlier answers (of other calls) in "old"."""
             try:
                 if n["id"] not in call_of:
+                    n["_input"] = C.input_desc(source_of(n), nodes, PROJECT)   # what it reads, in the call's definition
                     call_of[n["id"]] = C.call_for(PROJECT, n)
                 call = call_of[n["id"]]
                 made = C.record(PROJECT, n, call, p["id"], a)
@@ -803,6 +804,7 @@ def main():
                 return
             try:
                 if n["id"] not in call_of:
+                    n["_input"] = C.input_desc(source_of(n), nodes, PROJECT)
                     call_of[n["id"]] = C.jev_call_for(PROJECT, n)
                 C.record_jev(PROJECT, n, call_of[n["id"]], answers)
             except Exception as ex:                         # the answer still counts; the statements didn't get written

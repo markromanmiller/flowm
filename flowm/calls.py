@@ -88,11 +88,66 @@ def shared(rows, component, same):
     return next((r["entity"] for r in rows if r["attribute"] == store.COMPONENT and r["value"] == component and same(r["entity"])), None)
 
 
+def source_of(nodes, edges, n):
+    """What a question reads (runner.py source_of; askInput() in flow.html): ("paper", input), ("concat", id),
+    ("fill", id), ("attr", id), ("attritems", id), ("items" | "olditems", extraction id). edges: with route points
+    collapsed (routes.through) and inactive nodes' edges dropped."""
+    ins = [(e, nodes[e["from"]]) for e in edges if e["to"] == n["id"] and e["from"] in nodes]
+    jev = n["kind"] in ("noul", "choice")
+    multi = lambda m, e: m["kind"] == "extract" and m.get("multi") and e.get("port") in ("answered", "old")
+
+    def match_src(mid):
+        return next((e["from"] for e in edges if e["to"] == mid and e["from"] in nodes and multi(nodes[e["from"]], e)), None)
+
+    def attr_items(aid):
+        for e in edges:
+            if e["to"] == aid and e["from"] in nodes:
+                m = nodes[e["from"]]
+                if multi(m, e) or (m["kind"] == "match" and match_src(m["id"])):
+                    return True
+        return False
+    for kind in ("concat", "fill", "attr"):
+        e = next((e for e, m in ins if m["kind"] == kind), None)
+        if e and (kind != "fill" or jev):
+            return ("attritems" if kind == "attr" and jev and attr_items(e["from"]) else kind, e["from"])
+    e = next((e for e, m in ins if jev and multi(m, e)), None)
+    if e:
+        return ("items" if e["port"] == "answered" else "olditems", e["from"])
+    mm = next((m["id"] for e, m in ins if jev and m["kind"] == "match" and match_src(m["id"])), None)
+    if mm:
+        return ("items", match_src(mm))
+    return ("paper", n.get("input") or ("full text" if n["kind"] == "extract" else "title + abstract"))
+
+
+def input_desc(src, nodes, project):
+    """A call's theInputText: what its question reads. The same in every project where the text is (a paper's text, an
+    attribute, each answer of an extraction); tied to the node that builds it where the text depends on the flow (a
+    Concatenate or Fill node), so two projects never share a call that reads different text. inputDesc() in flow.html."""
+    kind, key = src
+    return {"paper": lambda: key, "attr": lambda: f"the attribute {nodes[key].get('attribute')}",
+            "attritems": lambda: f"the attribute {nodes[key].get('attribute')} of each answer", "items": lambda: "each answer",
+            "olditems": lambda: "each old answer", "concat": lambda: f"concatenated at {project}/{key}",
+            "fill": lambda: f"filled in at {project}/{key}"}[kind]()
+
+
+def with_inputs(flow, project):
+    """The flow's active nodes by id, each question given "_input" (input_desc), as node_def and jev_def read it."""
+    from . import routes
+    nodes = {n["id"]: dict(n) for n in flow.get("nodes", []) if not n.get("inactive")}
+    edges = [e for e in flow.get("edges", []) if e["from"] in nodes and e["to"] in nodes]
+    edges = routes.through(list(nodes.values()), edges)
+    real = {k: n for k, n in nodes.items() if n.get("kind") != "route"}
+    for n in real.values():
+        if n["kind"] in ("noul", "choice", "extract"):
+            n["_input"] = input_desc(source_of(real, edges, n), real, project)
+    return real
+
+
 def node_def(n):
     """What a call of this node would be, in the terms call_def reads back from the statements."""
     multi = bool(n.get("multi"))
     return {"instructions": str(n.get("question") or n.get("title") or "").strip(), "model": config.model_of(n),
-            "input": n.get("input") or "full text",
+            "input": n.get("_input") or n.get("input") or "full text",
             "component": (str(n.get("target") or "").strip() or UNNAMED) if multi else None,
             "quotes": "no quotes" if n.get("quotes") is False else "supporting quotes required",
             "fields": [(f["name"].strip(), str(f.get("question") or "").strip(),
@@ -246,7 +301,7 @@ def record(project, n, call, pid, answer, recorded=None, note=None, digest=None)
 def jev_def(n):
     """What a Jev call of this node would be, in the terms jev_call_def reads back."""
     d = {"kind": n["kind"], "instructions": str(n.get("question") or n.get("title") or "").strip(), "model": config.model_of(n),
-         "input": n.get("input") or "title + abstract"}
+         "input": n.get("_input") or n.get("input") or "title + abstract"}
     if n["kind"] == "noul":
         d.update(true=str(n.get("trueCrit") or "yes").strip(), false=str(n.get("falseCrit") or "no").strip())
     else:

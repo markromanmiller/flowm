@@ -81,7 +81,7 @@ def main():
     docs = config.PROJECTS / project / "docs"
     flow = json.loads((docs / "flows__flow.json").read_text())
     flow = flow.get("data", flow)
-    nodes = {n["id"]: n for n in flow.get("nodes", []) if not n.get("inactive")}
+    nodes = C.with_inputs(flow, project)                      # each question's "_input": what its call reads
     for n in nodes.values():                                  # an empty Model field: this FlowM's default
         if n["kind"] in JEV + EXTRACT:
             n["model"] = config.model_of(n)

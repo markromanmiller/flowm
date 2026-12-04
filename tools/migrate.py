@@ -343,6 +343,10 @@ def results(a, store, vocab):
         for n in nodes.values():
             if n["kind"] in runner.ASKED_WITH:
                 n["model"] = store.config.model_of(n)           # as the runner resolves it before taking signatures
+        reads = C.with_inputs({**flow, "nodes": [{**n, "inactive": False} for n in flow.get("nodes", [])]}, p["name"])
+        for n in nodes.values():                       # what each question reads, in its call's definition
+            if "_input" in reads.get(n["id"], {}):
+                n["_input"] = reads[n["id"]]["_input"]
         history = sorted((pdir / "history").glob("flow-*.json")) if (pdir / "history").exists() else []
         older = {}                                     # (node id, sig) -> that version of the node, from history
 
@@ -356,7 +360,7 @@ def results(a, store, vocab):
                         continue
                     m = next((x for x in h.get("nodes", []) if x.get("id") == nid), None)
                     if m:
-                        m = {**m, "model": store.config.model_of(m)}
+                        m = {**m, "model": store.config.model_of(m), **({"_input": nodes[nid]["_input"]} if "_input" in nodes.get(nid, {}) else {})}
                         if runner.sig(m) == sig:
                             older[(nid, sig)] = m; break
             return older[(nid, sig)]

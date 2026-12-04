@@ -149,6 +149,23 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     human-duplex 7), the executor skips it. Real calls on a copy: two (one Jev call for two questions, one extraction),
     $0.00008; the same asks again make none.
 
+- **Step 5c**: the page plans runs (`askRound()`): for each paper in the run, every question in scope that the paper
+  reaches gets an ask with the text it reads (paper text by name; a Concatenate node's joined answers, an Attribute
+  node's values, each answer's state, built as the runner built them, so their digests match); Jev questions on the
+  paper's text it doesn't reach ride along. An ask whose text depends on a question still to be asked (or a reached
+  question below one, whose gate may change) waits for a later round. Each round goes to the executor; when its status
+  comes back done, the page reads the new statements and plans the next round, until one has nothing new (at most 8).
+  `runs/plan` (written by the page) holds the run between rounds, so any open page continues it; with none open, it
+  waits. A run reaching Pairs, Fill or Embed still goes to the old runner (step 5d).
+  - **A call's input says what its question reads** (calls.py `input_desc`, `inputDesc()` in the page): the paper text
+    (the Input field, as before), `the attribute <id>`, `each answer`, or, for a Concatenate or Fill node's text,
+    `concatenated at <project>/<node>`. three-body-problem's N18 reads an Attribute node (theAbstract) while triads-xr's
+    reads the title and abstract: they had one shared call, so each project's answers replaced the other's.
+  - Checked, no calls: planning a whole run on each migrated project, the executor would ask only what was never asked
+    (one new paper, and triads-xr's N19 extraction, never run). Same snapshot as `before` but the accepted differences.
+    Real calls on a copy, one paper of triads-xr, every node: round 1 one Jev call (N1, N18, with N3 and N5 riding)
+    and N19; round 2 the four extractions N1's answer let through, in one call; round 3 nothing: 3 calls, $0.00045.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same

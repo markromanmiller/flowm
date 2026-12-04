@@ -25,7 +25,7 @@ if __package__ in (None, ""):
 from . import answers, arxiv, config, fulltext, routes, store  # noqa: E402
 
 FLOW = "flows/flow"
-ALLOWED = {FLOW, "flows/additions", "runs/latest", "runs/request", "runs/status", "manual/answers"}
+ALLOWED = {FLOW, "flows/additions", "runs/latest", "runs/request", "runs/status", "runs/plan", "manual/answers"}
 LOCK = threading.Lock()
 RUNS = queue.Queue()
 PENDING = []          # requested runs not started yet, oldest first (shown on the page; removable while waiting)
