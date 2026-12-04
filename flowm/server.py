@@ -326,6 +326,12 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "runs/latest" and not doc_file(path, pr).exists():
                     refresh_papers(pr)                 # a new project: its paper list, before any run
                 return self.send(200, json.dumps(read_doc(path, pr)))
+        if u.path == "/api/statements":                # the statements the page reads (store.project_statements)
+            v = store.version()
+            if self.arg("version") == v:
+                return self.send(200, json.dumps({"same": True, "version": v}))
+            meta = store.project(pr) or {}
+            return self.send(200, json.dumps({"version": v, "set": meta.get("set"), "statements": store.project_statements(pr)}))
         if u.path == "/api/embeddings":                # an Embed node's similarity doc, written by the runner
             nid = self.arg("node")
             f = project_dir(pr) / "docs" / f"embeddings__{nid}.json"
@@ -434,7 +440,9 @@ class Handler(BaseHTTPRequestHandler):
         POST /api/match (PDF body)           keep the PDF in data/pdfs/inbox and say which paper it looks like
         POST /api/upload?paper=&node=[&token=]   file a PDF under a paper (body, or a kept one by token); text it
         POST /api/oadata/fetch?node=         OpenAlex data node: every paper's citation count and dates, fetched fresh
-        POST /api/arxiv?node= {papers: [ids]}  fetch those papers' PDFs from arXiv and text them (Full text node)"""
+        POST /api/arxiv?node= {papers: [ids]}  fetch those papers' PDFs from arXiv and text them (Full text node)
+        POST /api/statements {statements: [[attribute, entity, value, value_type] or [handle, ...]], note}   append to the
+                                             project's set (one ProvenanceInfo for the batch); returns the handles"""
         u = urlparse(self.path)
         if u.path == "/api/projects/new":
             return self.new_project()
@@ -477,6 +485,8 @@ class Handler(BaseHTTPRequestHandler):
             pid = got["id"]
             p = next(x for x in ps if x["id"] == pid)
             return self.send(200, json.dumps({"ok": True, "paper": {"id": pid, "title": p["title"]}, "number": len(ps), "found": got}))
+        if u.path == "/api/statements":                # append statements to the project's set, with provenance
+            return self.write_statements(pr)
         if u.path == "/api/queue/remove":
             at = self.arg("at")
             with LOCK:
@@ -615,6 +625,27 @@ class Handler(BaseHTTPRequestHandler):
             write_doc("flows/flow", flow, name)
             refresh_papers(name)
         return self.send(200, json.dumps({"ok": True, "project": name, "title": meta["title"]}))
+
+    def write_statements(self, pr):
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            return self.send(400, '{"error": "send JSON"}')
+        sts, note = body.get("statements"), str(body.get("note") or "").strip()
+        uid = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        if not isinstance(sts, list) or not sts or len(sts) > 5000 or not note:
+            return self.send(400, '{"error": "send 1 to 5000 statements and a note"}')
+        rows = []
+        for st in sts:
+            if not isinstance(st, list) or len(st) not in (4, 5) or not all(isinstance(x, str) for x in st):
+                return self.send(400, '{"error": "each statement: [attribute, entity, value, value_type], or with a handle first"}')
+            *ids, v, t = st
+            if t not in ("str", "uuid") or not all(uid.fullmatch(x) for x in ids) or (t == "uuid" and not uid.fullmatch(v)):
+                return self.send(400, json.dumps({"error": "ids must be UUIDs; value_type str or uuid", "statement": st}))
+            rows.append(tuple(st))
+        meta = store.project(pr) or {}
+        handles = store.write(meta.get("set") or f"{pr}.csv", rows, note[:500])
+        return self.send(200, json.dumps({"handles": handles, "version": store.version()}))
 
     def do_PUT(self):
         path, pr = self.doc_path(), self.project()

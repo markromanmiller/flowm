@@ -52,6 +52,12 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   the sets upstream (`itemsOn()`, `rowUnits()` read them); each wire has a grammar type (`wireType()`: component, `▹`,
   `×`), and `edgeGrain()` is a view of it for drawing. Same sets, card text and wires as master on all eight projects.
   - `before` is master plus the Map card fix (f757a3f): master itself crashed drawing any project with a Map node.
+- **Step 3**: `GET /api/statements` serves what a project's page needs (everything reachable from its review item and
+  its FlowM nodes, without provenance, each statement once: 0.1 to 1.6 MB per project); `POST /api/statements` appends
+  to the project's set with one ProvenanceInfo per batch, validating ids. The page loads them (`loadStatements()`,
+  refetched only when the store's version changes) and can write (`writeStatements()`); nothing reads them yet.
+  `flowm/vocab.py` holds the new terms' ids and writes the vocabulary (`python3 -m flowm.vocab --write`, rerunnable):
+  tried on a scratch copy of the frozen data; the live data gets it with step 4's migration.
   - Kept as today, to change in step 6 with the new drawing: an Or (and other union nodes) passes papers, not the items
     that came in; under the grammar its type would be `T or T`. `unitOf()` (the card's unit label) is unchanged.
 

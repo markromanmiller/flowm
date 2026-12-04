@@ -78,6 +78,42 @@ def read_current(files):
     return [r for r in rows if r["handle"] not in gone and (r.get("value") or "") not in ("", NIL)]
 
 
+FLOWM_NODE_ID = "88f4a800-61c8-49d4-ad27-c48d12d52fa4"     # theFlowMNodeID ("<project>/<node id>")
+
+
+def project_statements(name):
+    """The current statements a project's page needs: everything reachable from its review item and its FlowM nodes,
+    following attributes, item values and handles (statements about statements), without provenance, each statement
+    once. Rows are [handle, attribute, entity, value, value_type, set] (the first set it was found in)."""
+    p = project(name)
+    if not p:
+        return []
+    rows = current()
+    by_ent = {}
+    for r in rows:
+        by_ent.setdefault(r["entity"], []).append(r)
+    start = [p["review"]] + [r["entity"] for r in rows if r["attribute"] == FLOWM_NODE_ID and r["value"].startswith(name + "/")]
+    seen, front, out, done = set(start), list(start), [], set()
+    while front:
+        nxt = []
+        for e in front:
+            for r in by_ent.get(e, ()):
+                if r["attribute"] == PROVENANCE or r["handle"] in done:     # imported sets can repeat a statement
+                    continue
+                done.add(r["handle"])
+                out.append([r["handle"], r["attribute"], r["entity"], r["value"], r["value_type"], r["set"]])
+                for x in (r["attribute"], r["value"] if r["value_type"] == "uuid" else None, r["handle"]):
+                    if x and x not in seen:
+                        seen.add(x); nxt.append(x)
+        front = nxt
+    return out
+
+
+def version():
+    """Changes whenever a set file does."""
+    return __import__("hashlib").sha1(repr(_key()).encode()).hexdigest()[:16]
+
+
 def names():
     out = {}
     for r in current():

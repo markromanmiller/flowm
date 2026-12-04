@@ -1,0 +1,149 @@
+"""FlowM's Trunky vocabulary for the generic refactor (docs/design/trunky-vocabulary.md), and the writes that put it in
+data/sets/flowm-vocabulary.csv.
+
+    python3 -m flowm.vocab            # what would be written
+    python3 -m flowm.vocab --write    # write it (only what isn't there yet; safe to run again)
+
+New terms get fixed ids here, so code can name them. Changes to existing terms are replacements (aReplacement of the
+old statement's handle is the new one), so the old name or intention stays recoverable. Terms that come from Trunky
+itself are copied with Trunky's ids. Every UUID FlowM's code hardcodes is listed as aReferencedUUID of FLOWM_CODE.
+"""
+import re, sys
+
+from . import config, store
+
+SET = "flowm-vocabulary.csv"
+INTENT = "9ca34038-1a65-4ede-88c5-1492ab4bc249"            # theIntention
+SLOT_REQ = "24762266-9337-4930-b88c-55b6af4e7642"          # aRequiredSlot
+SLOT_OPT = "e8d0e88d-a8ea-4612-8e8c-a4be732d1a93"          # anOptionalSlot
+REFERENCED = "9084efd2-1fcf-492e-9ec1-63ef91691f47"        # aReferencedUUID
+ENUMERATED = "52f1a174-a1da-4594-9e7e-9e72fca7ba08"        # EnumeratedOptions
+ENUM_OPTION = "eb7d9144-af89-4b89-9958-8bbcc533a6d3"       # anEnumeratedOption
+FLOWM_QUESTION = "1a7ca18c-b2d0-44b7-ad2a-176ab4985e7b"
+FLOWM_PAIR = "53b34a81-ff0b-494e-b9bb-994ff4d73e85"
+OPTION_CRITERION = "7d68e971-604f-4639-9bb1-9b2292e05867"
+INSTRUCTIONS = "8a9ec1f7-11cd-46cb-bb38-cdbec00b08e1"      # theInstructions
+MODEL = "bedaf236-bd15-4093-ad71-be3b9acae25f"             # theModel
+INPUT_TEXT = "e6e56b95-36fb-4e83-ad41-e2c4fe7d2d75"        # theInputText (was theInputSection)
+
+# New with the refactor
+FLOWM_SHEET_COMPONENT = "44eb0fee-07d0-409e-8092-5398aa3df009"
+JEV_CHOICE_CALL = "99f69263-c810-4624-bdf9-e9370c5c899d"
+JEV_CHOICE_CALL_CHOICE = "c409c712-9830-4bd7-9148-ca682fb75847"
+A_CHOICE = "9c2d418e-18f9-48f5-af28-8eca16defc34"
+FLOWM_CODE = "39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e"
+
+NEW = [   # (id, name, intention)
+    (FLOWM_SHEET_COMPONENT, "FlowMSheetComponent",
+     "Tags a component made by a FlowM Sheet node for its own rows: a Sheet that has rows of its own gets one such "
+     "component (unnamed until named), linked to the Sheet's FlowMNode, and every row carries it (aComponent). Its "
+     "columns are attributes and its cells are values."),
+    (JEV_CHOICE_CALL, "JevChoiceCall",
+     "Tags an entity as one Jev 'choice' question: the exact question sent to a Jev model, carrying everything needed to "
+     "re-ask it. Used as an attribute: `<call> of <item> is <choice>` records the option Jev rated most likely. Each of "
+     "its options (aChoice, a JevChoiceCallChoice) is the attribute of that option's probability: "
+     "`<choice> of <item> is <probability>` (0-1). Rewording the question or renaming an option makes a new call."),
+    (JEV_CHOICE_CALL_CHOICE, "JevChoiceCallChoice",
+     "One option of a JevChoiceCall. Its theName is the option name sent to Jev, verbatim; theOptionCriterion, if any, "
+     "is the criterion sent with it. Used as an attribute: `<choice> of <item> is <probability>` (0-1)."),
+    (A_CHOICE, "aChoice", "Placed on a JevChoiceCall: one of its options (a JevChoiceCallChoice). One statement per option."),
+    (FLOWM_CODE, "FlowM's code",
+     "FlowM's source code (flowm/*.py, web/flow.html, tools/). Every UUID it hardcodes is listed as aReferencedUUID of "
+     "this item, so a data steward can find where an item is used."),
+]
+SLOTS = [   # (component, slot kind, attribute): by id, never by name (names change and needn't be unique)
+    (JEV_CHOICE_CALL, SLOT_REQ, INSTRUCTIONS), (JEV_CHOICE_CALL, SLOT_REQ, MODEL),
+    (JEV_CHOICE_CALL, SLOT_REQ, INPUT_TEXT), (JEV_CHOICE_CALL, SLOT_REQ, A_CHOICE),
+    (JEV_CHOICE_CALL_CHOICE, SLOT_REQ, store.NAME), (JEV_CHOICE_CALL_CHOICE, SLOT_OPT, OPTION_CRITERION),
+]
+COMPONENTS = [(JEV_CHOICE_CALL, FLOWM_QUESTION)]   # aComponent of x is y
+COPIED = [   # Trunky's own terms, copied with Trunky's ids (the intention as Trunky has it, or widened where noted)
+    (ENUMERATED, "EnumeratedOptions", "Tags an attribute as having a fixed, closed set of allowed values, enumerated via "
+     "anEnumeratedOption -- as opposed to free text. A value not among the listed options should be treated as "
+     "invalid/unexpected."),
+    (ENUM_OPTION, "anEnumeratedOption", "One allowed value for an attribute tagged aComponent=EnumeratedOptions: a string, "
+     "or an item (an option with a name and, optionally, theOptionCriterion of its own). Multi-valued -- one row per "
+     "option. (Widened by FlowM from Trunky's, which names strings only.)"),
+    ("8a707bcb-7ff7-488f-b7e3-b1679f823c95", "aDesirableSlot", "Declares that entities carrying a given component are "
+     "expected to have at least one statement using the given attribute; absence is worth a warning, not an error, and "
+     "signals data worth completing."),
+    (REFERENCED, "aReferencedUUID", "Declares that a document or piece of code hardcodes the given UUID because that's "
+     "the shape best to operate on. Lets a data steward find every place an item is used -- useful for keeping items up "
+     "to date, or seeing how an item is used in context."),
+    ("838f7a5b-b5c1-4bac-9cee-7d6700b2d757", "theTrueCriterion", "The text passed to Jev as the noul question's "
+     "`criteria.true` field, verbatim: what counts as a yes."),
+    ("ddbd60f4-d69e-4c9b-8bbb-d93ac984b1c7", "theFalseCriterion", "The text passed to Jev as the noul question's "
+     "`criteria.false` field, verbatim: what counts as a no."),
+]
+RENAMES = [(INPUT_TEXT, "theInputText")]   # (item, new name)
+INTENTIONS = [   # (item, widened intention): replaces the current one
+    (INPUT_TEXT,
+     "What the model read as its input: the attribute whose values were sent (by its UUID), or the StringFormat template "
+     "that composed the text (verbatim). The same question asked of different text is a different call, because its "
+     "answers are not comparable. (Earlier calls name a part of a paper, e.g. title + abstract or full text.)"),
+    (FLOWM_PAIR,
+     "An ordered pair of two items, made by a FlowM Join or Pairs node: theFirst, then theNext. The same two the other "
+     "way round are another pair. Virtual until something is said about it, and written then, its definition in the "
+     "same batch. Before writing one, look for an existing pair with the same theFirst and theNext."),
+    (FLOWM_QUESTION,
+     "Tags a component whose items are questions FlowM asks of items (papers, or anything else). Each such item is a "
+     "call, used as an attribute of its answers: `<call> of <item> is <answer>`. A call may list further items that are "
+     "attributes too (a JevChoiceCall's choices)."),
+    (OPTION_CRITERION,
+     "What counts as an option, verbatim: placed on the option's own item (a JevChoiceCallChoice, an enumerated option), "
+     "or, in earlier extraction calls, on an aFieldOption statement (by its handle)."),
+]
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def code_uuids():
+    files = [*config.ROOT.glob("flowm/*.py"), config.ROOT / "web" / "flow.html", *config.ROOT.glob("tools/*.py")]
+    return sorted({u for f in files if f.exists() for u in UUID.findall(f.read_text())})
+
+
+def plan():
+    """[(attribute, entity, value, value_type) or 5-tuples], and a description of each part."""
+    rows = store.current()
+    has = lambda a, e, v=None: any(r["attribute"] == a and r["entity"] == e and (v is None or r["value"] == v) for r in rows)
+    cur = lambda a, e: next((r for r in rows if r["attribute"] == a and r["entity"] == e), None)
+    out, said = [], []
+    for i, n, t in NEW + COPIED:
+        if not has(store.NAME, i):
+            out += [(store.NAME, i, n, "str"), (INTENT, i, t, "str")]; said.append(f"term {n}")
+    for c, kind, a in SLOTS:
+        if not has(kind, c, a):
+            out.append((kind, c, a, "uuid")); said.append(f"slot {c[:8]} -> {a[:8]}")
+    for x, y in COMPONENTS:
+        if not has(store.COMPONENT, x, y):
+            out.append((store.COMPONENT, x, y, "uuid")); said.append(f"aComponent {x[:8]} -> {y[:8]}")
+    for e, new in RENAMES:
+        r = cur(store.NAME, e)
+        if r and r["value"] != new:
+            h = str(__import__("uuid").uuid4())
+            out += [(h, store.NAME, e, new, "str"), (store.REPLACEMENT, r["handle"], h, "uuid")]; said.append(f"rename {r['value']} -> {new}")
+    for e, t in INTENTIONS:
+        r = cur(INTENT, e)
+        if has(store.NAME, e) and (not r or r["value"] != t):
+            h = str(__import__("uuid").uuid4())
+            out.append((h, INTENT, e, t, "str"))
+            if r:
+                out.append((store.REPLACEMENT, r["handle"], h, "uuid"))
+            said.append(f"intention of {e[:8]}")
+    known = {r["entity"] for r in rows} | {i for i, _, _ in NEW + COPIED}
+    refs = [u for u in code_uuids() if u in known and not has(REFERENCED, FLOWM_CODE, u)]
+    out += [(REFERENCED, FLOWM_CODE, u, "uuid") for u in refs]
+    if refs:
+        said.append(f"{len(refs)} aReferencedUUID backlinks")
+    return out, said
+
+
+def main():
+    out, said = plan()
+    print("\n".join(said) or "nothing to write")
+    if out and "--write" in sys.argv:
+        store.write(SET, out, "FlowM's vocabulary for the generic refactor (flowm/vocab.py).")
+        print(f"wrote {len(out)} statements to {SET}")
+
+
+if __name__ == "__main__":
+    main()

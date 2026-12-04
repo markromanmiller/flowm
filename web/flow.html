@@ -1649,6 +1649,25 @@ function portTest(e, src, res, pick) {
   }
   const s = String(a.answer || "").trim(); return !!s && !/^not stated/i.test(s) && !/^\[the model's answer could not be read/.test(s);
 }
+// ---------------- Statements: the project's facts, in Trunky's form (GET/POST /api/statements) ----------------
+// What the page reads is everything reachable from the project's review item and its nodes (store.project_statements).
+// Read again when the store changes (its version), after a run, and after the page writes.
+let stmts = null;                // {version, set, rows: [[handle, attribute, entity, value, value_type, set]], byEntity: Map}
+let stmtsAsked = false;
+function loadStatements() {
+  if (!window.LOCAL_MODE || stmtsAsked) return; stmtsAsked = true;
+  fetch("/api/statements" + (stmts ? "?version=" + encodeURIComponent(stmts.version) : "")).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(d => { if (d.same) return; const byEntity = new Map();
+      for (const r of d.statements) { const xs = byEntity.get(r[2]); xs ? xs.push(r) : byEntity.set(r[2], [r]); }
+      stmts = { version: d.version, set: d.set, rows: d.statements, byEntity }; setsStale(); if (flow && !busy) render(); })
+    .catch(() => {}).then(() => { stmtsAsked = false; });
+}
+const stmtsAbout = e => (stmts && stmts.byEntity.get(e)) || [];
+const stmtValues = (e, a) => stmtsAbout(e).filter(r => r[1] === a).map(r => r[3]);
+function writeStatements(list, note) {     // list: [[attribute, entity, value, value_type] or [handle, ...]]; resolves to their handles
+  return fetch("/api/statements", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ statements: list, note }) })
+    .then(r => r.ok ? r.json() : r.json().then(d => Promise.reject(d.error || r.status))).then(d => { loadStatements(); return d.handles; });
+}
 // ---------------- Sets: what each wire carries (docs/design/edge-grammar.md) ----------------
 // Worked out once for the whole flow, set by set, instead of paper by paper, and kept until the next render, change
 // or new answers (setsStale). Everything that asks "does this reach / fire for this paper" reads it.
@@ -4042,12 +4061,12 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     lastSaved = incoming || "";
     if (s.metadata.fromCache) setStatus("Loaded from this device; checking for newer changes…");
     else setStatus(d ? "Last saved " + new Date(d.updated || Date.now()).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Nothing saved yet");
-    render(); loadPeers();
+    render(); loadPeers(); loadStatements();
     if (first) { first = false; requestAnimationFrame(fit); }
     if (pendingAdds) { const a = pendingAdds; pendingAdds = null; window.applyAdditions(a); }
   };
   refs.flow.onSnapshot(s => onFlowSnap(s), e => { clearTimeout(timer); setStatus("Lost the connection (" + e.code + "); reload to reconnect", true); });
-  refs.run.onSnapshot(s => { const again = runRaw !== null; runRaw = s.exists ? s.data() : null; if (again) storeFresh(); remerge(); if (flow) render(); }, () => {});
+  refs.run.onSnapshot(s => { const again = runRaw !== null; runRaw = s.exists ? s.data() : null; if (again) { storeFresh(); loadStatements(); } remerge(); if (flow) render(); }, () => {});
   refs.man = db.doc("manual/answers");
   refs.man.onSnapshot(s => { manualAns = (s.exists && s.data()) || {}; remerge(); if (flow && !busy) render(); }, () => {});
   refs.req.onSnapshot(s => { request = s.exists ? s.data() : null; if (flow) render(); }, () => {});
