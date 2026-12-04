@@ -186,6 +186,13 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   poll) and reloaded statements in 0.5 to 0.8 s. Planning a whole run of ismar-2026 (216 papers) takes 0.16 s.
   `planTimes` in the page keeps these per round.
 
+- **Step 6a**: wires are drawn from their type (`drawType()`): a component is a plain wire in its color; `×` twisted
+  strands; `▹` Tether (the part's wire, a hairline of each whole beside it, nearest first); `and` lanes and `or` long
+  turns (drawn, though no rule makes those types yet). A wire carrying a mapping (`wireMapping()`: an answer, a Sheet
+  column, an attribute, a Rank's order, OpenAlex data) gets a ribbon under it, in a hue of its own: the same mapping,
+  the same hue, given out per flow in wire order from the hues no component uses (no greens or blues). Screenshots in
+  `wire-cues/built/`. The snapshot differs only in how wires are drawn.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same

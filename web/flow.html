@@ -97,6 +97,9 @@ svg.edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-even
 .edge-halo { fill: none; stroke: var(--edge-hot); stroke-width: 22; opacity: .3; stroke-linecap: round; }
 .edge-strand { fill: none; stroke-linecap: butt; }
 .edge-gap { fill: none; stroke: var(--canvas); stroke-linecap: butt; }
+.edge-ribbon { fill: none; stroke-linecap: round; opacity: .3; }      /* a mapping riding on the wire, in its attribute's color */
+.edge-hair { fill: none; stroke-width: 1.5; stroke-linecap: round; }   /* Tether: the whole, beside its part's wire */
+.edge-lane { fill: none; stroke-linecap: butt; }
 g.edge.nofire { opacity: .4; } g.edge.off { opacity: .35; }
 g.edge.order .edge-path, g.edge.order .edge-strand { stroke-dasharray: 10 8; }
 .node.manual .rk-b { font: 500 11px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); }
@@ -1553,20 +1556,14 @@ function drawEdges(temp) {
     if (!nodeById(e.from) || !nodeById(e.to) || hiddenNode(nodeById(e.from)) || hiddenNode(nodeById(e.to))) continue;
     const a = portPoint(e.from, e.port), b = inPoint(e.to, e.slot), d = curve(a.x, a.y, b.x, b.y), hot = selEdge === e.id;
     const te = thru(e), fire = fres ? wireFires(te, focusPaper) : null;
-    const grain = edgeGrain(te), colors = grain.map((x, i) => i ? grainColor(x) : grainVar("--grain-paper"));
+    const grain = edgeGrain(te), colors = grain.map((x, i) => i ? grainColor(x) : grainVar("--grain-paper")), ty = wireType(te), mp = wireMapping(te);
     const grp = document.createElementNS(ns, "g");
     grp.setAttribute("class", "edge" + (nodeById(e.from).inactive || nodeById(e.to).inactive ? " off" : "") + (fire === false ? " nofire" : "") + (isOrderWire(te) ? " order" : ""));
     const mk = (cls, dd, attrs = {}) => { const q = document.createElementNS(ns, "path"); q.setAttribute("d", dd); q.setAttribute("class", cls); Object.entries(attrs).forEach(([k, v]) => q.setAttribute(k, v)); grp.appendChild(q); return q; };
     if (hot) mk("edge-halo", d);
     const w = fire ? 6 : 4.4, head = nodeById(e.to).kind === "route" ? {} : { "marker-end": arrowFor(colors) };     // no arrowhead into a route point
-    if (colors.length === 1) {
-      mk("edge-path" + (fire === true ? " fire" : ""), d, { style: `stroke:${colors[0]};stroke-width:${fire ? 7 : 4}`, ...head });
-    } else {                                  // twisted pair: back halves first, then front halves over a thin gap
-      const t = twistPaths(a.x, a.y, b.x, b.y, colors.length), sw = `stroke-width:${w}`;
-      t.forEach((x, i) => mk("edge-strand", x.B, { style: `stroke:${colors[i]};${sw}` }));
-      t.forEach((x, i) => { mk("edge-gap", x.F, { style: `stroke-width:${w + 4}` }); mk("edge-strand", x.F, { style: `stroke:${colors[i]};${sw}` }); });
-      mk("edge-path", d, { style: `stroke:transparent;stroke-width:${w}`, ...head });
-    }
+    if (mp) mk("edge-ribbon", d, { style: `stroke:${mapColors(mp)};stroke-width:${w + 11}` });   // under everything
+    drawType(ty, a, b, d, w, fire, mk, head);
     const hit = mk("edge-hit", d);
     hit.addEventListener("pointerdown", ev => { ev.stopPropagation(); if (ev.button === 2) return; selEdge = e.id; selAt = toLayer(ev.clientX, ev.clientY); armed = null; drawEdges(); });
     hit.addEventListener("contextmenu", ev => { ev.preventDefault(); ev.stopPropagation(); if (canWrite) splitWire(e, toLayer(ev.clientX, ev.clientY)); });
@@ -2441,6 +2438,75 @@ function grainColor(target) {
   for (const n of [...flow.nodes.filter(x => !x.inactive), ...flow.nodes.filter(x => x.inactive)])
     if (n.kind === "extract" && n.multi && !GRAIN_PIN[n.target || "item"] && !ts.includes(n.target || "item")) ts.push(n.target || "item");
   const i = ts.indexOf(target); return grainVar("--grain-" + free[(i < 0 ? 0 : i) % free.length]);
+}
+// ---- Drawing a wire from its type (edge-grammar.md, Visual cues): a component is a plain wire in its color; T × T,
+// strands twisted round each other; T ▹ T, Tether (the part's wire, a hairline of each whole beside it); T and T, the
+// wire split lengthwise; T or T, the colors taking long turns. A mapping riding on the wire is a ribbon under it, in a
+// color of its own: the same mapping, the same color, never a component's.
+function typeColor(t) {
+  if (t.c) return t.c === "paper" ? grainVar("--grain-paper") : grainColor(t.c);
+  if (t.part) return typeColor(t.part[1]);
+  return typeColor((t.pair || t.and || t.or)[0]);
+}
+function partChain(t) { return t.part ? [...partChain(t.part[0]), ...partChain(t.part[1])] : [t]; }
+function offsetPath(x1, y1, x2, y2, off, ends = 14) {   // the wire's curve moved off to one side (back onto it at the ends)
+  const { pts, len } = bezPts(x1, y1, x2, y2, 3); let s = 0, out = "";
+  for (let i = 0; i < pts.length; i++) {
+    if (i) s += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
+    const j = Math.min(pts.length - 1, i + 1), k = Math.max(0, i - 1);
+    let tx = pts[j][0] - pts[k][0], ty = pts[j][1] - pts[k][1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const o = off * Math.max(0, Math.min(1, s / ends, (len - s) / ends));
+    out += `${i ? " L" : "M"}${(pts[i][0] - ty * o).toFixed(1)},${(pts[i][1] + tx * o).toFixed(1)}`;
+  }
+  return out;
+}
+function drawType(t, a, b, d, w, fire, mk, head) {
+  const chain = partChain(t);
+  if (chain.length > 1) {                 // Tether: the part's wire, and a hairline of each whole beside it, nearest first
+    chain.slice(0, -1).reverse().forEach((whole, i) => mk("edge-hair", offsetPath(a.x, a.y, b.x, b.y, w / 2 + 3 + 3.2 * i), { style: `stroke:${typeColor(whole)}` }));
+    return drawType(chain[chain.length - 1], a, b, d, w, fire, mk, head);
+  }
+  if (t.pair) {                           // twisted strands: back halves first, then front halves over a thin gap
+    const cs = t.pair.map(typeColor), tw = twistPaths(a.x, a.y, b.x, b.y, cs.length), sw = `stroke-width:${w}`;
+    tw.forEach((x, i) => mk("edge-strand", x.B, { style: `stroke:${cs[i]};${sw}` }));
+    tw.forEach((x, i) => { mk("edge-gap", x.F, { style: `stroke-width:${w + 4}` }); mk("edge-strand", x.F, { style: `stroke:${cs[i]};${sw}` }); });
+    return mk("edge-path", d, { style: `stroke:transparent;stroke-width:${w}`, ...head });
+  }
+  if (t.and) {                            // split lengthwise: one lane per side
+    const cs = t.and.map(typeColor), lw = w / cs.length;
+    cs.forEach((c, i) => mk("edge-lane", offsetPath(a.x, a.y, b.x, b.y, (i - (cs.length - 1) / 2) * lw, 6), { style: `stroke:${c};stroke-width:${lw + .3}` }));
+    return mk("edge-path", d, { style: `stroke:transparent;stroke-width:${w}`, ...head });
+  }
+  if (t.or) {                             // long turns: each color in its stretch
+    const cs = t.or.map(typeColor), run = 22;
+    mk("edge-path" + (fire === true ? " fire" : ""), d, { style: `stroke:${cs[0]};stroke-width:${fire ? 7 : 4}`, ...head });
+    cs.slice(1).forEach((c, i) => mk("edge-lane", d, { style: `stroke:${c};stroke-width:${fire ? 7 : 4};stroke-dasharray:${run} ${run * cs.length - run};stroke-dashoffset:${-run * (i + 1)}` }));
+    return;
+  }
+  mk("edge-path" + (fire === true ? " fire" : ""), d, { style: `stroke:${typeColor(t)};stroke-width:${fire ? 7 : 4}`, ...head });
+}
+const MAP_PORTS = ["answered", "text", "value", "old", "similarity"];
+function wireMapping(e) {        // the mapping riding on a wire, as a key (same key, same mapping), or null for a bare set
+  const src = nodeById(e.from); if (!src) return null; const p = String(e.port || "");
+  if (p.startsWith("col:")) { const c = p.slice(4); return "attr:" + (((src.terms || {}).columns || {})[c] || src.id + "/" + c); }
+  if (p.startsWith("oa:")) return "oa:" + p.slice(3);
+  if (isOrderWire(e)) return "node:" + src.id;             // a Rank's order: a number for each item
+  if (!MAP_PORTS.includes(p) || (src.kind === "extract" && src.multi)) return null;   // a many-answer extraction's items: parts, no mapping
+  if (src.kind === "attr") return src.attribute ? "attr:" + src.attribute : null;
+  if (src.kind === "manual") return "attr:" + ((src.terms || {}).attr || src.id);
+  return "node:" + src.id;
+}
+let mapMemo = null;
+function mapColors(key) {        // hues given out per flow, in wire order, from those no component uses
+  const sig = flow.edges.length + "|" + flow.nodes.length;
+  if (!mapMemo || mapMemo.sig !== sig) {
+    const used = new Set([grainVar("--grain-paper"), grainVar("--grain-call"), grainColor("pair"), grainColor("row"),
+      ...flow.nodes.filter(n => n.kind === "extract" && n.multi).map(n => grainColor(n.target || "item"))]);
+    const pool = ["--grain-3", "--grain-2", "--cat-6", "--cat-3", "--grain-4", "--cat-1"].map(grainVar).filter(c => !used.has(c));   // no greens or blues: those are components
+    const keys = []; for (const e of flow.edges) { const k = nodeById(e.from) && nodeById(e.to) ? wireMapping(thru(e)) : null; if (k && !keys.includes(k)) keys.push(k); }
+    mapMemo = { sig, pool, keys };
+  }
+  const i = mapMemo.keys.indexOf(key); return mapMemo.pool[(i < 0 ? 0 : i) % mapMemo.pool.length] || grainVar("--edge");
 }
 // ---- Wire types: the grammar's C | T × T | T ▹ T (and, or to come), inferred from the graph and shown as ambient
 // cues, never a limit on what can be wired. ▹ is part-whole, written whole ▹ part (an extraction's items are parts of
