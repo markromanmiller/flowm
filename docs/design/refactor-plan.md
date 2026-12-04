@@ -180,6 +180,12 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   - Checked: the same snapshot as before; planning a whole run on each project lists the same asks; a whole run of
     ismar-2026 refills its 17 papers' pair texts (identical) and redoes E1 from cached vectors: no calls.
 
+- **Timing** (real time, headless Chrome without its virtual clock, a copy): a one-paper run of triads-xr, every
+  node, took 15 s for two rounds and three calls. Each round on the server took 5 to 7 s (a Jev call 0.4 s, an
+  extraction 2 s, the rest starting Python and writing); the page saw a round finish 1.4 to 2.2 s later (the 2 s status
+  poll) and reloaded statements in 0.5 to 0.8 s. Planning a whole run of ismar-2026 (216 papers) takes 0.16 s.
+  `planTimes` in the page keeps these per round.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same

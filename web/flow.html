@@ -2051,19 +2051,22 @@ async function startPlan(papers, nodes) {   // a Run: plan round 1 here
   await planNext(plan);
   return true;
 }
+const planTimes = [];             // per round: when the server finished the last one, when this page saw it, how long planning took
 async function planNext(plan) {  // plan and queue the next round, or finish the run
   if (planBusy) return; planBusy = true;
+  const tm = { round: plan.round + 1, lastDone: runStatus && runStatus.finishedAt, seen: Date.now() }; planTimes.push(tm);
   try {
     try { const d = await (await fetch("/api/doc?path=" + encodeURIComponent(RUN_DOC), { cache: "no-store" })).json();   // the round's Pairs,
       if (d.exists) runRaw = d.data; } catch (e) {}                                                               // Fill and Embed results
-    await loadStatements(); reproject(); remerge();
+    await loadStatements(); reproject(); remerge(); tm.loaded = Date.now();
     await attrsReady(askScope(plan.nodes));
     const { asks, derive } = plan.round < ROUNDS ? askRound(plan) : { asks: [], derive: [] };
+    tm.planned = Date.now();
     if (!asks.length && !derive.length) { plan.finished = now(); planDoc = plan; await db.doc(PLAN_DOC).set(plan);
       setStatus(plan.round ? `Run finished: ${plan.round} round${plan.round === 1 ? "" : "s"}` : "Nothing to ask: every answer is current"); return; }
     plan.round += 1; planDoc = plan; await db.doc(PLAN_DOC).set(plan);
     request = { at: now(), flowUpdated: flow.updated, papers: plan.papers, ...(plan.nodes ? { nodes: plan.nodes } : {}), run: plan.run, round: plan.round, asks, ...(derive.length ? { derive } : {}) };
-    await refs.req.set(request);
+    tm.planned = tm.planned || Date.now(); await refs.req.set(request); tm.sent = Date.now();
     setStatus(`Run round ${plan.round}: ${asks.length} question${asks.length === 1 ? "" : "s"} to ask${derive.length ? ` and ${derive.length} other step${derive.length === 1 ? "" : "s"}` : ""}`);
   } catch (e) { setStatus("Couldn't plan the run (" + (e && (e.message || e.code)) + ")", true); }
   finally { planBusy = false; render(); }
