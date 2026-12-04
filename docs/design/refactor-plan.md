@@ -44,6 +44,17 @@ Each step leaves a FlowM that works, so the snapshot can check it.
 
 Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checked; merged to master with your OK.
 
+## Progress
+
+- **Step 1** (ef48385): `evalSets()` beside the old rules; matched `before` everywhere.
+- **Step 2** (2323f1b, 01732d1, and the types commit): the page reads only the evaluator. `reaches()`, `arrowFires()`,
+  `mapValues()`, `filterOk()`, `pidOf()` and the old `limitKeep()` are gone; a wire's items and rows are worked out from
+  the sets upstream (`itemsOn()`, `rowUnits()` read them); each wire has a grammar type (`wireType()`: component, `▹`,
+  `×`), and `edgeGrain()` is a view of it for drawing. Same sets, card text and wires as master on all eight projects.
+  - `before` is master plus the Map card fix (f757a3f): master itself crashed drawing any project with a Map node.
+  - Kept as today, to change in step 6 with the new drawing: an Or (and other union nodes) passes papers, not the items
+    that came in; under the grammar its type would be `T or T`. `unitOf()` (the card's unit label) is unchanged.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same

@@ -46,7 +46,7 @@ PROBE = r"""
       if (RULES === "sets") {                          // the set evaluator (refactor step 1)
         const E = evalSets(), ids = S => [...S.units.keys()].filter(id => S.units.get(id).row);
         for (const n of flow.nodes) { const S = E.nodeIn.get(n.id); if (!S) continue; nodes[n.id].reached = [...S.pids]; const r = ids(S); if (r.length) nodes[n.id].rows = r; }
-        for (const e of W) { const S = E.wire.get(wireId(e)), w = ws[key(e)]; if (!S) continue; w.fires = [...S.pids];
+        for (const e of W) { const S = E.wire.get(wireId(e)), w = ws[key(e)]; if (!S) continue; w.fires = [...S.pids]; if (S.type) w.type = typeText(S.type);
           const its = [...S.units].filter(([id, u]) => u.item || (u.pid && u.pid !== id && !u.row)).map(([id]) => id); if (its.length) w.items = its; }
       } else for (const pid of papers) {               // as reachedFor() does
         const res = (run.results && run.results[pid]) || {}, memo = {};

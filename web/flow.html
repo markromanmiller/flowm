@@ -1661,7 +1661,7 @@ const SET_ALONE_ALL = ["attr", "cites", "embed", "oadata", "plot", "sketch"];   
 const SET_ROWS = ["follow", "set", "rjoin"];                                                         // a Sheet's rows only
 const SET_ALL = ["source", "cluster", "search", "citelist", "dendro"];                               // every paper, always
 const wireId = e => `${e.from}.${e.port || ""}>${e.to}${e.slot ? "#" + e.slot : ""}`;
-function newSet() { return { units: new Map(), pids: new Set(), items: new Map(), rows: false }; }   // items: paper id -> its items here
+function newSet() { return { units: new Map(), pids: new Set(), items: new Map(), rows: false, type: null }; }   // items: paper id -> its items here; type: wireType()
 function setAdd(S, id, u) {
   S.units.set(id, u); if (u.pid) S.pids.add(u.pid);
   if (u.item) { const xs = S.items.get(u.pid); xs ? xs.push(u.item) : S.items.set(u.pid, [u.item]); }
@@ -1718,11 +1718,11 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     const id = wireId(e); if (wire.has(id)) return wire.get(id);
     if (wOnPath.has(id)) return newSet();     // a loop back to this wire sees nothing
     wOnPath.add(id);
-    const src = nodeById(e.from), S = newSet();
+    const src = nodeById(e.from), S = newSet(); S.type = wireType(e);
     const rows = rowsAt(e);
     if (rows) { S.rows = true; rows.forEach(r => setAdd(S, rowId(r), { row: r })); }
     else if (src) {
-      const I = inOf(src.id), g = edgeGrain(e), items = g.length > 1 && g[0] === "paper";
+      const I = inOf(src.id), g = typeGrain(S.type), items = g.length > 1 && g[0] === "paper";
       for (const pid of I.pids) {    // each paper the source is reached by (itself, or through its items)
         const res = R[pid] || {};
         const pick = src.kind === "map" ? { map: mapAt(src, pid) } : src.kind === "filter" ? { filter: filterAt(src, pid) } : {};
@@ -1885,21 +1885,37 @@ function grainColor(target) {
     if (n.kind === "extract" && n.multi && !GRAIN_PIN[n.target || "item"] && !ts.includes(n.target || "item")) ts.push(n.target || "item");
   const i = ts.indexOf(target); return grainVar("--grain-" + free[(i < 0 ? 0 : i) % free.length]);
 }
-function edgeGrain(e) {          // what one unit on this wire is: only an extraction's "each answer" carries items
+// ---- Wire types: the grammar's C | T × T | T ▹ T (and, or to come), inferred from the graph and shown as ambient
+// cues, never a limit on what can be wired. ▹ is part-whole, written whole ▹ part (an extraction's items are parts of
+// their paper because the extraction made them so); × is a pair, ordered.
+const tC = c => ({ c }), tPart = (w, p) => ({ part: [w, p] }), tPair = (a, b) => ({ pair: [a, b] });
+const T_PAPER = tC("paper"), T_ROW = { c: "row", sheet: true };     // a Sheet's row (each Sheet will get its own component)
+function wireType(e) {          // what one unit on this wire is
   const src = nodeById(e.from);
-  if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return edgeGrain(w); }
-  if (src && src.kind === "manual") { const w = itemWire(src); if (w && w !== e) return edgeGrain(w); }     // sorting items: its ports carry those items
-  if (src && src.kind === "match") { const m = matchSource(src); return ["paper", (m && m.target) || "item"]; }
-  if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? edgeGrain(w) : ["paper"]; }
-  if (src && src.kind === "filter") return filterRowWire(src) ? ["sheet", "row"] : ["paper"];     // fed rows: passes rows
-  if (src && (src.kind === "follow" || src.kind === "set")) return ["sheet", "row"];
-  if (src && src.kind === "rjoin") return ["sheet", "pair"];     // passes on what it keeps
-  if (src && (src.kind === "pairs" || src.kind === "fill")) return ["paper", "pair"];     // one unit per pair of papers
-  if (sheetOwn(src)) return ["sheet", "row"];                 // a Sheet's own rows: not papers
-  if (src && src.kind === "extract" && e.port === "old") return src.multi ? ["paper", "call", src.target || "item"] : ["paper", "call"];
-  if (src && src.kind === "extract" && src.multi && e.port === "answered") return ["paper", src.target || "item"];
-  return ["paper"];
+  if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return wireType(w); }
+  if (src && src.kind === "manual") { const w = itemWire(src); if (w && w !== e) return wireType(w); }     // sorting items: its ports carry those items
+  if (src && src.kind === "match") { const m = matchSource(src); return tPart(T_PAPER, tC((m && m.target) || "item")); }
+  if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? wireType(w) : T_PAPER; }
+  if (src && src.kind === "filter") return filterRowWire(src) ? T_ROW : T_PAPER;     // fed rows: passes rows
+  if (src && (src.kind === "follow" || src.kind === "set")) return T_ROW;
+  if (src && src.kind === "rjoin") return tPair(T_ROW, T_ROW);     // passes on what it keeps
+  if (src && (src.kind === "pairs" || src.kind === "fill")) return tPair(T_PAPER, T_PAPER);     // one unit per pair of papers
+  if (sheetOwn(src)) return T_ROW;                            // a Sheet's own rows: not papers
+  if (src && src.kind === "extract" && e.port === "old") return src.multi ? tPart(tPart(T_PAPER, tC("call")), tC(src.target || "item")) : tPart(T_PAPER, tC("call"));
+  if (src && src.kind === "extract" && src.multi && e.port === "answered") return tPart(T_PAPER, tC(src.target || "item"));
+  return T_PAPER;
 }
+function typeText(t, inner) {   // as written: ▹ binds tighter than ×
+  if (t.c) return t.c;
+  if (t.part) return typeText(t.part[0], "▹") + " ▹ " + typeText(t.part[1], "▹");
+  const s = typeText(t.pair[0], "×") + " × " + typeText(t.pair[1], "×"); return inner === "▹" ? `(${s})` : s;
+}
+function typeGrain(t) {         // the type as the grain list the wires are drawn from: paper ▹ X is ["paper", X]
+  if (t.c) return t.sheet ? ["sheet", "row"] : [t.c];
+  if (t.pair) return t.pair[0].sheet ? ["sheet", "pair"] : [typeGrain(t.pair[0])[0], "pair"];
+  return [...typeGrain(t.part[0]), ...typeGrain(t.part[1])];
+}
+function edgeGrain(e) { return typeGrain(wireType(e)); }
 function bezPts(x1, y1, x2, y2, step) {      // points along curve(); same control points
   const dy = Math.max(40, Math.abs(y2 - y1) / 2), P = [[x1, y1], [x1, y1 + dy], [x2, y2 - dy], [x2, y2 - 2]];
   const at = t => { const u = 1 - t; return [0, 1].map(k => u*u*u*P[0][k] + 3*u*u*t*P[1][k] + 3*u*t*t*P[2][k] + t*t*t*P[3][k]); };
