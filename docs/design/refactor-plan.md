@@ -81,8 +81,9 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   - Not moved: Full text answers (PDFs on file; step 7) and answers of deleted nodes (they stay in the JSON).
   - Accepted difference: Attribute cards now list the migrated answer attributes their papers have (e.g. ismar's V1:
     "Technical Novelty · 11 of 216").
-  - For Mark before the live move: paug-meta also has columns named `theDescription` (two Sheets; a FlowM term) and
-    `theTiming` (a Trunky term): bound like theName, or new attributes (as now)?
+  - `theDescription` columns (two paug-meta Sheets) are Trunky's theDescription too (Mark, 2026-12-04). paug-meta's
+    `theTiming` is not: the only theTiming is a field calls.py minted by name for an ismar extraction (when a measure was
+    collected), with no description; it stays a new attribute.
 - **Steps 4b and 4c** (together: reading from statements while still writing JSON would lose new answers): a node with
   `terms` reads its answers from statements (`answersFromStatements()` in the page, `flowm/answers.py` for the runner and
   `/api/peer`), and `saveManual()` writes what changed since that read (`syncAnswers()`): a changed value is a new

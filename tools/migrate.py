@@ -32,7 +32,8 @@ for in the project's history/; without it the answer is skipped and listed. runs
 import argparse, json, os, re, sys, uuid
 from pathlib import Path
 
-BIND = {"theName": "acf5cebb-8d80-45ad-9a1f-a3dd48682ef6"}   # Sheet columns that are Trunky's own attribute (Mark, 2026-12-04)
+BIND = {"theName": "acf5cebb-8d80-45ad-9a1f-a3dd48682ef6",          # Sheet columns that are Trunky's own attribute (Mark,
+        "theDescription": "05d61805-e171-4bdc-a770-3cf2ed75cf44"}   # 2026-12-04); theTiming is not (a FlowM extraction field)
 UID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 u = lambda: str(uuid.uuid4())
 
