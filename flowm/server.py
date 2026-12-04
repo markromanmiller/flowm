@@ -85,7 +85,7 @@ def publish_status(project=None, **fields):
         STATUS[project] = dict(fields)
     busy = next((s for s, st in STATUS.items() if st.get("state") == "running"), None)
     for s in project_names():
-        write_doc("runs/status", {**STATUS.get(s, {}), "queue": [{k: r.get(k) for k in ("at", "papers", "nodes")} for r in PENDING
+        write_doc("runs/status", {**STATUS.get(s, {}), "queue": [{k: r.get(k) for k in ("at", "papers", "nodes", "run", "round") if k in r} for r in PENDING
                                                                  if r.get("project") == s],
                                   "project": s, "runningElsewhere": busy if busy and busy != s else None}, s)
 
@@ -137,14 +137,20 @@ def runner():
         pick = "all" if papers == "all" else ",".join(papers)
         only = [x for x in (req.get("nodes") or []) if isinstance(x, str) and x.replace("-", "").replace("_", "").isalnum()]
         started = now()
+        rnd = {k: req[k] for k in ("run", "round") if k in req}    # a planned run: the page plans each round, this asks it
         with LOCK:
-            publish_status(pr, state="running", papers=papers, nodes=only, startedAt=started)
+            publish_status(pr, state="running", papers=papers, nodes=only, startedAt=started, **rnd)
         logs = project_dir(pr) / "run-logs"; logs.mkdir(parents=True, exist_ok=True)
-        log_file = logs / f"run-{dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}.log"       # the whole output, timings included
+        stamp = dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        log_file = logs / f"run-{stamp}.log"       # the whole output, timings included
+        done = {}
         try:
-            p = subprocess.Popen([sys.executable, "-u", "-m", "flowm.runner", f"--project={pr}", f"--papers={pick}"]
-                                 + ([f"--nodes={','.join(only)}"] if only else []),
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=config.ROOT)
+            if isinstance(req.get("asks"), list):
+                asks = logs / f"asks-{stamp}.json"; asks.write_text(json.dumps(req))
+                cmd = [sys.executable, "-u", "-m", "flowm.execute", f"--project={pr}", f"--asks={asks}"]
+            else:
+                cmd = [sys.executable, "-u", "-m", "flowm.runner", f"--project={pr}", f"--papers={pick}"] + ([f"--nodes={','.join(only)}"] if only else [])
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=config.ROOT)
             timer = threading.Timer(1800, p.kill); timer.start()
             lines = []
             with open(log_file, "w") as lf:
@@ -156,7 +162,12 @@ def runner():
                         except ValueError:
                             continue
                         with LOCK:
-                            publish_status(pr, state="running", papers=papers, nodes=only, startedAt=started, progress=prog)
+                            publish_status(pr, state="running", papers=papers, nodes=only, startedAt=started, progress=prog, **rnd)
+                    elif line.startswith("@done "):
+                        try:
+                            done = json.loads(line[6:])
+                        except ValueError:
+                            pass
                     else:
                         lines.append(line.rstrip())
             p.wait(); timer.cancel()
@@ -165,7 +176,8 @@ def runner():
         except Exception:
             state, tail = "failed", traceback.format_exc().splitlines()[-3:]
         with LOCK:
-            publish_status(pr, state=state, papers=papers, nodes=only, startedAt=started, requestedAt=req.get("at"), finishedAt=now(), log=tail)
+            publish_status(pr, state=state, papers=papers, nodes=only, startedAt=started, requestedAt=req.get("at"), finishedAt=now(), log=tail,
+                           **rnd, **({"done": done} if done else {}))
 
 
 def set_manual(node, paper, entry, project):

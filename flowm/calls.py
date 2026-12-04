@@ -11,9 +11,10 @@ Answers use the call as the attribute: "<call> of <paper> is <answer text>", or,
 (VerbatimFromPaper items with theQuoteMatchScore). Asking the same call of a paper again ends its earlier answers there
 (theRemovalTime); a new call leaves the old call's answers in place.
 """
+import hashlib
 import datetime as dt, uuid
 
-from . import config, store
+from . import config, store, vocab
 
 VOCAB = "flowm-vocabulary.csv"
 MINTED = {   # FlowM's own terms that this module mints in the vocabulary set the first time it needs them
@@ -172,9 +173,29 @@ def call_for(project, n):
     return call
 
 
-def record(project, n, call, pid, answer, recorded=None, note=None):
+def digested(st, call, entity, digest):
+    """Put theInputDigest (the hash of the text the call read) on each `<call> of <entity>` statement in st, so a later
+    run can tell whether the answer is still current: same call, same text."""
+    if not digest:
+        return st
+    out = []
+    for x in st:
+        if x[-4] == call and x[-3] == entity:
+            h = x[0] if len(x) == 5 else u()
+            out += [(h, *x[-4:]), (vocab.THE_INPUT_DIGEST, h, digest, "str")]
+        else:
+            out.append(x)
+    return out
+
+
+def digest_of(text):
+    """The digest recorded with an answer: as runs/latest's inputHash (sha1, 12 hex digits)."""
+    return hashlib.sha1(str(text).encode()).hexdigest()[:12]
+
+
+def record(project, n, call, pid, answer, recorded=None, note=None, digest=None):
     """Write one paper's fresh answer to the call. Returns the new item ids, in the answer's order (many-answer), or [].
-    recorded, note: when it was asked and what to say, if not now (moving earlier answers in)."""
+    recorded, note: when it was asked and what to say, if not now (moving earlier answers in). digest: of the text read."""
     rows, by_ent, ids = _index()
     st = [(store.REMOVAL, r["handle"], recorded or utc_now(), "str") for r in store.current(nil=True) if r["attribute"] == call and r["entity"] == pid]
 
@@ -216,7 +237,7 @@ def record(project, n, call, pid, answer, recorded=None, note=None):
             st.append((h, call, pid, text, "str"))
             quotes(h, answer.get("quotes"))
     if st:
-        store.write(store.project(project)["set"], st, note or f"FlowM: {n.get('code') or n['id']}'s answer for one paper.", recorded=recorded)
+        store.write(store.project(project)["set"], digested(st, call, pid, digest), note or f"FlowM: {n.get('code') or n['id']}'s answer for one paper.", recorded=recorded)
     return made
 
 
@@ -292,10 +313,11 @@ def jev_call_for(project, n, want=None, note=None):
     return call
 
 
-def record_jev(project, n, call, answers, recorded=None, note=None):
+def record_jev(project, n, call, answers, recorded=None, note=None, digests=None):
     """Write Jev answers to one call, one write for all: answers [(item, answer)], the item a paper, a part or a pair.
     Noul: `<call> of <item> is <probability>`; choice: each option's probability under its JevChoiceCallChoice, and
-    `<call> of <item> is <best option>`. Asking the same call of an item again ends its earlier answers there."""
+    `<call> of <item> is <best option>`. Asking the same call of an item again ends its earlier answers there.
+    digests: {item: digest of the text read}."""
     rows, by_ent, _ = _index()
     choices = jev_choices(call, by_ent) if n["kind"] == "choice" else {}
     attrs, st, said = {call, *choices.values()}, [], 0
@@ -311,6 +333,8 @@ def record_jev(project, n, call, answers, recorded=None, note=None):
                     st.append((choices[name], entity, num(p), "float")); said += 1
             if a.get("choice") in choices:
                 st.append((call, entity, choices[a["choice"]], "uuid"))
+    for entity, d in (digests or {}).items():
+        st = digested(st, call, entity, d)
     if said:
         store.write(store.project(project)["set"], st, note or f"FlowM: {n.get('code') or n['id']}'s Jev answer{'s' if len(answers) > 1 else ''}.", recorded=recorded)
     return said

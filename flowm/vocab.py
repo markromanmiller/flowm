@@ -42,6 +42,7 @@ JEV_CHOICE_CALL_CHOICE = "c409c712-9830-4bd7-9148-ca682fb75847"
 A_CHOICE = "9c2d418e-18f9-48f5-af28-8eca16defc34"
 FLOWM_CODE = "39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e"
 A_DEFINED_TERM = "650c40e1-7840-4a27-a33c-144ea1a51325"
+THE_INPUT_DIGEST = "d528eaa5-6d23-4d80-844c-b83b18872288"
 FLOWM_NODE = "f69b4321-0364-4ae4-b81a-5b6b8fa4d794"       # FlowMNode
 
 NEW = [   # (id, name, intention)
@@ -61,6 +62,10 @@ NEW = [   # (id, name, intention)
     (A_DEFINED_TERM, "aDefinedTerm",
      "Placed on a FlowMNode: an attribute or component the node defines and writes under -- a Manual or Match node's "
      "answer attribute, a Sheet's column attributes and its rows' component. One statement per term."),
+    (THE_INPUT_DIGEST, "theInputDigest",
+     "Placed on the statement of a call's answer (`<call> of <item> is <answer>`): the SHA-1 of the exact text the call "
+     "read for that item, as 12 hex digits. The answer is current while the call is the one its node makes and the text "
+     "it would read now has the same digest; an answer without one was given before digests were kept."),
     (FLOWM_CODE, "FlowM's code",
      "FlowM's source code (flowm/*.py, web/flow.html, tools/). Every UUID it hardcodes is listed as aReferencedUUID of "
      "this item, so a data steward can find where an item is used."),

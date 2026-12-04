@@ -134,6 +134,21 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     migration (they have ids now), which also makes triads-xr's M5 board show its 2 items (master skipped items with no
     id). Write test and smoke test pass.
 
+- **Step 5b**: `flowm/execute.py` makes exactly the calls a request lists (`asks`: node, entity, paper, and the paper
+  text to read or the exact text the page assembled; `rider` for an ask that may only share a call being made). It
+  skips an ask whose node's current call already has an answer about the entity that read the same text, groups the
+  rest by entity, text and model (one Jev call, one extraction call), drops groups only riders would make, and writes
+  answers through calls.py. The server runs it for a request with `asks`, and passes `run`/`round` and its summary
+  (`done`: calls, cost, skipped, errors) to `runs/status`, for the page to plan the next round.
+  - `theInputDigest` (new term) goes on each answer statement: the SHA-1 of the text the call read (12 hex digits, as
+    runs/latest's inputHash). An answer without one (from before digests) counts as current for its call. `migrate.py
+    results` carries inputHash over; per-item answers had one hash for all their items, so they have none.
+  - On a shared call, the more recent answer stands (triads-xr asked two papers after their abstracts changed;
+    three-body-problem's older answers were moved first and now end).
+  - Checked, no calls: for every stored answer that read a paper's text (three-body 209, triads 61, ismar 8,
+    human-duplex 7), the executor skips it. Real calls on a copy: two (one Jev call for two questions, one extraction),
+    $0.00008; the same asks again make none.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same

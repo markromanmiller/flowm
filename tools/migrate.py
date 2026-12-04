@@ -316,6 +316,19 @@ def utc(t):
         return None
 
 
+def newer(store, rows, there, x, when):
+    """A shared call already has an answer about this paper, moved from another project's runs/latest: is this one,
+    asked about different text, more recent? Then it replaces that one (record_jev ends it)."""
+    from flowm import vocab
+    dig = {r["entity"]: r["value"] for r in rows if r["attribute"] == vocab.THE_INPUT_DIGEST}
+    if not x.get("inputHash") or any(dig.get(r["handle"]) == x["inputHash"] for r in there):
+        return False
+    prov = {r["entity"]: r["value"] for r in rows if r["attribute"] == store.PROVENANCE}
+    rec = {r["entity"]: r["value"] for r in rows if r["attribute"] == store.RECORDED}
+    at = [rec.get(prov.get(r["handle"])) for r in there]
+    return all(t and store._time(t) < store._time(when) for t in at)
+
+
 def results(a, store, vocab):
     from flowm import calls as C, runner
     for p in store.projects():
@@ -369,6 +382,15 @@ def results(a, store, vocab):
                                         f"FlowM: {n.get('code') or n['id']} found nothing; moved from runs/latest by tools/migrate.py.",
                                         recorded=utc((lat.get("paperRanAt") or {}).get(pid) or lat.get("ranAt")))
                             bump(count, "empty answers (nil)")
+                        if a.write and x.get("inputHash"):   # and the digest of the text it read, on each answer statement
+                            cur = store.current(nil=True)
+                            dug = {r["entity"] for r in cur if r["attribute"] == vocab.THE_INPUT_DIGEST}
+                            st = [(vocab.THE_INPUT_DIGEST, r["handle"], x["inputHash"], "str") for r in cur
+                                  if r["attribute"] == x["call"] and r["entity"] == pid and r["handle"] not in dug]
+                            if st:
+                                store.write(store.project(p["name"])["set"], st, f"FlowM: digests of the text {n.get('code') or n['id']} read, "
+                                            "from runs/latest, by tools/migrate.py.", recorded=utc((lat.get("paperRanAt") or {}).get(pid) or lat.get("ranAt")))
+                                bump(count, "digests on earlier extraction answers")
                         continue
                 m = n if runner.sig(n) == x["sig"] else version(n["id"], x["sig"])
                 if not m:
@@ -388,15 +410,16 @@ def results(a, store, vocab):
                         for mid in [h for h in have if h != store.NIL]:
                             item_of.setdefault((pid, texts.get(mid, "")), mid)
                         continue
-                    made = C.record(p["name"], n, call, pid, x, recorded=when, note=note)
+                    made = C.record(p["name"], n, call, pid, x, recorded=when, note=note, digest=x.get("inputHash"))
                     for it, mid in zip(x.get("items") or [], made):
                         item_of.setdefault((pid, str(it.get("text") or "").strip()), mid)
                     bump(count, "extraction answers")
                     continue
                 call = C.jev_call_for(p["name"], n, want=C.jev_def(m), note=f"FlowM: {n.get('code') or n['id']}'s call, moved by tools/migrate.py.")
                 rows = store.current()
-                if any(r["attribute"] == call and r["entity"] == pid for r in rows):
-                    continue                           # moved already
+                there = [r for r in rows if r["attribute"] == call and r["entity"] == pid]
+                if there and (x.get("perItem") is not None or not newer(store, rows, there, x, when)):
+                    continue                           # moved already (a shared call: by this project or another, as recently)
                 if x.get("perItem") is not None:
                     pairs = []
                     for it in x["perItem"]:
@@ -408,7 +431,9 @@ def results(a, store, vocab):
                     if pairs and not any(r["attribute"] == call and r["entity"] in {e for e, _ in pairs} for r in rows):
                         bump(count, f"{n['kind']} per-item answers", C.record_jev(p["name"], n, call, pairs, recorded=when, note=note) and len(pairs))
                 else:
-                    C.record_jev(p["name"], n, call, [(pid, x)], recorded=when, note=note); bump(count, f"{n['kind']} answers")
+                    C.record_jev(p["name"], n, call, [(pid, x)], recorded=when, note=note,   # per-item answers have none: one
+                                 digests={pid: x["inputHash"]} if x.get("inputHash") else None)   # hash covered all the items
+                    bump(count, f"{n['kind']} answers")
         print(f"{p['name']}: {count}")
         for k, v in skipped.items():
             print(f"   skipped {v}: {k}")
