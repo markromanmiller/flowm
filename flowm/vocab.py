@@ -21,6 +21,8 @@ ENUMERATED = "52f1a174-a1da-4594-9e7e-9e72fca7ba08"        # EnumeratedOptions
 ENUM_OPTION = "eb7d9144-af89-4b89-9958-8bbcc533a6d3"       # anEnumeratedOption
 FLOWM_QUESTION = "1a7ca18c-b2d0-44b7-ad2a-176ab4985e7b"
 FLOWM_PAIR = "53b34a81-ff0b-494e-b9bb-994ff4d73e85"
+FIRST = "2818b279-904b-4cc3-884a-3073b8edfe16"             # theFirst (of a FlowMPair)
+NEXT = "4e24372e-d633-4e6d-bee2-f9bf60198ef1"              # theNext
 OPTION_CRITERION = "7d68e971-604f-4639-9bb1-9b2292e05867"
 INSTRUCTIONS = "8a9ec1f7-11cd-46cb-bb38-cdbec00b08e1"      # theInstructions
 MODEL = "bedaf236-bd15-4093-ad71-be3b9acae25f"             # theModel
@@ -32,6 +34,8 @@ JEV_CHOICE_CALL = "99f69263-c810-4624-bdf9-e9370c5c899d"
 JEV_CHOICE_CALL_CHOICE = "c409c712-9830-4bd7-9148-ca682fb75847"
 A_CHOICE = "9c2d418e-18f9-48f5-af28-8eca16defc34"
 FLOWM_CODE = "39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e"
+A_DEFINED_TERM = "650c40e1-7840-4a27-a33c-144ea1a51325"
+FLOWM_NODE = "f69b4321-0364-4ae4-b81a-5b6b8fa4d794"       # FlowMNode
 
 NEW = [   # (id, name, intention)
     (FLOWM_SHEET_COMPONENT, "FlowMSheetComponent",
@@ -47,6 +51,9 @@ NEW = [   # (id, name, intention)
      "One option of a JevChoiceCall. Its theName is the option name sent to Jev, verbatim; theOptionCriterion, if any, "
      "is the criterion sent with it. Used as an attribute: `<choice> of <item> is <probability>` (0-1)."),
     (A_CHOICE, "aChoice", "Placed on a JevChoiceCall: one of its options (a JevChoiceCallChoice). One statement per option."),
+    (A_DEFINED_TERM, "aDefinedTerm",
+     "Placed on a FlowMNode: an attribute or component the node defines and writes under -- a Manual or Match node's "
+     "answer attribute, a Sheet's column attributes and its rows' component. One statement per term."),
     (FLOWM_CODE, "FlowM's code",
      "FlowM's source code (flowm/*.py, web/flow.html, tools/). Every UUID it hardcodes is listed as aReferencedUUID of "
      "this item, so a data steward can find where an item is used."),

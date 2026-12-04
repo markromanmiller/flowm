@@ -58,6 +58,22 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   refetched only when the store's version changes) and can write (`writeStatements()`); nothing reads them yet.
   `flowm/vocab.py` holds the new terms' ids and writes the vocabulary (`python3 -m flowm.vocab --write`, rerunnable):
   tried on a scratch copy of the frozen data; the live data gets it with step 4's migration.
+- **Step 4a**: `tools/migrate.py` moves what people entered (Manual answers, board sorting, Sheet rows and cells, Match
+  links) into statements, on a copy only (it refuses the live folder); `migrate.py check` reads them back and compares
+  with `manual/answers`: every answer the same on all eight projects, and a rerun writes nothing. Choices made:
+  - A node's Trunky ids go in one field, `terms` (`{attr, options: {name: item}, columns: {column: attr}, component,
+    rows: {row key: item}}`), which linked copies don't compare; so each linked copy has its own attribute.
+    A key that is already a UUID is the item itself; new rows will use their item id as their key.
+  - `aDefinedTerm` (new) links a FlowMNode to the attributes and component it defines.
+  - Each answer has its own ProvenanceInfo, recorded at the time it was given, with a note naming who and where (Trunky's
+    ProvenanceInfo has no "who" term). `store.write` takes `recorded=` for this.
+  - Yes/no answers are option items (yes, no), like choices. An answer that is no longer one of the options stays text.
+  - Sheet cells keyed by a pair of rows (from a row join, `a~b`) are about a FlowMPair of the two row items.
+  - Not moved: Full text answers (PDFs on file; step 7) and answers of deleted nodes (they stay in the JSON).
+  - Accepted difference: Attribute cards now list the migrated answer attributes their papers have (e.g. ismar's V1:
+    "Technical Novelty · 11 of 216").
+  - For Mark before the live move: paug-meta's columns are named like Trunky attributes (`theName`, `theTiming`,
+    `theRoutine`, `aNeed`); the migration makes new attributes with those names rather than binding by name.
   - Kept as today, to change in step 6 with the new drawing: an Or (and other union nodes) passes papers, not the items
     that came in; under the grammar its type would be `T or T`. `unitOf()` (the card's unit label) is unchanged.
 

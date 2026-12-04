@@ -162,15 +162,15 @@ def papers(review):
     return out
 
 
-def write(set_name, statements, note):
+def write(set_name, statements, note, recorded=None):
     """Append statements to data/sets/<set_name> with a ProvenanceInfo item (aNote, theRecordedTime) linked from each.
 
     statements: [(attribute, entity, value, value_type)], or (handle, attribute, entity, value, value_type) when another
     statement in the batch is about this one; returns their handles. Writers in other processes (the runner) take the
-    same file lock."""
+    same file lock. recorded: when the information was recorded (ISO time), if not now (moving older answers in)."""
     f = config.SETS / set_name
     prov = str(uuid.uuid4())
-    stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    stamp = recorded or dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     rows = [(str(uuid.uuid4()), COMPONENT, prov, PROVENANCE_INFO, "uuid"), (str(uuid.uuid4()), NOTE, prov, note, "str"),
             (str(uuid.uuid4()), RECORDED, prov, stamp, "str")]
     handles = []
