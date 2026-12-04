@@ -193,6 +193,18 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   the same hue, given out per flow in wire order from the hues no component uses (no greens or blues). Screenshots in
   `wire-cues/built/`. The snapshot differs only in how wires are drawn.
 
+- **Step 6b**: the node table's names, as a layer over today's kinds: Ask (yes/no, choice or extraction, picked on the
+  card), Set (and/or, picked on the card; the rows-only Set is "Set (rows)" until Set works on any items), StringFormat
+  (Concatenate; Fill is "StringFormat (pairs)"), Recode (Map), Calculate (Rank), Join (pairs: "Join (pairs)"), Link
+  (Match), Note (Sketch). The menus offer one Ask and one Set. Switching a setting fills in what the new kind needs (a
+  choice's options, an extraction's fields, the model and input defaults when going between Jev and extraction) and
+  drops wires from ports the new kind hasn't (undo brings them back). The kind strings underneath are unchanged, so
+  the planner, the store and linked copies are too. The snapshot differs only in the card labels.
+  - Still to do in step 6: Set on any items (minus included), Items and Item, StringFormat as one template-based kind,
+    Calculate with its own formula, Join making pairs virtual until something is said about one (today every pair is
+    minted when Pairs runs), Link beyond extractions' old results, new / fork / select for a node's attribute, and
+    renames as `theName` replacements.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same
