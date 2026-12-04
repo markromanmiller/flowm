@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="800" viewBox="0 0 1240 800" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#d9dde3"/>
+    </pattern>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity="0.12"/>
+    </filter>
+    <style>
+      .node { fill: #fff; stroke: #cfd5dd; stroke-width: 1; }
+      .hdr  { font-size: 14px; font-weight: 600; fill: #1f2937; }
+      .code { font-size: 11px; font-weight: 700; fill: #fff; }
+      .sub  { font-size: 11.5px; fill: #6b7280; }
+      .body { font-size: 12px; fill: #374151; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; fill: #374151; }
+      .type { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+      .note { font-size: 12.5px; fill: #374151; }
+      .noteh{ font-size: 12.5px; font-weight: 700; fill: #111827; }
+      .set  { fill: none; stroke: #3b82f6; stroke-width: 5; stroke-linecap: round; }
+      .tubeO{ fill: none; stroke: #3b82f6; stroke-width: 9; stroke-linecap: round; }
+      .tubeI{ fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; }
+      .strS { fill: none; stroke: #8b95a3; stroke-width: 3; stroke-linecap: round; }
+      .strV { fill: none; stroke: #8b95a3; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 7; }
+      .optS { fill: none; stroke: #d97706; stroke-width: 3; stroke-linecap: round; }
+    </style>
+  </defs>
+
+  <rect width="1240" height="800" fill="#f6f7f9"/>
+  <rect width="900" height="800" fill="url(#grid)"/>
+
+  <!-- ===================== WIRES (under nodes) ===================== -->
+
+  <!-- P1 papers -> M1 items : a set wire, Set[Paper] -->
+  <path class="set" d="M155 136 C 155 330, 640 250, 640 418"/>
+  <g transform="translate(250 268)">
+    <rect x="-4" y="-14" width="88" height="20" rx="10" fill="#fff" stroke="#3b82f6"/>
+    <text class="type" x="40" y="0" text-anchor="middle" fill="#1d4ed8">Set[Paper]</text>
+  </g>
+
+  <!-- V1 -> F1 slot "title" : stored mapping Paper -> Str -->
+  <path class="tubeO" d="M548 86 C 600 86, 600 150, 652 150"/>
+  <path class="tubeI" d="M548 86 C 600 86, 600 150, 652 150"/>
+  <path class="strS"  d="M548 86 C 600 86, 600 150, 652 150"/>
+
+  <!-- V2 -> F1 slot "abstract" : stored mapping Paper -> Str -->
+  <path class="tubeO" d="M548 226 C 600 226, 600 196, 652 196"/>
+  <path class="tubeI" d="M548 226 C 600 226, 600 196, 652 196"/>
+  <path class="strS"  d="M548 226 C 600 226, 600 196, 652 196"/>
+
+  <!-- F1 -> M1 "show" : virtual mapping Paper -> Str -->
+  <path class="tubeO" d="M780 268 C 780 340, 800 340, 800 418"/>
+  <path class="tubeI" d="M780 268 C 780 340, 800 340, 800 418"/>
+  <path class="strV"  d="M780 268 C 780 340, 800 340, 800 418"/>
+  <g transform="translate(618 346)">
+    <rect x="0" y="-14" width="150" height="20" rx="10" fill="#fff" stroke="#3b82f6"/>
+    <text class="type" x="75" y="0" text-anchor="middle" fill="#1d4ed8">Paper → Str <tspan fill="#6b7280">virtual</tspan></text>
+  </g>
+
+  <!-- M1 outputs -->
+  <path class="set" d="M622 680 C 622 720, 610 730, 600 760"/>
+  <text class="type" x="572" y="782" fill="#1d4ed8">Set[Paper]</text>
+  <path class="set" d="M692 680 C 692 720, 700 730, 706 760" opacity="0.45"/>
+
+  <path class="tubeO" d="M800 680 C 800 720, 812 730, 820 760"/>
+  <path class="tubeI" d="M800 680 C 800 720, 812 730, 820 760"/>
+  <path class="optS"  d="M800 680 C 800 720, 812 730, 820 760"/>
+  <text class="type" x="740" y="782" fill="#1d4ed8">Paper → <tspan fill="#b45309">yes|no</tspan> <tspan fill="#6b7280">stored</tspan></text>
+
+  <!-- ===================== NODES ===================== -->
+
+  <!-- P1 Papers -->
+  <g filter="url(#sh)"><rect class="node" x="60" y="40" width="190" height="96" rx="10"/></g>
+  <rect x="72" y="52" width="26" height="18" rx="4" fill="#3b82f6"/><text class="code" x="85" y="65" text-anchor="middle">P1</text>
+  <text class="hdr" x="106" y="66">Items</text>
+  <text class="sub" x="72" y="90">anInclusion of “ISMAR 2026”</text>
+  <text class="sub" x="72" y="108">216 items · ResearchPaper</text>
+  <rect x="147" y="128" width="16" height="16" rx="2" fill="#3b82f6" stroke="#fff" stroke-width="2"/>
+
+  <!-- V1 Attribute theName -->
+  <g filter="url(#sh)"><rect class="node" x="330" y="40" width="218" height="92" rx="10"/></g>
+  <rect x="342" y="52" width="26" height="18" rx="4" fill="#6b7280"/><text class="code" x="355" y="65" text-anchor="middle">V1</text>
+  <text class="hdr" x="376" y="66">Attribute</text>
+  <rect x="342" y="78" width="140" height="22" rx="5" fill="#f3f4f6" stroke="#e5e7eb"/>
+  <text class="mono" x="350" y="93">theName ▾</text>
+  <text class="sub" x="342" y="120">of <tspan fill="#1d4ed8" font-weight="600">Paper</tspan> <tspan font-style="italic">(from where it leads)</tspan></text>
+  <circle cx="548" cy="86" r="8" fill="#fff" stroke="#3b82f6" stroke-width="3"/><circle cx="548" cy="86" r="3" fill="#8b95a3"/>
+
+  <!-- V2 Attribute theAbstract -->
+  <g filter="url(#sh)"><rect class="node" x="330" y="180" width="218" height="92" rx="10"/></g>
+  <rect x="342" y="192" width="26" height="18" rx="4" fill="#6b7280"/><text class="code" x="355" y="205" text-anchor="middle">V2</text>
+  <text class="hdr" x="376" y="206">Attribute</text>
+  <rect x="342" y="218" width="140" height="22" rx="5" fill="#f3f4f6" stroke="#e5e7eb"/>
+  <text class="mono" x="350" y="233">theAbstract ▾</text>
+  <text class="sub" x="342" y="260">of <tspan fill="#1d4ed8" font-weight="600">Paper</tspan> <tspan font-style="italic">(from where it leads)</tspan></text>
+  <circle cx="548" cy="226" r="8" fill="#fff" stroke="#3b82f6" stroke-width="3"/><circle cx="548" cy="226" r="3" fill="#8b95a3"/>
+
+  <!-- F1 Fill -->
+  <g filter="url(#sh)"><rect class="node" x="652" y="100" width="232" height="168" rx="10"/></g>
+  <rect x="664" y="112" width="26" height="18" rx="4" fill="#6b7280"/><text class="code" x="677" y="125" text-anchor="middle">F1</text>
+  <text class="hdr" x="698" y="126">Fill</text>
+  <circle cx="652" cy="150" r="7" fill="#fff" stroke="#3b82f6" stroke-width="2.5"/>
+  <text class="sub" x="664" y="154">title</text>
+  <circle cx="652" cy="196" r="7" fill="#fff" stroke="#3b82f6" stroke-width="2.5"/>
+  <text class="sub" x="664" y="200">abstract</text>
+  <rect x="726" y="140" width="146" height="70" rx="5" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text class="mono" x="734" y="158">{title}</text>
+  <text class="mono" x="734" y="176"> </text>
+  <text class="mono" x="734" y="194">{abstract}</text>
+  <text class="sub" x="664" y="236">nothing written; computed on read</text>
+  <text class="sub" x="664" y="252">slots are the wires in, by name</text>
+  <circle cx="780" cy="268" r="8" fill="#fff" stroke="#3b82f6" stroke-width="3"/><circle cx="780" cy="268" r="3" fill="#8b95a3"/>
+
+  <!-- M1 Manual -->
+  <g filter="url(#sh)"><rect class="node" x="560" y="418" width="320" height="262" rx="10"/></g>
+  <rect x="572" y="430" width="28" height="18" rx="4" fill="#10b981"/><text class="code" x="586" y="443" text-anchor="middle">M1</text>
+  <text class="hdr" x="608" y="444">Manual · Smallset</text>
+  <text class="sub" x="608" y="462">yes / no · 9 of 216 answered</text>
+  <!-- inputs -->
+  <rect x="632" y="410" width="16" height="16" rx="2" fill="#3b82f6" stroke="#fff" stroke-width="2"/>
+  <text class="sub" x="654" y="412" font-size="10.5">items</text>
+  <circle cx="800" cy="418" r="8" fill="#fff" stroke="#3b82f6" stroke-width="3"/><circle cx="800" cy="418" r="3" fill="#8b95a3"/>
+  <text class="sub" x="742" y="412" font-size="10.5">show</text>
+  <!-- the card, rendered from F1 -->
+  <rect x="574" y="476" width="292" height="122" rx="7" fill="#fff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text class="sub" x="584" y="494">P3</text>
+  <text class="body" x="606" y="494" font-weight="600">Synchrony within co-located AR teams</text>
+  <text class="body" x="584" y="516" fill="#6b7280">We study how pairs coordinate shared</text>
+  <text class="body" x="584" y="532" fill="#6b7280">virtual objects in a co-located headset</text>
+  <text class="body" x="584" y="548" fill="#6b7280">setting, measuring gaze and gesture</text>
+  <text class="body" x="584" y="564" fill="#6b7280">synchrony across 24 dyads…</text>
+  <text class="sub" x="584" y="588" font-size="10" font-style="italic">shown through F1 · the answer is about P3, not the text</text>
+  <!-- answer buttons -->
+  <rect x="574" y="608" width="70" height="26" rx="13" fill="#ecfdf5" stroke="#10b981"/><text class="body" x="609" y="625" text-anchor="middle">yes</text>
+  <rect x="652" y="608" width="70" height="26" rx="13" fill="#fff" stroke="#d1d5db"/><text class="body" x="687" y="625" text-anchor="middle">no</text>
+  <text class="sub" x="574" y="656">writes  <tspan class="mono" font-size="10.5">{91a7 Smallset} of P3 is {yes}</tspan></text>
+  <!-- outputs -->
+  <rect x="614" y="672" width="16" height="16" rx="2" fill="#3b82f6" stroke="#fff" stroke-width="2"/>
+  <text class="sub" x="634" y="700" font-size="10.5">yes</text>
+  <rect x="684" y="672" width="16" height="16" rx="2" fill="#3b82f6" stroke="#fff" stroke-width="2" opacity="0.6"/>
+  <text class="sub" x="704" y="700" font-size="10.5">no</text>
+  <circle cx="800" cy="680" r="8" fill="#fff" stroke="#3b82f6" stroke-width="3"/><circle cx="800" cy="680" r="3" fill="#d97706"/>
+  <text class="sub" x="814" y="700" font-size="10.5">answer</text>
+
+  <!-- ===================== NOTES COLUMN ===================== -->
+  <rect x="900" y="0" width="340" height="800" fill="#fff"/>
+  <line x1="900" y1="0" x2="900" y2="800" stroke="#e5e7eb"/>
+  <text x="920" y="38" font-size="16" font-weight="700" fill="#111827">Mock: a virtual mapping into Manual</text>
+  <text class="sub" x="920" y="58">set wires vs mapping wires; types as ambient cues</text>
+
+  <!-- legend -->
+  <text class="noteh" x="920" y="96">Wires</text>
+  <path class="set" d="M924 118 L 990 118"/>
+  <text class="note" x="1004" y="122">set · <tspan class="type" fill="#1d4ed8">Set[Paper]</tspan></text>
+  <path class="tubeO" d="M924 146 L 990 146"/><path class="tubeI" d="M924 146 L 990 146"/><path class="strS" d="M924 146 L 990 146"/>
+  <text class="note" x="1004" y="150">stored mapping · <tspan class="type" fill="#1d4ed8">Paper → Str</tspan></text>
+  <path class="tubeO" d="M924 174 L 990 174"/><path class="tubeI" d="M924 174 L 990 174"/><path class="strV" d="M924 174 L 990 174"/>
+  <text class="note" x="1004" y="178">virtual mapping (computed)</text>
+  <path class="tubeO" d="M924 202 L 990 202"/><path class="tubeI" d="M924 202 L 990 202"/><path class="optS" d="M924 202 L 990 202"/>
+  <text class="note" x="1004" y="206">mapping to option items</text>
+  <text class="sub" x="920" y="232">Tube outside = domain T (blue = Paper).</text>
+  <text class="sub" x="920" y="248">Core = value type (grey Str, amber options).</text>
+  <text class="sub" x="920" y="264">Solid core = stored; beaded = virtual.</text>
+  <rect x="922" y="276" width="12" height="12" rx="2" fill="#3b82f6"/>
+  <text class="sub" x="942" y="287">square port = set</text>
+  <circle cx="1056" cy="282" r="6" fill="#fff" stroke="#3b82f6" stroke-width="2.5"/>
+  <text class="sub" x="1068" y="287">round port = mapping</text>
+
+  <text class="noteh" x="920" y="326">What it shows</text>
+  <text class="note" x="920" y="350">1. V1 and V2 output mappings, not sets.</text>
+  <text class="note" x="934" y="368">They need no set input: an attribute</text>
+  <text class="note" x="934" y="386">is global. Their domain T is inferred</text>
+  <text class="note" x="934" y="404">from where they lead (M1's items).</text>
+  <text class="note" x="920" y="432">2. F1 combines two mappings into one</text>
+  <text class="note" x="934" y="450">virtual Paper → Str. Nothing stored.</text>
+  <text class="note" x="920" y="478">3. M1 has two inputs: items (a set:</text>
+  <text class="note" x="934" y="496">which papers) and show (a mapping:</text>
+  <text class="note" x="934" y="514">how to look at each one). Unwired,</text>
+  <text class="note" x="934" y="532">show is a picker (theName default).</text>
+  <text class="note" x="920" y="560">4. M1 owns attribute {91a7}. yes / no</text>
+  <text class="note" x="934" y="578">are sets; answer is a stored mapping</text>
+  <text class="note" x="934" y="596">to option items, e.g. for a Cluster.</text>
+
+  <text class="noteh" x="920" y="636">Open in this mock</text>
+  <text class="note" x="920" y="660">· Should V1/V2 show “of Paper” before</text>
+  <text class="note" x="934" y="678">they are wired anywhere (pick T), or</text>
+  <text class="note" x="934" y="696">stay Item → Str until connected?</text>
+  <text class="note" x="920" y="722">· If show had no items wire, M1 would</text>
+  <text class="note" x="934" y="740">use F1's domain (papers with a title</text>
+  <text class="note" x="934" y="758">or abstract): the convenience default.</text>
+</svg>
