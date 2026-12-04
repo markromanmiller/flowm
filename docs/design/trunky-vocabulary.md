@@ -59,3 +59,7 @@ from then on it's "the existing thing named X", bound by its UUID, and renaming 
 - **Old results** of an extraction: their type, since each earlier call made its own items.
 - **Which Trunky set each write goes to**: one per project by default; Mark wants a UI to see it first.
 - **agent-node** (`~/flowm-agent`): redo after the refactor as an Ask-like node, not merged.
+- **Merging linked copies' attributes** (Mark, 2026-12-04; how linking looks from the user's side needs working out
+  first): when two copies are linked after each already has its own attribute (`tools/link_projects.py`, or Copy here
+  onto a node that exists), merge the answers under one attribute or keep them apart? And a copy whose settings diverge
+  (Keep mine on different options) still shares the attribute; is a real split the fork choice?

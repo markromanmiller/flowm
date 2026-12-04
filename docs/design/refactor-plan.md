@@ -112,6 +112,13 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   - Removal times are compared as moments (they came with different offsets).
   - Accepted difference: Attribute cards list the Jev calls papers now have, by id prefix as extraction calls already
     were on master. Labeling a call by its node belongs with step 6.
+  - **Identical calls are the same call** (Mark, 2026-12-04), in any node of any project: `call_for` and `jev_call_for`
+    look for an existing call with the same definition before minting, and the node lists it (`aCall`). 12 of the 19
+    calls are shared between three-body-problem and triads-xr; their answers are written once.
+  - For step 5: the call logic stays as calls.py has it (theCurrentCall: the call the node's text makes now, reusing an
+    earlier one if the text goes back to it; theLastRunCall: the one last asked). A paper not yet asked with the current
+    call shows its earlier call's answer, marked stale, as today. The runner should reuse an answer a shared call already
+    has, whichever project asked it (today it reuses only its own runs/latest).
   - For step 5: an extraction that found nothing writes nothing today, so "asked, nothing" looks like "not asked".
     Trunky's nil UUID records a value known to be absent; the reader will need to see it (`read_current` drops it).
   - Kept as today, to change in step 6 with the new drawing: an Or (and other union nodes) passes papers, not the items

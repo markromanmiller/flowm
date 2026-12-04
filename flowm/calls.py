@@ -81,6 +81,12 @@ INTENT = "9ca34038-1a65-4ede-88c5-1492ab4bc249"     # theIntention
 UNNAMED = "(a component of its own, unnamed)"   # a many-answer extraction that names no component: its items get one
 
 
+def shared(rows, component, same):
+    """An existing call of this component with the same definition, from any node in any project: identical calls are
+    the same call, so their answers count wherever the question is asked."""
+    return next((r["entity"] for r in rows if r["attribute"] == store.COMPONENT and r["value"] == component and same(r["entity"])), None)
+
+
 def node_def(n):
     """What a call of this node would be, in the terms call_def reads back from the statements."""
     multi = bool(n.get("multi"))
@@ -135,7 +141,9 @@ def call_for(project, n):
         node = u()
         st += [(store.COMPONENT, node, ids["FlowMNode"], "uuid"), (nid_attr, node, key, "str")]
     calls = [r["value"] for r in by_ent.get(node, []) if r["attribute"] == ids["aCall"]]
-    call = next((c for c in calls if call_def(c, by_ent, ids) == want), None)
+    call = next((c for c in calls if call_def(c, by_ent, ids) == want), None) or shared(rows, ids["FlowMExtraction"], lambda c: call_def(c, by_ent, ids) == want)
+    if call and call not in calls:                # the same call asked from another node (another project): it's this one too
+        st.append((ids["aCall"], node, call, "uuid"))
     if not call:
         call = u()
         st += [(store.COMPONENT, call, ids["FlowMExtraction"], "uuid"), (ids["theInstructions"], call, want["instructions"], "str"),
@@ -256,7 +264,10 @@ def jev_call_for(project, n, want=None, note=None):
         node = u()
         st += [(store.COMPONENT, node, V.FLOWM_NODE, "uuid"), (store.FLOWM_NODE_ID, node, key, "str")]
     calls = [r["value"] for r in by_ent.get(node, []) if r["attribute"] == V.A_CALL]
-    call = next((c for c in calls if jev_call_def(c, by_ent) == want), None)
+    call = next((c for c in calls if jev_call_def(c, by_ent) == want), None) or \
+        shared(rows, V.JEV_NOUL_CALL if want["kind"] == "noul" else V.JEV_CHOICE_CALL, lambda c: jev_call_def(c, by_ent) == want)
+    if call and call not in calls:                # the same call asked from another node (another project): it's this one too
+        st.append((V.A_CALL, node, call, "uuid"))
     if not call:
         call = u()
         st += [(store.COMPONENT, call, V.JEV_NOUL_CALL if want["kind"] == "noul" else V.JEV_CHOICE_CALL, "uuid"),
