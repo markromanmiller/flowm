@@ -10,6 +10,8 @@ Compare like with like: the same frozen data, read by the old code (--code a che
 
 Each <project>.json holds, for every node, the papers that reach it (and the Sheet rows that come into it), and for
 every wire (as it means, through route points), the papers it fires for (and the rows or items it carries). Ids only.
+It also keeps what the page shows: each card's text and the wires as drawn (the SVG), so a change meant to be
+invisible can be checked as invisible.
 A wire that carries paper × item also lists the items (the page's itemsOn(), for each paper the wire fires for); an
 item without an id is written <paper>:#<index>.
 """
@@ -18,6 +20,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Put before the page's first script: counts requests in flight, so the probe can wait for the page to settle.
+NETWATCH = """<script>window.__inflight = 0; window.__lastNet = Date.now();
+(() => { const f = window.fetch; window.fetch = function (...a) { __inflight++; __lastNet = Date.now();
+  return f.apply(this, a).finally(() => { __inflight--; __lastNet = Date.now(); }); }; })();</script>
+"""
 # Appended to a copy of flow.html. It waits for the flow and the run to load, then asks the page's own rules.
 PROBE = r"""
 <script>
@@ -53,12 +60,18 @@ PROBE = r"""
       }
       if (RULES !== "sets") for (const n of flow.nodes) { try { const rs = rowsInto(n); if (rs.length) nodes[n.id].rows = rs.map(rowId).sort(); } catch (x) {} }
       for (const v of [...Object.values(nodes), ...Object.values(ws)]) { (v.reached || v.fires).sort(); if (v.items) v.items.sort(); if (v.rows) v.rows.sort(); }
-      out = { project: SAVE_CUR, rules: RULES, papers: papers.slice().sort(), nodes, wires: ws };
+      if (typeof matchPick === "object") { Object.keys(matchPick).forEach(k => delete matchPick[k]); render(); }   // its first pick depends on load order
+      const cards = {}, flat = t => String(t || "").replace(/\s+/g, " ").trim();     // what the page shows: each card's text, and the wires as drawn
+      document.querySelectorAll(".node[data-id]").forEach(el => { cards[el.dataset.id] = flat(el.textContent); });
+      const g = document.getElementById("edgeG"), gc = g ? g.cloneNode(true) : null;   // wires as drawn, without coordinates (they follow card heights)
+      if (gc) gc.querySelectorAll("*").forEach(x => ["d", "x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "points", "transform", "width", "height"].forEach(a => x.removeAttribute(a)));
+      out = { project: SAVE_CUR, rules: RULES, papers: papers.slice().sort(), nodes, wires: ws, view: { cards, wires: gc ? gc.innerHTML : "" } };
     } catch (err) { out = { error: String((err && err.stack) || err) }; }
     const pre = document.createElement("pre"); pre.id = "flowm-snapshot"; pre.textContent = JSON.stringify(out);
     document.body.appendChild(pre);
   }
-  (function wait() { if (ready()) setTimeout(go, 1500); else if (Date.now() - t0 < 15000) setTimeout(wait, 200); else go(); })();
+  const quiet = () => window.__inflight === 0 && Date.now() - window.__lastNet > 1200;
+  (function wait() { if (ready() && quiet()) setTimeout(go, 500); else if (Date.now() - t0 < 25000) setTimeout(wait, 200); else go(); })();
 })();
 </script>
 """
@@ -96,7 +109,9 @@ def take(a):
         code = tmp / "code"
         shutil.copytree(root / "flowm", code / "flowm", ignore=shutil.ignore_patterns("__pycache__"))
         (code / "web").mkdir(parents=True)
-        (code / "web" / "flow.html").write_text((root / "web" / "flow.html").read_text() + PROBE.replace("@RULES@", a.rules))
+        page = (root / "web" / "flow.html").read_text()
+        i = page.index("<script")
+        (code / "web" / "flow.html").write_text(page[:i] + NETWATCH + page[i:] + PROBE.replace("@RULES@", a.rules))
         data = tmp / "data"
         shutil.copytree(src, data, ignore=SKIP)
         for f in data.glob("projects/*/docs/runs__request.json"):     # no queued run can start here
@@ -121,7 +136,7 @@ def take(a):
                 if a.project and name not in a.project:
                     continue
                 dom = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={tmp / 'chrome'}",
-                                      "--virtual-time-budget=30000", "--dump-dom", f"{base}/?project={name}"],
+                                      "--virtual-time-budget=60000", "--dump-dom", f"{base}/?project={name}"],
                                      capture_output=True, text=True, timeout=180).stdout
                 m = re.search(r'<pre id="flowm-snapshot">(.*?)</pre>', dom, re.S)
                 snap = json.loads(html.unescape(m.group(1))) if m else {"error": "no snapshot in the page"}
@@ -158,6 +173,17 @@ def compare(a):
                     if p != q:
                         lab = xs[k].get("code") or k
                         lines.append(f"  {part[:-1]} {lab} {f}: -{len(p - q)} +{len(q - p)} (of {len(p)})")
+        vx, vy = x.get("view") or {}, y.get("view") or {}
+        if vx and vy:
+            cx, cy = vx.get("cards") or {}, vy.get("cards") or {}
+            codes = {k: v.get("code") or k for k, v in (x.get("nodes") or {}).items()}
+            for k in sorted(set(cx) | set(cy)):
+                if cx.get(k) != cy.get(k):
+                    a_, b_ = cx.get(k) or "", cy.get(k) or ""
+                    i = next((j for j in range(min(len(a_), len(b_))) if a_[j] != b_[j]), min(len(a_), len(b_)))
+                    lines.append(f"  card {codes.get(k, k)}: ...{a_[max(0, i - 40):i + 60]!r} -> ...{b_[max(0, i - 40):i + 60]!r}")
+            if vx.get("wires") != vy.get("wires"):
+                lines.append("  wires drawn differently")
         if lines:
             same = False
             print(f"{name}:"); print("\n".join(lines))
