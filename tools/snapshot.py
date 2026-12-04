@@ -3,7 +3,7 @@
 is checked against. No model calls: the server runs from a temporary copy of the code and data, without .env.
 
     python3 tools/snapshot.py freeze --data ~/flowm-data --to ~/flowm-snapshots/data-YYYY-MM-DD
-    python3 tools/snapshot.py take --data <frozen copy> [--code <checkout>] [--out ~/flowm-snapshots/before] [--project P ...]
+    python3 tools/snapshot.py take --data <frozen copy> [--code <checkout>] [--rules old|sets] [--out DIR] [--project P ...]
     python3 tools/snapshot.py compare A B          # two snapshot folders: what changed, per project
 
 Compare like with like: the same frozen data, read by the old code (--code a checkout of master) and the new.
@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROBE = r"""
 <script>
 (function () {
-  const t0 = Date.now();
+  const RULES = "@RULES@", t0 = Date.now();
   const ready = () => typeof flow !== "undefined" && flow && flow.nodes && typeof run !== "undefined" && run && run.papers;
   const key = e => `${e.from}.${e.port || ""}>${e.to}${e.slot ? "#" + e.slot : ""}`;
   function go() {
@@ -34,7 +34,12 @@ PROBE = r"""
         const k = key(e); ws[k] = { from: e.from, port: e.port || "", to: e.to, slot: e.slot || "", order: !!isOrderWire(e), fires: [] };
         try { const r = rowUnits(e); if (r) ws[k].rows = r.map(rowId).sort(); } catch (x) { ws[k].rowError = String(x); }
       }
-      for (const pid of papers) {                       // as reachedFor() does
+      if (RULES === "sets") {                          // the set evaluator (refactor step 1)
+        const E = evalSets(), ids = S => [...S.units.keys()].filter(id => S.units.get(id).row);
+        for (const n of flow.nodes) { const S = E.nodeIn.get(n.id); if (!S) continue; nodes[n.id].reached = [...S.pids]; const r = ids(S); if (r.length) nodes[n.id].rows = r; }
+        for (const e of W) { const S = E.wire.get(wireId(e)), w = ws[key(e)]; if (!S) continue; w.fires = [...S.pids];
+          const its = [...S.units].filter(([id, u]) => u.item || (u.pid && u.pid !== id && !u.row)).map(([id]) => id); if (its.length) w.items = its; }
+      } else for (const pid of papers) {               // as reachedFor() does
         const res = (run.results && run.results[pid]) || {}, memo = {};
         for (const n of flow.nodes) if (reaches(n.id, res, [], memo)) nodes[n.id].reached.push(pid);
         for (const e of W) if (arrowFires(e, res, [e.to], memo)) {
@@ -46,9 +51,9 @@ PROBE = r"""
           }
         }
       }
-      for (const n of flow.nodes) { try { const rs = rowsInto(n); if (rs.length) nodes[n.id].rows = rs.map(rowId).sort(); } catch (x) {} }
-      for (const v of [...Object.values(nodes), ...Object.values(ws)]) { (v.reached || v.fires).sort(); if (v.items) v.items.sort(); }
-      out = { project: SAVE_CUR, papers: papers.slice().sort(), nodes, wires: ws };
+      if (RULES !== "sets") for (const n of flow.nodes) { try { const rs = rowsInto(n); if (rs.length) nodes[n.id].rows = rs.map(rowId).sort(); } catch (x) {} }
+      for (const v of [...Object.values(nodes), ...Object.values(ws)]) { (v.reached || v.fires).sort(); if (v.items) v.items.sort(); if (v.rows) v.rows.sort(); }
+      out = { project: SAVE_CUR, rules: RULES, papers: papers.slice().sort(), nodes, wires: ws };
     } catch (err) { out = { error: String((err && err.stack) || err) }; }
     const pre = document.createElement("pre"); pre.id = "flowm-snapshot"; pre.textContent = JSON.stringify(out);
     document.body.appendChild(pre);
@@ -91,7 +96,7 @@ def take(a):
         code = tmp / "code"
         shutil.copytree(root / "flowm", code / "flowm", ignore=shutil.ignore_patterns("__pycache__"))
         (code / "web").mkdir(parents=True)
-        (code / "web" / "flow.html").write_text((root / "web" / "flow.html").read_text() + PROBE)
+        (code / "web" / "flow.html").write_text((root / "web" / "flow.html").read_text() + PROBE.replace("@RULES@", a.rules))
         data = tmp / "data"
         shutil.copytree(src, data, ignore=SKIP)
         for f in data.glob("projects/*/docs/runs__request.json"):     # no queued run can start here
@@ -140,6 +145,7 @@ def compare(a):
             print(f"{name}: only in {'B' if not fa.exists() else 'A'}"); same = False; continue
         x, y = json.loads(fa.read_text()), json.loads(fb.read_text())
         lines = []
+        x.pop("rules", None); y.pop("rules", None)
         if x.get("papers") != y.get("papers"):
             lines.append(f"  papers: {len(x.get('papers') or [])} -> {len(y.get('papers') or [])}")
         for part, field in (("nodes", "reached"), ("wires", "fires")):
@@ -164,6 +170,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("take"); t.add_argument("--data"); t.add_argument("--out", default="~/flowm-snapshots/before")
     t.add_argument("--project", action="append"); t.add_argument("--code")
+    t.add_argument("--rules", choices=["old", "sets"], default="old", help="old: reaches()/arrowFires(); sets: evalSets()")
     f = sub.add_parser("freeze"); f.add_argument("--data"); f.add_argument("--to", required=True)
     c = sub.add_parser("compare"); c.add_argument("a"); c.add_argument("b")
     a = ap.parse_args()
