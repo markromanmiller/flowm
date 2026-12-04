@@ -34,7 +34,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import calls as C, config, fulltext, routes, store  # noqa: E402
+from . import answers, calls as C, config, fulltext, routes, store  # noqa: E402
 from . import quotes as Q  # noqa: E402  fuzzy matcher for quoted passages
 from . import embed as E  # noqa: E402  Embed nodes: vectors and similarity
 
@@ -226,6 +226,7 @@ def main():
     mf = DOCS / "manual__answers.json"                               # answers given at Manual nodes
     manual = json.loads(mf.read_text()) if mf.exists() else {}
     manual = manual.get("data", manual) if isinstance(manual, dict) else {}
+    manual = answers.project(flow, manual, store.current())          # nodes with terms keep their answers as statements
     todo_papers = PAPERS if pick == "all" else [p for p in PAPERS if p["id"] in pick.split(",")]
     off = {n["id"] for n in flow["nodes"] if n.get("inactive")}      # inactive nodes are not run, and their arrows are dropped
     flow["nodes"] = [n for n in flow["nodes"] if n["id"] not in off]

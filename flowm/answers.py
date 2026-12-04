@@ -1,0 +1,79 @@
+"""What people entered at Manual, Sheet and Match nodes, read from Trunky statements in manual/answers' shape.
+
+A node that has `terms` (tools/migrate.py, or the page when it first writes) keeps its answers as statements; one that
+hasn't (Full text, and nodes no one has answered at yet) still has them in manual/answers. project() gives the two
+together, keyed as manual/answers is:
+  - Manual: {paper or key: {value}}; for a node that sorts items, {whole: {items: {item key: {value}}}}
+  - Sheet:  {row key or paper: {cells: {column id: value}}} (a reference cell: its row keys, one per line)
+  - Match:  {paper: {links: [[item, target], ...]}}
+Keys are what the page uses: a row's key (its id in the Sheet), "a~b" for a pair of rows, else the item's own id.
+The page does the same in answersFromStatements() (web/flow.html): keep them in step.
+"""
+import re
+
+from . import store, vocab
+
+UID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def project(flow, manual, rows):
+    """manual/answers as the page and runner read it. rows: current statements as dicts (store.current())."""
+    nodes = [n for n in (flow or {}).get("nodes", []) if n.get("terms")]
+    out = {k: v for k, v in (manual or {}).items() if k not in {n["id"] for n in nodes}}
+    if not nodes:
+        return out
+    by_attr, about = {}, {}
+    for r in rows:
+        by_attr.setdefault(r["attribute"], []).append(r)
+        about.setdefault(r["entity"], []).append(r)
+    papers = {r["value"] for r in by_attr.get(store.INCLUSION, [])}
+    row_of = {}                                                    # row item -> (sheet id, row key)
+    for n in (flow or {}).get("nodes", []):
+        if n.get("kind") == "sheet":
+            for k, it in ((n.get("terms") or {}).get("rows") or {}).items():
+                row_of[it] = (n["id"], k)
+            for r in n.get("rows") or []:
+                if UID.fullmatch(r["id"]):
+                    row_of.setdefault(r["id"], (n["id"], r["id"]))
+    whole = {}                                                     # an extraction's item -> its paper
+    for r in rows:
+        if r["value_type"] == "uuid" and r["entity"] in papers:
+            whole.setdefault(r["value"], r["entity"])
+    one = lambda e, a: next((r["value"] for r in about.get(e, ()) if r["attribute"] == a), None)
+
+    def key(e, d=0):
+        if e in row_of:
+            return row_of[e][1]
+        f, x = one(e, vocab.FIRST), one(e, vocab.NEXT)
+        if f and x and d < 4 and any(r["attribute"] == store.COMPONENT and r["value"] == vocab.FLOWM_PAIR for r in about.get(e, ())):
+            return key(f, d + 1) + "~" + key(x, d + 1)
+        return e
+
+    for n in nodes:
+        t, mine = n["terms"], out.setdefault(n["id"], {})
+        if n["kind"] == "manual":
+            name = {v: k for k, v in (t.get("options") or {}).items()}
+            for r in by_attr.get(t.get("attr"), ()):
+                e, v = r["entity"], name.get(r["value"], r["value"]) if r["value_type"] == "uuid" else r["value"]
+                w = row_of[e][0] if e in row_of and n.get("view") == "board" else whole.get(e) if e not in papers else None
+                if w:
+                    mine.setdefault(w, {}).setdefault("items", {})[key(e)] = {"value": v}
+                else:
+                    a = mine.setdefault(key(e), {}); a["value"] = v
+                    note = one(r["handle"], store.NOTE)               # a note on the answer: aNote of the statement
+                    if note:
+                        a["note"] = note
+        elif n["kind"] == "sheet":
+            refs = {c["id"] for c in n.get("columns") or [] if c.get("type") == "ref"}
+            for cid, attr in (t.get("columns") or {}).items():
+                for r in by_attr.get(attr, ()):
+                    cells = mine.setdefault(key(r["entity"]), {}).setdefault("cells", {})
+                    if cid in refs:
+                        cells[cid] = (cells[cid] + "\n" if cells.get(cid) else "") + key(r["value"])
+                    else:
+                        cells[cid] = r["value"]
+        elif n["kind"] == "match":
+            for r in by_attr.get(t.get("attr"), ()):
+                w = whole.get(r["entity"], r["entity"])
+                mine.setdefault(w, {}).setdefault("links", []).append([r["entity"], r["value"]])
+    return out

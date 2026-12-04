@@ -1282,7 +1282,11 @@ function setStatusAct(t, act) { setStatus(t); statusAct = act; $("status").class
 const snap = () => JSON.stringify({ nodes: flow.nodes, edges: flow.edges, panels: flow.panels });
 function pushHistory() { past.push(snap()); if (past.length > 120) past.shift(); future = []; updateButtons(); }
 function change(fn, rerender = true) { if (!canWrite) return; pushHistory(); fn(); setsStale(); flow.updated = now(); queueSave(); if (rerender) render(); }
-function restore(s) { const o = JSON.parse(s); Object.assign(flow, o); flow.updated = now(); queueSave(); render(); }
+function restore(s) {            // undo/redo; a node's terms are never undone (they name statements already written)
+  const o = JSON.parse(s), terms = new Map(flow.nodes.filter(n => n.terms).map(n => [n.id, n.terms]));
+  for (const n of o.nodes || []) if (terms.has(n.id)) n.terms = terms.get(n.id);
+  Object.assign(flow, o); flow.updated = now(); queueSave(); render();
+}
 $("undo").onclick = () => { if (past.length) { future.push(snap()); restore(past.pop()); } };
 $("redo").onclick = () => { if (future.length) { past.push(snap()); restore(future.pop()); } };
 function queueSave() { dirty = true; setStatus("Unsaved changes"); clearTimeout(saveTimer); saveTimer = setTimeout(save, 900); }
@@ -1652,21 +1656,216 @@ function portTest(e, src, res, pick) {
 // ---------------- Statements: the project's facts, in Trunky's form (GET/POST /api/statements) ----------------
 // What the page reads is everything reachable from the project's review item and its nodes (store.project_statements).
 // Read again when the store changes (its version), after a run, and after the page writes.
-let stmts = null;                // {version, set, rows: [[handle, attribute, entity, value, value_type, set]], byEntity: Map}
-let stmtsAsked = false;
-function loadStatements() {
-  if (!window.LOCAL_MODE || stmtsAsked) return; stmtsAsked = true;
-  fetch("/api/statements" + (stmts ? "?version=" + encodeURIComponent(stmts.version) : "")).then(r => r.ok ? r.json() : Promise.reject(r.status))
-    .then(d => { if (d.same) return; const byEntity = new Map();
-      for (const r of d.statements) { const xs = byEntity.get(r[2]); xs ? xs.push(r) : byEntity.set(r[2], [r]); }
-      stmts = { version: d.version, set: d.set, rows: d.statements, byEntity }; setsStale(); if (flow && !busy) render(); })
-    .catch(() => {}).then(() => { stmtsAsked = false; });
+let stmts = null;                // {version, set, rows: [[handle, attribute, entity, value, value_type, set]], byEntity, byAttr: Map}
+let stmtsLoading = null;
+function loadStatements() {       // resolves once the page has the store's current statements
+  if (!window.LOCAL_MODE) return Promise.resolve();
+  if (stmtsLoading) return stmtsLoading;
+  return stmtsLoading = fetch("/api/statements" + (stmts ? "?version=" + encodeURIComponent(stmts.version) : "")).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(d => { if (d.same) return; const byEntity = new Map(), byAttr = new Map(), add = (m, k, r) => { const xs = m.get(k); xs ? xs.push(r) : m.set(k, [r]); };
+      for (const r of d.statements) { add(byEntity, r[2], r); add(byAttr, r[1], r); }
+      stmts = { version: d.version, set: d.set, rows: d.statements, byEntity, byAttr }; stmtsChanged(); })
+    .catch(() => {}).then(() => { stmtsLoading = null; });
 }
 const stmtsAbout = e => (stmts && stmts.byEntity.get(e)) || [];
+const stmtsUnder = a => (stmts && stmts.byAttr.get(a)) || [];
 const stmtValues = (e, a) => stmtsAbout(e).filter(r => r[1] === a).map(r => r[3]);
 function writeStatements(list, note) {     // list: [[attribute, entity, value, value_type] or [handle, ...]]; resolves to their handles
   return fetch("/api/statements", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ statements: list, note }) })
-    .then(r => r.ok ? r.json() : r.json().then(d => Promise.reject(d.error || r.status))).then(d => { loadStatements(); return d.handles; });
+    .then(r => r.ok ? r.json() : r.json().then(d => Promise.reject(d.error || r.status))).then(d => d.handles);
+}
+const TID = {      // Trunky ids the page writes with (flowm/store.py, flowm/vocab.py)
+  name: "acf5cebb-8d80-45ad-9a1f-a3dd48682ef6", intent: "9ca34038-1a65-4ede-88c5-1492ab4bc249", component: "90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a",
+  inclusion: "a320ff74-4942-4de1-9fe9-876803331d26", replacement: "8f9dc95b-c4d3-4500-9a6c-9ddc63cdecf9", removal: "7ede6e59-945b-4a85-94d8-cce67bf154cc",
+  enumerated: "52f1a174-a1da-4594-9e7e-9e72fca7ba08", enumOption: "eb7d9144-af89-4b89-9958-8bbcc533a6d3", optionCrit: "7d68e971-604f-4639-9bb1-9b2292e05867",
+  defined: "650c40e1-7840-4a27-a33c-144ea1a51325", nodeId: "88f4a800-61c8-49d4-ad27-c48d12d52fa4", flowmNode: "f69b4321-0364-4ae4-b81a-5b6b8fa4d794",
+  sheetComp: "44eb0fee-07d0-409e-8092-5398aa3df009", note: "29a25e0e-3f32-4787-965e-3ecc917d6fef", pair: "53b34a81-ff0b-494e-b9bb-994ff4d73e85",
+  first: "2818b279-904b-4cc3-884a-3073b8edfe16", next: "4e24372e-d633-4e6d-bee2-f9bf60198ef1" };
+const isUid = s => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(s));
+function newUid() {              // crypto.randomUUID needs https; a phone on the LAN has http
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+  const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+// ---------------- Answers as statements (refactor step 4) ----------------
+// A Manual, Sheet or Match node with `terms` keeps what people enter as statements: `<attr> of <item> is <value>`.
+// manualAns is read from them (answersFromStatements, as flowm/answers.py reads them for the runner: keep in step), and
+// saveManual() writes what changed since that read (syncAnswers), minting terms the first time a node is answered.
+// Nodes without terms (Full text) stay in manual/answers. terms: {attr, options: {name: item}, columns: {column id:
+// attr}, component, rows: {row key: item}}; a key that is a UUID is the item itself.
+const TERMS_KINDS = new Set(["manual", "sheet", "match"]);
+const hasTerms = n => !!(n && n.terms && TERMS_KINDS.has(n.kind));
+let manualJson = {};             // manual/answers as stored
+let answersBase = {};            // the answers as last read from statements: what saveManual compares yours with
+let syncing = null, syncAgain = false;
+function rowItems() {            // row item -> [sheet id, row key]
+  const m = new Map();
+  for (const n of (flow && flow.nodes) || []) if (n.kind === "sheet") {
+    for (const [k, it] of Object.entries((n.terms || {}).rows || {})) m.set(it, [n.id, k]);
+    for (const r of n.rows || []) if (isUid(r.id) && !m.has(r.id)) m.set(r.id, [n.id, r.id]);
+  }
+  return m;
+}
+const oneValue = (e, a) => { const r = stmtsAbout(e).find(r => r[1] === a); return r ? r[3] : null; };
+const isPairItem = e => stmtsAbout(e).some(r => r[1] === TID.component && r[3] === TID.pair);
+function keyOfItem(e, rows, d = 0) {   // the key the page uses for an item: a row's key, "a~b" for a pair of rows, else its id
+  if (rows.has(e)) return rows.get(e)[1];
+  const f = oneValue(e, TID.first), x = oneValue(e, TID.next);
+  return f && x && d < 4 && isPairItem(e) ? keyOfItem(f, rows, d + 1) + "~" + keyOfItem(x, rows, d + 1) : e;
+}
+function answersFromStatements(json) {
+  const out = {}, nodes = ((flow && flow.nodes) || []).filter(hasTerms);
+  for (const [k, v] of Object.entries(json || {})) if (!hasTerms(nodeById(k))) out[k] = v;
+  if (!stmts || !nodes.length) return out;
+  const papers = new Set(stmtsUnder(TID.inclusion).map(r => r[3])), rows = rowItems(), whole = new Map();
+  for (const r of stmts.rows) if (r[4] === "uuid" && papers.has(r[2]) && !whole.has(r[3])) whole.set(r[3], r[2]);   // an extraction's item -> its paper
+  const at = (o, k) => o[k] = o[k] || {};
+  for (const n of nodes) {
+    const t = n.terms, mine = out[n.id] = {};
+    if (n.kind === "manual") {
+      const name = new Map(Object.entries(t.options || {}).map(([k, v]) => [v, k]));
+      for (const r of stmtsUnder(t.attr)) {
+        const e = r[2], v = r[4] === "uuid" ? (name.get(r[3]) ?? r[3]) : r[3];
+        const w = rows.has(e) && n.view === "board" ? rows.get(e)[0] : !papers.has(e) ? whole.get(e) : null;
+        const note = oneValue(r[0], TID.note);      // a note on the answer: aNote of the statement
+        if (w) at(at(mine, w), "items")[keyOfItem(e, rows)] = { value: v };
+        else { const a = at(mine, keyOfItem(e, rows)); a.value = v; if (note) a.note = note; }
+      }
+    } else if (n.kind === "sheet") {
+      const refs = new Set((n.columns || []).filter(c => c.type === "ref").map(c => c.id));
+      for (const [cid, attr] of Object.entries(t.columns || {})) for (const r of stmtsUnder(attr)) {
+        const cells = at(at(mine, keyOfItem(r[2], rows)), "cells");
+        cells[cid] = refs.has(cid) ? (cells[cid] ? cells[cid] + "\n" : "") + keyOfItem(r[3], rows) : r[3];
+      }
+    } else if (n.kind === "match") {
+      for (const r of stmtsUnder(t.attr)) { const m = at(mine, whole.get(r[2]) || r[2]); (m.links = m.links || []).push([r[2], r[3]]); }
+    }
+  }
+  return out;
+}
+function reproject() {           // read the answers again, unless yours are still on their way
+  if (syncing) { syncAgain = true; return; }
+  if (!flow) { manualAns = {}; answersBase = {}; return; }     // which nodes have terms isn't known yet
+  manualAns = answersFromStatements(manualJson); answersBase = clone(manualAns);
+}
+function stmtsChanged() {
+  if (syncing) { syncAgain = true; return; }
+  if (answerChanges().length) { saveManual(true); return; }    // yours first: the sync reads everything again when it's done
+  reproject(); remerge(); setsStale(); if (flow && !busy) render();
+}
+function optionList(n) {
+  if (n.answerKind === "choice") return (n.options || []).map(o => [String(o.name || "").trim(), String(o.crit || o.criterion || "").trim()]).filter(o => o[0]);
+  return (n.answerKind || "yes/no") === "yes/no" ? [["yes", ""], ["no", ""]] : [];
+}
+function ensureTerms(n, defs) {  // n's attributes, options, columns, component and rows, minted where missing (as tools/migrate.py does)
+  const t = n.terms = n.terms || {}, code = n.code || n.id, title = String(n.title || "").trim(), q = String(n.question || "").trim();
+  let node = null;
+  const nodeItem = () => node || (node = (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2]
+    || (x => { defs.push([TID.component, x, TID.flowmNode, "uuid"], [TID.nodeId, x, `${SAVE_CUR}/${n.id}`, "str"]); return x; })(newUid()));
+  const mint = (name, intent) => { const a = newUid(); defs.push([TID.defined, nodeItem(), a, "uuid"]); if (name) defs.push([TID.name, a, name, "str"]); if (intent) defs.push([TID.intent, a, intent, "str"]); return a; };
+  if (n.kind !== "sheet" && !t.attr) t.attr = mint(title || (q ? q.slice(0, 80) : `${code} ${n.kind === "manual" ? "answers" : "links"}`), q);
+  if (n.kind === "manual") {
+    const opts = optionList(n);
+    if (opts.length && !t.options) { t.options = {}; defs.push([TID.component, t.attr, TID.enumerated, "uuid"]); }
+    for (const [name, crit] of opts) if (!t.options[name]) {
+      const o = t.options[name] = newUid(); defs.push([TID.name, o, name, "str"], [TID.enumOption, t.attr, o, "uuid"]);
+      if (crit) defs.push([TID.optionCrit, o, crit, "str"]);
+    }
+  }
+  if (n.kind === "sheet") {
+    t.columns = t.columns || {};
+    for (const c of n.columns || []) if (!t.columns[c.id]) t.columns[c.id] = mint(String(c.name || "").trim() || "(unnamed column)");
+    if ((n.rows || []).length) {
+      if (!t.component) { t.component = mint(title); defs.push([TID.component, t.component, TID.sheetComp, "uuid"]); }
+      t.rows = t.rows || {};
+      const member = new Set(stmtsUnder(TID.component).filter(r => r[3] === t.component).map(r => r[2]));
+      for (const r of n.rows) {
+        const it = isUid(r.id) ? r.id : t.rows[r.id] || (t.rows[r.id] = newUid());
+        if (!member.has(it) && !defs.some(d => d[0] === TID.component && d[1] === it && d[2] === t.component)) defs.push([TID.component, it, t.component, "uuid"]);
+      }
+    }
+  }
+}
+function itemOfKey(key, rows, defs) {   // the item a key stands for; a new pair of rows is minted (in defs)
+  if (isUid(key)) return key;
+  if (key.includes("~")) {
+    const [a, b] = key.split("~", 2).map(k => itemOfKey(k, rows, defs)); if (!a || !b) return null;
+    const have = stmtsUnder(TID.first).find(r => r[3] === a && oneValue(r[2], TID.next) === b && isPairItem(r[2]));
+    if (have) return have[2];
+    const made = defs.find(d => d[0] === TID.first && d[2] === a && defs.some(x => x[0] === TID.next && x[1] === d[1] && x[2] === b));
+    if (made) return made[1];
+    const m = newUid(); defs.push([TID.component, m, TID.pair, "uuid"], [TID.first, m, a, "uuid"], [TID.next, m, b, "uuid"]); return m;
+  }
+  for (const n of flow.nodes) { const it = ((n.terms || {}).rows || {})[key]; if (it) return it; }
+  return null;
+}
+function answerTriples(ans, defs) {     // "attr|entity" -> {multi, vals: Map("type|value" -> [value, type])}, for nodes with terms
+  const out = new Map(), rows = rowItems();
+  const put = (attr, e, v, type, multi, note) => { if (!attr || !e || v == null || !String(v).trim()) return;
+    const k = attr + "|" + e, x = out.get(k) || (out.set(k, { attr, e, multi, vals: new Map() }), out.get(k));
+    x.vals.set(type + "|" + v + (note ? "|" + note : ""), [String(v), type, note || ""]); };
+  for (const n of flow.nodes.filter(hasTerms)) {
+    const t = n.terms, by = ans[n.id] || {};
+    const val = v => { const o = (t.options || {})[String(v ?? "").trim()]; return o ? [o, "uuid"] : [String(v ?? ""), "str"]; };
+    for (const [key, a] of Object.entries(by)) {
+      if (!a) continue;
+      if (n.kind === "manual") {
+        if (a.value != null && String(a.value).trim()) put(t.attr, itemOfKey(key, rows, defs), ...val(a.value), false, String(a.note || "").trim());
+        for (const [ik, ia] of Object.entries(a.items || {})) if (ia && ia.value != null) put(t.attr, itemOfKey(ik, rows, defs), ...val(ia.value), false);
+      } else if (n.kind === "sheet") {
+        const e = itemOfKey(key, rows, defs), cols = new Map((n.columns || []).map(c => [c.id, c]));
+        for (const [cid, raw] of Object.entries(a.cells || {})) { const c = cols.get(cid); if (!c || !t.columns[cid]) continue;
+          if (c.type === "ref") for (const rk of refKeys(raw)) put(t.columns[cid], e, itemOfKey(rk, rows, defs), "uuid", true);
+          else put(t.columns[cid], e, raw, "str", false); }
+      } else if (n.kind === "match") for (const [x, y] of a.links || []) put(t.attr, x, y, "uuid", true);
+    }
+  }
+  return out;
+}
+function answerChanges(defs = []) {     // statements that turn the answers as last read (answersBase) into yours (manualAns)
+  if (!stmts || !flow) return [];
+  const L = answerTriples(manualAns, defs), B = answerTriples(answersBase, defs), out = [], stamp = new Date().toISOString();
+  const cur = (attr, e) => stmtsAbout(e).filter(r => r[1] === attr);
+  for (const k of new Set([...L.keys(), ...B.keys()])) {
+    const l = L.get(k), b = B.get(k), { attr, e, multi } = l || b, lv = l ? l.vals : new Map(), bv = b ? b.vals : new Map();
+    if ([...lv.keys()].sort().join("\n") === [...bv.keys()].sort().join("\n")) continue;
+    const now = cur(attr, e);
+    if (!multi) {               // one value: the new one replaces whatever is there now; none: it's removed
+      const [v, type, note] = [...lv.values()][0] || [];
+      if (v != null && now.length === 1 && now[0][3] === v && now[0][4] === type && (oneValue(now[0][0], TID.note) || "") === note) continue;
+      if (v != null) { const h = newUid(); out.push([h, attr, e, v, type]); if (note) out.push([TID.note, h, note, "str"]);
+        for (const r of now) out.push([TID.replacement, r[0], h, "uuid"]); }
+      else for (const r of now) out.push([TID.removal, r[0], stamp, "str"]);
+    } else {                    // several values: add what you added, remove what you removed
+      for (const [kk, [v, type]] of lv) if (!bv.has(kk) && !now.some(r => r[3] === v && r[4] === type)) out.push([attr, e, v, type]);
+      for (const kk of bv.keys()) if (!lv.has(kk)) for (const r of now.filter(r => r[4] + "|" + r[3] === kk)) out.push([TID.removal, r[0], stamp, "str"]);
+    }
+  }
+  return out;
+}
+function rowRemovals() {          // rows taken out of a Sheet: their membership ends
+  const out = [], stamp = new Date().toISOString();
+  for (const n of flow.nodes.filter(n => n.kind === "sheet" && (n.terms || {}).component)) {
+    const keep = new Set((n.rows || []).map(r => isUid(r.id) ? r.id : (n.terms.rows || {})[r.id]));
+    for (const r of stmtsUnder(TID.component)) if (r[3] === n.terms.component && !keep.has(r[2])) out.push([TID.removal, r[0], stamp, "str"]);
+  }
+  return out;
+}
+async function syncAnswers() {
+  if (!stmts) await loadStatements();
+  if (!stmts) throw new Error("the page couldn't read the project's statements");
+  const defs = [], before = stable(flow.nodes.map(n => n.terms || null));
+  for (const n of flow.nodes) if (TERMS_KINDS.has(n.kind) && (n.terms || (n.kind === "sheet" && (n.rows || []).length)   // first answers, or rows: mint its terms
+      || stable(manualAns[n.id] || {}) !== stable(manualJson[n.id] || {}))) ensureTerms(n, defs);
+  const sent = clone(manualAns), changes = answerChanges(defs), all = [...defs, ...changes, ...rowRemovals()];   // answerChanges adds new pairs to defs
+  if (stable(flow.nodes.map(n => n.terms || null)) !== before) { flow.updated = now(); queueSave(); }
+  if (all.length) {
+    const codes = flow.nodes.filter(hasTerms).filter(n => stable(sent[n.id] || {}) !== stable(answersBase[n.id] || {})).map(n => n.code || n.id);
+    await writeStatements(all, `FlowM: ${codes.length ? "answers at " + codes.join(", ") : "Sheet rows and terms"} (by ${window.FLOWM_USER || "me"}).`);
+  }
+  answersBase = sent;
+  await loadStatements();
 }
 // ---------------- Sets: what each wire carries (docs/design/edge-grammar.md) ----------------
 // Worked out once for the whole flow, set by set, instead of paper by paper, and kept until the next render, change
@@ -2871,8 +3070,25 @@ document.addEventListener("selectionchange", () => {   // picking text in an ope
     };
   });
 });
-async function saveManual(quiet) {
-  try { await refs.man.set(manualAns); if (!quiet) setStatus("Answer saved"); } catch (e) { setStatus("Couldn't save the answer (" + (e && e.code) + ")", true); }
+async function saveManual(quiet) {     // nodes with terms: as statements (syncAnswers); the rest (Full text) in manual/answers
+  if (!window.LOCAL_MODE) { try { await refs.man.set(manualAns); if (!quiet) setStatus("Answer saved"); } catch (e) { setStatus("Couldn't save the answer (" + (e && e.code) + ")", true); } return; }
+  if (syncing) { syncAgain = true; return syncing; }
+  syncing = (async () => {
+    try {
+      await syncAnswers();
+      const json = {};          // a node with terms keeps its old manual/answers entry as it was (what was moved), never updated
+      for (const [k, v] of Object.entries(manualJson)) if (hasTerms(nodeById(k))) json[k] = v;
+      for (const [k, v] of Object.entries(manualAns)) if (!hasTerms(nodeById(k))) json[k] = v;
+      if (stable(json) !== stable(manualJson)) { manualJson = json; await refs.man.set(json); }
+      if (!quiet) setStatus("Answer saved");
+    } catch (e) { setStatus("Couldn't save the answer (" + ((e && (e.code || e.message)) || e) + ")", true); }
+    finally {
+      syncing = null;
+      if (syncAgain) { syncAgain = false; if (answerChanges().length) saveManual(true); else { reproject(); remerge(); setsStale(); if (flow && !busy) render(); } }
+      else { reproject(); remerge(); setsStale(); if (flow && !busy) render(); }
+    }
+  })();
+  return syncing;
 }
 function remerge() {             // results = the run's answers, plus yours from Manual nodes
   setsStale();
@@ -3105,7 +3321,7 @@ function bindSheet(el, n) {
     x.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); x.blur(); } });
   });
   const radd = el.querySelector("[data-rowadd]");
-  if (radd) radd.onclick = () => { const id = uid("r"); change(() => { n.rows = [...(n.rows || []), { id }]; n.editedAt = now(); });
+  if (radd) radd.onclick = () => { const id = newUid();     // a row is an item: its key is its id change(() => { n.rows = [...(n.rows || []), { id }]; n.editedAt = now(); });
     const i = document.querySelector(`.node[data-id="${n.id}"] [data-cell^="${id}|"]`); if (i) i.focus(); };
   el.querySelectorAll("[data-rowdel]").forEach(b => b.onclick = () => {
     const id = b.dataset.rowdel, filled = Object.values(((manualAns[n.id] || {})[id] || {}).cells || {}).filter(v => String(v).trim()).length;
@@ -3771,7 +3987,7 @@ function findShow() {
 async function copyHere(p, id) {
   const t = (findOthers[p] || []).find(n => n.id === id); if (!t) return;
   const n = clone(t), r = cv.getBoundingClientRect();
-  delete n.link; delete n.board; delete n.inactive; delete n.collapsed;
+  delete n.link; delete n.board; delete n.inactive; delete n.collapsed; delete n.terms;     // a copy defines its own terms
   if (nodeById(n.id)) n.id = uid("n");
   const pre = (n.code || "N").replace(/\d+$/, ""), used = new Set(flow.nodes.map(x => x.code));
   if (used.has(n.code)) for (let i = 1; ; i++) if (!used.has(pre + i)) { n.code = pre + i; break; }   // keep its code when it's free
@@ -4061,6 +4277,7 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     lastSaved = incoming || "";
     if (s.metadata.fromCache) setStatus("Loaded from this device; checking for newer changes…");
     else setStatus(d ? "Last saved " + new Date(d.updated || Date.now()).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Nothing saved yet");
+    if (window.LOCAL_MODE && !syncing && !answerChanges().length) { reproject(); remerge(); }   // terms may have come with it
     render(); loadPeers(); loadStatements();
     if (first) { first = false; requestAnimationFrame(fit); }
     if (pendingAdds) { const a = pendingAdds; pendingAdds = null; window.applyAdditions(a); }
@@ -4068,7 +4285,7 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
   refs.flow.onSnapshot(s => onFlowSnap(s), e => { clearTimeout(timer); setStatus("Lost the connection (" + e.code + "); reload to reconnect", true); });
   refs.run.onSnapshot(s => { const again = runRaw !== null; runRaw = s.exists ? s.data() : null; if (again) { storeFresh(); loadStatements(); } remerge(); if (flow) render(); }, () => {});
   refs.man = db.doc("manual/answers");
-  refs.man.onSnapshot(s => { manualAns = (s.exists && s.data()) || {}; remerge(); if (flow && !busy) render(); }, () => {});
+  refs.man.onSnapshot(s => { manualJson = (s.exists && s.data()) || {}; if (window.LOCAL_MODE) reproject(); else manualAns = manualJson; remerge(); if (flow && !busy) render(); }, () => {});
   refs.req.onSnapshot(s => { request = s.exists ? s.data() : null; if (flow) render(); }, () => {});
   let pendingAdds = null;
   window.applyAdditions = adds => {                    // once each; deleted nodes stay deleted (the addition stays listed)

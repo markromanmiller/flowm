@@ -74,6 +74,21 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     "Technical Novelty · 11 of 216").
   - For Mark before the live move: paug-meta's columns are named like Trunky attributes (`theName`, `theTiming`,
     `theRoutine`, `aNeed`); the migration makes new attributes with those names rather than binding by name.
+- **Steps 4b and 4c** (together: reading from statements while still writing JSON would lose new answers): a node with
+  `terms` reads its answers from statements (`answersFromStatements()` in the page, `flowm/answers.py` for the runner and
+  `/api/peer`), and `saveManual()` writes what changed since that read (`syncAnswers()`): a changed value is a new
+  statement plus `aReplacement`; a cleared one gets `theRemovalTime`; a several-valued column or Match adds and removes
+  values; a node's first answer, a new option, column or row mints its terms. A Manual answer's note is `aNote` of its
+  statement. Full text answers stay in `manual/answers`; a node with terms keeps its old entry there untouched.
+  - Checked: the migrated copy gives the same snapshot as before reading from statements, and still does with the moved
+    entries deleted from `manual/answers`; a headless write test (board change and clear, a text answer with a note,
+    Sheet cells, a fresh node's first answer, a board item, a Match link removed, rows added and deleted, a reference
+    cell) reads back the same in a fresh page and in the runner's reader. Unmigrated data still matches `before`.
+  - New rows take a UUID as their id (the row is that item). Undo never undoes `terms`; Copy here drops them.
+  - Removal times are the server's (a phone's clock can run ahead), and `store.current()` reads again when a pending
+    removal time passes (its cache didn't).
+  - Later: renaming an option makes a new option item today; renames as `theName` replacements (options, columns, a
+    node's title) come with step 6. Two devices answering the same thing at once: the last write wins, as before.
   - Kept as today, to change in step 6 with the new drawing: an Or (and other union nodes) passes papers, not the items
     that came in; under the grammar its type would be `T or T`. `unitOf()` (the card's unit label) is unchanged.
 

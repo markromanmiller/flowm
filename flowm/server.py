@@ -22,7 +22,7 @@ import urllib.error, urllib.request
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import arxiv, config, fulltext, routes, store  # noqa: E402
+from . import answers, arxiv, config, fulltext, routes, store  # noqa: E402
 
 FLOW = "flows/flow"
 ALLOWED = {FLOW, "flows/additions", "runs/latest", "runs/request", "runs/status", "manual/answers"}
@@ -381,7 +381,8 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 f, a = read_doc(FLOW, other), read_doc("manual/answers", other)
             return self.send(200, json.dumps({"project": other, "flow": {"nodes": (f["data"] or {}).get("nodes", [])},
-                                              "answers": a["data"] or {}, "papers": [x["id"] for x in store.project_papers(other)]}))
+                                              "answers": answers.project(f["data"], a["data"] or {}, store.current()),
+                                              "papers": [x["id"] for x in store.project_papers(other)]}))
         if u.path in ("/api/attrs", "/api/attr"):       # the papers' attributes in the store (Attribute node)
             from . import attrs
             if self.arg("src"):                        # wired from a multi-answer extraction: its items' attributes
@@ -642,6 +643,8 @@ class Handler(BaseHTTPRequestHandler):
             *ids, v, t = st
             if t not in ("str", "uuid") or not all(uid.fullmatch(x) for x in ids) or (t == "uuid" and not uid.fullmatch(v)):
                 return self.send(400, json.dumps({"error": "ids must be UUIDs; value_type str or uuid", "statement": st}))
+            if st[-4] == store.REMOVAL:            # a removal happens when it reaches the server (a device's clock can run ahead)
+                st = [*st[:-2], dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "str"]
             rows.append(tuple(st))
         meta = store.project(pr) or {}
         handles = store.write(meta.get("set") or f"{pr}.csv", rows, note[:500])

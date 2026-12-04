@@ -40,6 +40,7 @@ NIL = "00000000-0000-0000-0000-000000000000"
 COLUMNS = ["handle", "attribute", "entity", "value", "value_type"]
 
 _lock = threading.Lock()
+_FUTURE = []                     # removal times not yet passed, from the last read
 _cache = {"key": None}
 
 
@@ -55,10 +56,11 @@ def _key():
 def current():
     """All current statements, as dicts (plus "set": the file name). Cached until a set file changes."""
     k = _key()
-    if _cache["key"] == k:
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    if _cache["key"] == k and not (_cache.get("expires") and _cache["expires"] <= now):
         return _cache["rows"]
     cur = read_current(_files())
-    _cache.update(key=k, rows=cur)
+    _cache.update(key=k, rows=cur, expires=min(_FUTURE) if _FUTURE else None)
     return cur
 
 
@@ -75,24 +77,31 @@ def read_current(files):
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     gone = {r["entity"] for r in rows if r["attribute"] in (REPLACEMENT, ERRATUM)}
     gone |= {r["entity"] for r in rows if r["attribute"] == REMOVAL and r["value"] <= now}
+    _FUTURE[:] = [r["value"] for r in rows if r["attribute"] == REMOVAL and r["value"] > now]   # current() reads again when one passes
     return [r for r in rows if r["handle"] not in gone and (r.get("value") or "") not in ("", NIL)]
 
 
 FLOWM_NODE_ID = "88f4a800-61c8-49d4-ad27-c48d12d52fa4"     # theFlowMNodeID ("<project>/<node id>")
+DEFINED_TERM = "650c40e1-7840-4a27-a33c-144ea1a51325"      # aDefinedTerm (FlowMNode -> an attribute or component it defines)
 
 
 def project_statements(name):
-    """The current statements a project's page needs: everything reachable from its review item and its FlowM nodes,
-    following attributes, item values and handles (statements about statements), without provenance, each statement
+    """The current statements a project's page needs: everything reachable from its review item, its FlowM nodes, and
+    the items of the components and the statements under the attributes those nodes define, following attributes, item
+    values and handles (statements about statements), without provenance, each statement
     once. Rows are [handle, attribute, entity, value, value_type, set] (the first set it was found in)."""
     p = project(name)
     if not p:
         return []
     rows = current()
-    by_ent = {}
-    for r in rows:
+    by_ent, order = {}, {}
+    for i, r in enumerate(rows):
         by_ent.setdefault(r["entity"], []).append(r)
-    start = [p["review"]] + [r["entity"] for r in rows if r["attribute"] == FLOWM_NODE_ID and r["value"].startswith(name + "/")]
+        order.setdefault(r["handle"], i)
+    mine = [r["entity"] for r in rows if r["attribute"] == FLOWM_NODE_ID and r["value"].startswith(name + "/")]
+    defined = {r["value"] for n in mine for r in by_ent.get(n, ()) if r["attribute"] == DEFINED_TERM}
+    # what nothing points to: the items of components the nodes define (a Sheet's rows), and what their attributes are about
+    start = [p["review"]] + mine + [r["entity"] for r in rows if r["attribute"] in defined or (r["attribute"] == COMPONENT and r["value"] in defined)]
     seen, front, out, done = set(start), list(start), [], set()
     while front:
         nxt = []
@@ -106,7 +115,7 @@ def project_statements(name):
                     if x and x not in seen:
                         seen.add(x); nxt.append(x)
         front = nxt
-    return out
+    return sorted(out, key=lambda r: order[r[0]])           # file order: the order values were written in
 
 
 def version():

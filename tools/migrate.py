@@ -144,11 +144,11 @@ def plan_project(name, store, vocab, rows):
         if not t:
             count["skipped"].append(f"{nid} ({n['kind']}): no terms"); continue
 
-        def value(v):
-            v = str(v if v is not None else "").strip()
-            if not v:
+        def value(v):                            # kept as typed: only an option is matched without its spaces
+            v = str(v if v is not None else "")
+            if not v.strip():
                 return None
-            o = (t.get("options") or {}).get(v)
+            o = (t.get("options") or {}).get(v.strip())
             if t.get("options") and not o:
                 bump("answers no longer an option (kept as text)")
             return (o, "uuid") if o else (v, "str")
@@ -159,7 +159,9 @@ def plan_project(name, store, vocab, rows):
                 if "value" in a and ent:
                     v = value(a.get("value"))
                     if v:
-                        st.append((t["attr"], ent, *v)); bump("manual answers")
+                        h = u(); st.append((h, t["attr"], ent, *v)); bump("manual answers")
+                        if str(a.get("note") or "").strip():          # a note on the answer: aNote of the statement
+                            st.append((store.NOTE, h, str(a["note"]).strip(), "str"))
                 for ik, ia in (a.get("items") or {}).items():
                     ie, v = item(ik), value(ia.get("value"))
                     if not ie:
@@ -172,8 +174,8 @@ def plan_project(name, store, vocab, rows):
                 cols = {c["id"]: c for c in n.get("columns") or []}
                 for cid, raw in (a.get("cells") or {}).items():
                     attr, c = t["columns"].get(cid), cols.get(cid)
-                    raw = str(raw if raw is not None else "").strip()
-                    if not raw:
+                    raw = str(raw if raw is not None else "")
+                    if not raw.strip():
                         continue
                     if not attr:
                         count["skipped"].append(f"{nid}: cell in a deleted column {cid}"); continue
@@ -273,7 +275,7 @@ def check(a, store, vocab):
             if not t:
                 continue
             optname = {v: k for k, v in (t.get("options") or {}).items()}
-            back = lambda attr, ent: sorted(optname.get(v, v) for v in by.get((attr, ent), []))
+            back = lambda attr, ent: sorted(optname.get(v, v).strip() for v in by.get((attr, ent), []))
             for key, x in ans.items():
                 want, got = [], []
                 if n["kind"] == "manual":
@@ -294,7 +296,7 @@ def check(a, store, vocab):
                             want.append(("c", key, cid, sorted(set(s.strip() for s in raw.split("\n") if s.strip()))))
                             got.append(("c", key, cid, sorted(set(rev.get(v, v) for v in vs))))
                         else:
-                            want.append(("c", key, cid, [raw])); got.append(("c", key, cid, sorted(vs)))
+                            want.append(("c", key, cid, [raw])); got.append(("c", key, cid, sorted(v.strip() for v in vs)))
                 elif n["kind"] == "match":
                     want.append(("m", sorted(map(tuple, x.get("links") or []))))
                     got.append(("m", sorted({(e, v) for e, _ in x.get("links") or [] for v in by.get((t["attr"], e), [])})))
@@ -306,7 +308,25 @@ def check(a, store, vocab):
                         if diff <= 5:
                             print(f"   {p['name']} {nid}: manual/answers {w} | statements {g}")
         bad += diff
-        print(f"{p['name']}: {same} same, {diff} different")
+        # the reader the runner (and, in step, the page) uses must give manual/answers back, minus who/when/how
+        from flowm import answers
+        keep = lambda a: {k: v for k, v in a.items() if k in ("value", "cells", "links", "items")}
+        strip = lambda a: {**keep(a), **({"items": {i: keep(x) for i, x in a["items"].items()}} if "items" in a else {}),
+                           **({"cells": {c: v for c, v in a["cells"].items() if str(v or "").strip() and c in col_ids.get(nid, ())}} if "cells" in a else {})}
+        col_ids = {n["id"]: {c["id"] for c in n.get("columns") or []} for n in nodes.values()}
+        proj = answers.project(flow, man, rows)
+        pdiff = 0
+        for nid in [i for i in man if (nodes.get(i) or {}).get("terms")]:
+            want = {k: strip(v) for k, v in man[nid].items()}
+            want = {k: v for k, v in want.items() if v.get("value") or v.get("items") or v.get("cells") or v.get("links")}
+            got = proj.get(nid, {})
+            if {k: v for k, v in got.items()} != want:
+                pdiff += 1
+                for k in sorted(set(want) | set(got))[:400]:
+                    if want.get(k) != got.get(k):
+                        print(f"   reader {p['name']} {nid} {k}: manual/answers {json.dumps(want.get(k))[:200]} | read {json.dumps(got.get(k))[:200]}"); break
+        bad += pdiff
+        print(f"{p['name']}: {same} same, {diff} different; reader: {pdiff} nodes different")
     print("same" if not bad else f"{bad} different")
 
 
