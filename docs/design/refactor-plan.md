@@ -54,6 +54,9 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
 
 ## Watch for
 
+- **No runs.** Most papers have no extractions yet, on purpose: the stored answers are partial, and a run over a project
+  would be wrong and cost a lot. Every check here reads stored answers only (the snapshot server has no keys). Step 5
+  is tested with real calls on one or two papers and one node, with Mark's say-so.
 - Two FlowM servers are running from `~/flowm`; nothing here touches them or `~/flowm-data` until step 4's live
   migration.
 - The page must stay usable on a phone.
