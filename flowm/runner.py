@@ -226,7 +226,7 @@ def main():
     mf = DOCS / "manual__answers.json"                               # answers given at Manual nodes
     manual = json.loads(mf.read_text()) if mf.exists() else {}
     manual = manual.get("data", manual) if isinstance(manual, dict) else {}
-    manual = answers.project(flow, manual, store.current())          # nodes with terms keep their answers as statements
+    manual = answers.project(flow, manual, store.current(), papers={p["id"] for p in PAPERS})   # nodes with terms: statements
     todo_papers = PAPERS if pick == "all" else [p for p in PAPERS if p["id"] in pick.split(",")]
     off = {n["id"] for n in flow["nodes"] if n.get("inactive")}      # inactive nodes are not run, and their arrows are dropped
     flow["nodes"] = [n for n in flow["nodes"] if n["id"] not in off]

@@ -41,6 +41,8 @@ COLUMNS = ["handle", "attribute", "entity", "value", "value_type"]
 
 _lock = threading.Lock()
 _FUTURE = []                     # removal times not yet passed, from the last read
+_shared = {}                     # (set, note) -> (ProvenanceInfo, its recorded time): reused by similar batches (write)
+SHARE_WINDOW = dt.timedelta(minutes=10)
 _cache = {"key": None}
 
 
@@ -185,12 +187,19 @@ def write(set_name, statements, note, recorded=None):
 
     statements: [(attribute, entity, value, value_type)], or (handle, attribute, entity, value, value_type) when another
     statement in the batch is about this one; returns their handles. Writers in other processes (the runner) take the
-    same file lock. recorded: when the information was recorded (ISO time), if not now (moving older answers in)."""
+    same file lock. recorded: when the information was recorded (ISO time), if not now (moving older answers in).
+    A batch with the same note, to the same set, recorded within SHARE_WINDOW of an earlier one in this process, links to
+    that batch's ProvenanceInfo instead of making its own (one person answering down a list is one piece of work)."""
     f = config.SETS / set_name
-    prov = str(uuid.uuid4())
     stamp = recorded or dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    rows = [(str(uuid.uuid4()), COMPONENT, prov, PROVENANCE_INFO, "uuid"), (str(uuid.uuid4()), NOTE, prov, note, "str"),
-            (str(uuid.uuid4()), RECORDED, prov, stamp, "str")]
+    seen = _shared.get((set_name, note))
+    if seen and abs(_time(stamp) - _time(seen[1])) <= SHARE_WINDOW:
+        prov, rows = seen[0], []
+    else:
+        prov = str(uuid.uuid4())
+        _shared[(set_name, note)] = (prov, stamp)
+        rows = [(str(uuid.uuid4()), COMPONENT, prov, PROVENANCE_INFO, "uuid"), (str(uuid.uuid4()), NOTE, prov, note, "str"),
+                (str(uuid.uuid4()), RECORDED, prov, stamp, "str")]
     handles = []
     for st in statements:
         h, a, e, v, t = st if len(st) == 5 else (str(uuid.uuid4()), *st)

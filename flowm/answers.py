@@ -16,8 +16,10 @@ from . import store, vocab
 UID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
-def project(flow, manual, rows):
-    """manual/answers as the page and runner read it. rows: current statements as dicts (store.current())."""
+def project(flow, manual, rows, papers=None):
+    """manual/answers as the page and runner read it. rows: current statements as dicts (store.current()); papers: the
+    project's paper ids. Linked copies share attributes, so answers about other projects' papers (and their parts) are
+    there too: only this project's papers, their parts, Sheet rows and pairs are placed."""
     nodes = [n for n in (flow or {}).get("nodes", []) if n.get("terms")]
     out = {k: v for k, v in (manual or {}).items() if k not in {n["id"] for n in nodes}}
     if not nodes:
@@ -26,7 +28,7 @@ def project(flow, manual, rows):
     for r in rows:
         by_attr.setdefault(r["attribute"], []).append(r)
         about.setdefault(r["entity"], []).append(r)
-    papers = {r["value"] for r in by_attr.get(store.INCLUSION, [])}
+    papers = set(papers) if papers is not None else {r["value"] for r in by_attr.get(store.INCLUSION, [])}
     row_of = {}                                                    # row item -> (sheet id, row key)
     for n in (flow or {}).get("nodes", []):
         if n.get("kind") == "sheet":
@@ -40,6 +42,8 @@ def project(flow, manual, rows):
         if r["value_type"] == "uuid" and r["entity"] in papers:
             whole.setdefault(r["value"], r["entity"])
     one = lambda e, a: next((r["value"] for r in about.get(e, ()) if r["attribute"] == a), None)
+
+    is_pair = lambda e: any(r["attribute"] == store.COMPONENT and r["value"] == vocab.FLOWM_PAIR for r in about.get(e, ()))
 
     def key(e, d=0):
         if e in row_of:
@@ -56,6 +60,8 @@ def project(flow, manual, rows):
             for r in by_attr.get(t.get("attr"), ()):
                 e, v = r["entity"], name.get(r["value"], r["value"]) if r["value_type"] == "uuid" else r["value"]
                 w = row_of[e][0] if e in row_of and n.get("view") == "board" else whole.get(e) if e not in papers else None
+                if not (w or e in papers or e in row_of or is_pair(e)):
+                    continue                                         # another project's paper, or a part of one
                 if w:
                     mine.setdefault(w, {}).setdefault("items", {})[key(e)] = {"value": v}
                 else:
@@ -65,8 +71,11 @@ def project(flow, manual, rows):
                         a["note"] = note
         elif n["kind"] == "sheet":
             refs = {c["id"] for c in n.get("columns") or [] if c.get("type") == "ref"}
-            for cid, attr in (t.get("columns") or {}).items():
+            own = {it for it, (sid, _) in row_of.items() if sid == n["id"]} if n.get("rows") else None   # a column can be a shared
+            for cid, attr in (t.get("columns") or {}).items():                                            # attribute (theName)
                 for r in by_attr.get(attr, ()):
+                    if own is not None and r["entity"] not in own:
+                        continue
                     cells = mine.setdefault(key(r["entity"]), {}).setdefault("cells", {})
                     if cid in refs:
                         cells[cid] = (cells[cid] + "\n" if cells.get(cid) else "") + key(r["value"])
@@ -74,6 +83,8 @@ def project(flow, manual, rows):
                         cells[cid] = r["value"]
         elif n["kind"] == "match":
             for r in by_attr.get(t.get("attr"), ()):
-                w = whole.get(r["entity"], r["entity"])
+                if r["entity"] not in whole:
+                    continue                                         # a part of another project's paper
+                w = whole[r["entity"]]
                 mine.setdefault(w, {}).setdefault("links", []).append([r["entity"], r["value"]])
     return out

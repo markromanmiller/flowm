@@ -381,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 f, a = read_doc(FLOW, other), read_doc("manual/answers", other)
             return self.send(200, json.dumps({"project": other, "flow": {"nodes": (f["data"] or {}).get("nodes", [])},
-                                              "answers": answers.project(f["data"], a["data"] or {}, store.current()),
+                                              "answers": answers.project(f["data"], a["data"] or {}, store.current(), papers={x["id"] for x in store.project_papers(other)}),
                                               "papers": [x["id"] for x in store.project_papers(other)]}))
         if u.path in ("/api/attrs", "/api/attr"):       # the papers' attributes in the store (Attribute node)
             from . import attrs

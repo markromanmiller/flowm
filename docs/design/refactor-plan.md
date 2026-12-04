@@ -62,18 +62,27 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   links) into statements, on a copy only (it refuses the live folder); `migrate.py check` reads them back and compares
   with `manual/answers`: every answer the same on all eight projects, and a rerun writes nothing. Choices made:
   - A node's Trunky ids go in one field, `terms` (`{attr, options: {name: item}, columns: {column: attr}, component,
-    rows: {row key: item}}`), which linked copies don't compare; so each linked copy has its own attribute.
-    A key that is already a UUID is the item itself; new rows will use their item id as their key.
+    rows: {row key: item}}`). A key that is already a UUID is the item itself; new rows use their item id as their key.
+  - **Linked copies share their attributes** (Mark, 2026-12-04): the first copy in a link group mints the terms, the
+    others take the same ones (and say `aDefinedTerm` too); an answer given in both projects is written once. `terms` is
+    a setting linked copies compare and copy; a copy without terms takes its group's before minting; Copy here keeps
+    them. Readers place only the project's own papers, their parts, Sheet rows and pairs. No answers disagreed.
+    - Accepted differences: an answer given in one project shows in the other where the paper is in both (three-body
+      M4 waits on 37, not 38); the link dot for "new answers" there goes away (one attribute, nothing to take).
+  - **A Sheet column named `theName` is Trunky's theName** (Mark, 2026-12-04): used, not defined (no `aDefinedTerm`),
+    so the rows are named by it. Readers keep a Sheet's columns to its own rows (theName is about everything). Later:
+    renaming a column must never rename an attribute the node doesn't define.
   - `aDefinedTerm` (new) links a FlowMNode to the attributes and component it defines.
-  - Each answer has its own ProvenanceInfo, recorded at the time it was given, with a note naming who and where (Trunky's
-    ProvenanceInfo has no "who" term). `store.write` takes `recorded=` for this.
+  - Each answer is recorded at the time it was given, with a note naming who and where (Trunky's ProvenanceInfo has no
+    "who" term). `store.write` takes `recorded=` for this, and shares a ProvenanceInfo between batches with the same note
+    to the same set recorded within 10 minutes of it (Mark, 2026-12-04): the migration makes 446 instead of 1,015.
   - Yes/no answers are option items (yes, no), like choices. An answer that is no longer one of the options stays text.
   - Sheet cells keyed by a pair of rows (from a row join, `a~b`) are about a FlowMPair of the two row items.
   - Not moved: Full text answers (PDFs on file; step 7) and answers of deleted nodes (they stay in the JSON).
   - Accepted difference: Attribute cards now list the migrated answer attributes their papers have (e.g. ismar's V1:
     "Technical Novelty · 11 of 216").
-  - For Mark before the live move: paug-meta's columns are named like Trunky attributes (`theName`, `theTiming`,
-    `theRoutine`, `aNeed`); the migration makes new attributes with those names rather than binding by name.
+  - For Mark before the live move: paug-meta also has columns named `theDescription` (two Sheets; a FlowM term) and
+    `theTiming` (a Trunky term): bound like theName, or new attributes (as now)?
 - **Steps 4b and 4c** (together: reading from statements while still writing JSON would lose new answers): a node with
   `terms` reads its answers from statements (`answersFromStatements()` in the page, `flowm/answers.py` for the runner and
   `/api/peer`), and `saveManual()` writes what changed since that read (`syncAnswers()`): a changed value is a new
@@ -97,7 +106,8 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   recorded when each paper ran; `migrate.py check-results` reads every one back: all the same. runs/latest is left as it
   is: the page reads it until step 5.
   - `calls.py` names FlowM's own terms by id (`KNOWN`), not by name: the theInputText rename broke it otherwise.
-    Components and fields people name are still found by name (open item: minting by name).
+    Components and fields people name are still found by name (open item: minting by name). A many-answer extraction
+    that names no component gets one of its own, unnamed, kept across its calls (no shared ExtractedItem).
   - Removal times are compared as moments (they came with different offsets).
   - Accepted difference: Attribute cards list the Jev calls papers now have, by id prefix as extraction calls already
     were on master. Labeling a call by its node belongs with step 6.

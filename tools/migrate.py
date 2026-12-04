@@ -32,6 +32,7 @@ for in the project's history/; without it the answer is skipped and listed. runs
 import argparse, json, os, re, sys, uuid
 from pathlib import Path
 
+BIND = {"theName": "acf5cebb-8d80-45ad-9a1f-a3dd48682ef6"}   # Sheet columns that are Trunky's own attribute (Mark, 2026-12-04)
 UID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 u = lambda: str(uuid.uuid4())
 
@@ -61,7 +62,7 @@ def option_names(n):
     return []
 
 
-def plan_project(name, store, vocab, rows):
+def plan_project(name, store, vocab, rows, groups=None):
     """(definition statements, [(recorded, note, statements)], {node id: terms}, counts) for one project."""
     pdir = store.config.PROJECTS / name
     flow, man = doc(pdir, "flows/flow") or {}, doc(pdir, "manual/answers") or {}
@@ -84,6 +85,14 @@ def plan_project(name, store, vocab, rows):
         if not node:
             node = u(); defs += [(store.COMPONENT, node, vocab.FLOWM_NODE, "uuid"), (store.FLOWM_NODE_ID, node, f"{name}/{nid}", "str")]
         define = lambda term: defs.append((vocab.A_DEFINED_TERM, node, term, "uuid"))
+        group = (n.get("link") or {}).get("group")
+        if groups is not None and group in groups:   # linked copies share their attribute, options, columns and rows
+            t = json.loads(json.dumps(groups[group]))
+            for term in [t.get("attr"), t.get("component"), *(t.get("columns") or {}).values()]:
+                if term and term not in BIND.values():
+                    define(term)
+            terms[nid] = t
+            continue
         title, q = str(n.get("title") or "").strip(), str(n.get("question") or "").strip()
         if k in ("manual", "match"):
             a = t["attr"] = u(); define(a)
@@ -102,6 +111,9 @@ def plan_project(name, store, vocab, rows):
         if k == "sheet":
             t["columns"] = {}
             for c in n.get("columns") or []:
+                bound = BIND.get(str(c.get("name") or "").strip())
+                if bound:                            # an existing attribute: used, not defined here
+                    t["columns"][c["id"]] = bound; continue
                 a = t["columns"][c["id"]] = u(); define(a)
                 defs.append((store.NAME, a, str(c.get("name") or "").strip() or "(unnamed column)", "str"))
             if n.get("rows"):
@@ -116,6 +128,8 @@ def plan_project(name, store, vocab, rows):
                     defs.append((store.COMPONENT, it, comp, "uuid"))
                 bump("rows", len(n["rows"]))
         terms[nid] = t
+        if groups is not None and group:
+            groups[group] = t
 
     rowitem = {k: v for t in terms.values() for k, v in (t.get("rows") or {}).items()}
     pairs = {}                                   # (first, next) -> FlowMPair: those in the sets, then those made here
@@ -203,6 +217,32 @@ def plan_project(name, store, vocab, rows):
     return defs, answers, terms, count
 
 
+def dedupe(answers, written, count, store, single):
+    """Linked copies share attributes, so a paper answered in both projects would be said twice: say it once. Two
+    different answers to the same one-valued question are both kept and listed (none in the data so far)."""
+    out = []
+    for at, note, st in answers:
+        keep, drop = [], set()
+        for x in st:
+            h, attr, e, v, typ = x if len(x) == 5 else (None, *x)
+            if attr == store.NOTE:
+                if e not in drop:
+                    keep.append(x)
+                continue
+            seen = written.setdefault((attr, e), set())
+            if v in seen:
+                if h:
+                    drop.add(h)
+                count["said once (linked copies)"] = count.get("said once (linked copies)", 0) + 1
+                continue
+            if seen and attr in single:
+                count["skipped"].append(f"two different answers about {e[:8]} under {attr[:8]}: {sorted(seen)[:2]} and {v[:40]}")
+            seen.add(v); keep.append(x)
+        if keep:
+            out.append((at, note, keep))
+    return out
+
+
 def iso(at):
     """manual/answers times are ISO already (some with Z, some with an offset); keep them as given."""
     return str(at) if at else None
@@ -234,10 +274,16 @@ def main():
             store.write(vocab.SET, out, "FlowM's vocabulary for the generic refactor (flowm/vocab.py).")
             print(f"vocabulary: {len(out)} statements")
     rows = store.current()
+    groups, written = {}, {}                     # link group -> shared terms; (attr, item) -> values written (linked copies)
     for p in store.projects():
         if a.project and p["name"] != a.project:
             continue
-        defs, answers, terms, count = plan_project(p["name"], store, vocab, rows)
+        defs, answers, terms, count = plan_project(p["name"], store, vocab, rows, groups)
+        flow = doc(config.PROJECTS / p["name"], "flows/flow") or {}
+        single = {t["attr"] for nid, t in terms.items() if t.get("attr") and next((n for n in flow.get("nodes", []) if n["id"] == nid), {}).get("kind") == "manual"}
+        single |= {a for nid, t in terms.items() for cid, a in (t.get("columns") or {}).items()
+                   if not any(c["id"] == cid and c.get("type") == "ref" for n in flow.get("nodes", []) if n["id"] == nid for c in n.get("columns") or [])}
+        answers = dedupe(answers, written, count, store, single)
         skipped = count.pop("skipped")
         n_st = len(defs) + sum(len(s) for _, _, s in answers)
         print(f"{p['name']}: {len(terms)} nodes, {n_st} statements, {count}")
@@ -255,6 +301,8 @@ def main():
         for n in flow["nodes"]:
             if n["id"] in terms:
                 n["terms"] = terms[n["id"]]
+                if isinstance(n.get("link"), dict) and isinstance(n["link"].get("base"), dict):
+                    n["link"]["base"]["terms"] = terms[n["id"]]     # agreed with its copies: they have the same terms
         tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(raw, indent=1)); os.replace(tmp, f)
 
 
@@ -496,10 +544,19 @@ def check(a, store, vocab):
         strip = lambda a: {**keep(a), **({"items": {i: keep(x) for i, x in a["items"].items()}} if "items" in a else {}),
                            **({"cells": {c: v for c, v in a["cells"].items() if str(v or "").strip() and c in col_ids.get(nid, ())}} if "cells" in a else {})}
         col_ids = {n["id"]: {c["id"] for c in n.get("columns") or []} for n in nodes.values()}
-        proj = answers.project(flow, man, rows)
+        mine = {x["id"] for x in store.project_papers(p["name"])}
+        proj = answers.project(flow, man, rows, papers=mine)
         pdiff = 0
         for nid in [i for i in man if (nodes.get(i) or {}).get("terms")]:
             want = {k: strip(v) for k, v in man[nid].items()}
+            group = (nodes[nid].get("link") or {}).get("group")
+            for q in (store.projects() if group else []):    # a linked copy shares its group's answers about its papers
+                qf, qm = doc(store.config.PROJECTS / q["name"], "flows/flow") or {}, doc(store.config.PROJECTS / q["name"], "manual/answers") or {}
+                for m in qf.get("nodes", []):
+                    if q["name"] != p["name"] and (m.get("link") or {}).get("group") == group:
+                        for k, v in (qm.get(m["id"]) or {}).items():
+                            if k in mine and k not in want:
+                                want[k] = strip(v)
             want = {k: v for k, v in want.items() if v.get("value") or v.get("items") or v.get("cells") or v.get("links")}
             got = proj.get(nid, {})
             if {k: v for k, v in got.items()} != want:

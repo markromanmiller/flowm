@@ -20,7 +20,6 @@ MINTED = {   # FlowM's own terms that this module mints in the vocabulary set th
     "aFieldOption": "Placed on an anItemField statement (by its handle): one option the field's value must be, by name. "
                     "Its criterion sits on this statement as theOptionCriterion.",
     "theOptionCriterion": "Placed on an aFieldOption statement (by its handle): what counts as that option, verbatim.",
-    "ExtractedItem": "One item a many-answer FlowM extraction returned, when the extraction names no component of its own.",
     "FlowMPair": "An ordered pair of two different papers, made by a FlowM Pairs node: theFirst, then theNext. The same two "
                  "papers the other way round are another pair.",
     "theFirst": "Placed on a FlowMPair: the pair's first paper.",
@@ -42,7 +41,7 @@ KNOWN = {   # FlowM's own terms, by id: names change (theInputSection is now the
     "VerbatimFromPaper": "bf803044-4ef6-4671-ba50-910d967a175b", "theDescription": "05d61805-e171-4bdc-a770-3cf2ed75cf44",
     "theQuoteMatchScore": "22580962-230f-469a-8ae6-fc9c715abe06", "theAnswerText": "e7978ea0-06b6-47f5-849a-0218daf81600",
     "FlowMPair": "53b34a81-ff0b-494e-b9bb-994ff4d73e85", "theFirst": "2818b279-904b-4cc3-884a-3073b8edfe16",
-    "theNext": "4e24372e-d633-4e6d-bee2-f9bf60198ef1", "ExtractedItem": "fb424ce1-6623-4988-bae4-9370190fe0d9",
+    "theNext": "4e24372e-d633-4e6d-bee2-f9bf60198ef1",
 }
 
 
@@ -79,12 +78,15 @@ def _term(name, ids, note):
 INTENT = "9ca34038-1a65-4ede-88c5-1492ab4bc249"     # theIntention
 
 
+UNNAMED = "(a component of its own, unnamed)"   # a many-answer extraction that names no component: its items get one
+
+
 def node_def(n):
     """What a call of this node would be, in the terms call_def reads back from the statements."""
     multi = bool(n.get("multi"))
     return {"instructions": str(n.get("question") or n.get("title") or "").strip(), "model": config.model_of(n),
             "input": n.get("input") or "full text",
-            "component": (str(n.get("target") or "").strip() or "ExtractedItem") if multi else None,
+            "component": (str(n.get("target") or "").strip() or UNNAMED) if multi else None,
             "quotes": "no quotes" if n.get("quotes") is False else "supporting quotes required",
             "fields": [(f["name"].strip(), str(f.get("question") or "").strip(),
                         [(o["name"].strip(), str(o.get("criterion") or "").strip()) for o in f.get("options") or [] if str(o.get("name") or "").strip()])
@@ -104,7 +106,7 @@ def call_def(call, by_ent, ids):
         fields.append((names.get(r["value"], r["value"]), one(sub, "theFieldInstructions"), opts))
     comp = one(st, "theItemComponent")
     return {"instructions": one(st, "theInstructions"), "model": one(st, "theModel"), "input": one(st, "theInputSection"),
-            "component": names.get(comp, comp) if comp else None, "quotes": one(st, "theQuotePolicy"), "fields": fields}
+            "component": (names.get(comp) or UNNAMED) if comp else None, "quotes": one(st, "theQuotePolicy"), "fields": fields}
 
 
 def _point(node, attr, value, by_ent, out):
@@ -139,7 +141,11 @@ def call_for(project, n):
         st += [(store.COMPONENT, call, ids["FlowMExtraction"], "uuid"), (ids["theInstructions"], call, want["instructions"], "str"),
                (ids["theModel"], call, want["model"], "str"), (ids["theInputSection"], call, want["input"], "str"),
                (ids["theQuotePolicy"], call, want["quotes"], "str"), (ids["aCall"], node, call, "uuid")]
-        if want["component"]:
+        if want["component"] == UNNAMED:        # no component named: the node's own, unnamed (the one its earlier calls used)
+            comp = next((r["value"] for c in calls for r in by_ent.get(c, []) if r["attribute"] == ids["theItemComponent"]
+                         and r["value"] not in store.names()), None) or u()
+            st.append((ids["theItemComponent"], call, comp, "uuid"))
+        elif want["component"]:
             st.append((ids["theItemComponent"], call, _term(want["component"], ids, f"Items of {code} in FlowM project {project}."), "uuid"))
         for name, instr, opts in want["fields"]:
             h = u()
@@ -176,7 +182,8 @@ def record(project, n, call, pid, answer, recorded=None, note=None):
 
     made = []
     if n.get("multi"):
-        comp = _term(node_def(n)["component"], ids, "")
+        comp = next((r["value"] for r in by_ent.get(call, []) if r["attribute"] == ids["theItemComponent"]), None) \
+            or _term(node_def(n)["component"], ids, "")
         fields = [(f["name"].strip(), _term(f["name"].strip(), ids, "")) for f in n.get("itemFields") or [] if str(f.get("name") or "").strip()]
         for it in answer.get("items") or []:
             m = u(); made.append(m)

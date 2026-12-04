@@ -1728,18 +1728,21 @@ function answersFromStatements(json) {
       for (const r of stmtsUnder(t.attr)) {
         const e = r[2], v = r[4] === "uuid" ? (name.get(r[3]) ?? r[3]) : r[3];
         const w = rows.has(e) && n.view === "board" ? rows.get(e)[0] : !papers.has(e) ? whole.get(e) : null;
+        if (!(w || papers.has(e) || rows.has(e) || isPairItem(e))) continue;   // another project's paper (linked copies share attributes)
         const note = oneValue(r[0], TID.note);      // a note on the answer: aNote of the statement
         if (w) at(at(mine, w), "items")[keyOfItem(e, rows)] = { value: v };
         else { const a = at(mine, keyOfItem(e, rows)); a.value = v; if (note) a.note = note; }
       }
     } else if (n.kind === "sheet") {
       const refs = new Set((n.columns || []).filter(c => c.type === "ref").map(c => c.id));
-      for (const [cid, attr] of Object.entries(t.columns || {})) for (const r of stmtsUnder(attr)) {
+      const own = (n.rows || []).length ? new Set([...rows].filter(([, v]) => v[0] === n.id).map(([k]) => k)) : null;   // a column can be a
+      for (const [cid, attr] of Object.entries(t.columns || {})) for (const r of stmtsUnder(attr)) {                     // shared attribute (theName)
+        if (own && !own.has(r[2])) continue;
         const cells = at(at(mine, keyOfItem(r[2], rows)), "cells");
         cells[cid] = refs.has(cid) ? (cells[cid] ? cells[cid] + "\n" : "") + keyOfItem(r[3], rows) : r[3];
       }
     } else if (n.kind === "match") {
-      for (const r of stmtsUnder(t.attr)) { const m = at(mine, whole.get(r[2]) || r[2]); (m.links = m.links || []).push([r[2], r[3]]); }
+      for (const r of stmtsUnder(t.attr)) { if (!whole.has(r[2])) continue; const m = at(mine, whole.get(r[2])); (m.links = m.links || []).push([r[2], r[3]]); }
     }
   }
   return out;
@@ -1759,11 +1762,14 @@ function optionList(n) {
   return (n.answerKind || "yes/no") === "yes/no" ? [["yes", ""], ["no", ""]] : [];
 }
 function ensureTerms(n, defs) {  // n's attributes, options, columns, component and rows, minted where missing (as tools/migrate.py does)
+  let adopted = false;            // linked copies share attributes: a copy without terms takes its group's
+  if (!n.terms && n.link) { const m = members(n).find(x => x.t.terms); if (m) { n.terms = clone(m.t.terms); adopted = true; } }
   const t = n.terms = n.terms || {}, code = n.code || n.id, title = String(n.title || "").trim(), q = String(n.question || "").trim();
   let node = null;
   const nodeItem = () => node || (node = (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2]
     || (x => { defs.push([TID.component, x, TID.flowmNode, "uuid"], [TID.nodeId, x, `${SAVE_CUR}/${n.id}`, "str"]); return x; })(newUid()));
   const mint = (name, intent) => { const a = newUid(); defs.push([TID.defined, nodeItem(), a, "uuid"]); if (name) defs.push([TID.name, a, name, "str"]); if (intent) defs.push([TID.intent, a, intent, "str"]); return a; };
+  if (adopted) for (const x of [t.attr, t.component, ...Object.values(t.columns || {})]) if (x && x !== TID.name) defs.push([TID.defined, nodeItem(), x, "uuid"]);
   if (n.kind !== "sheet" && !t.attr) t.attr = mint(title || (q ? q.slice(0, 80) : `${code} ${n.kind === "manual" ? "answers" : "links"}`), q);
   if (n.kind === "manual") {
     const opts = optionList(n);
@@ -3987,7 +3993,7 @@ function findShow() {
 async function copyHere(p, id) {
   const t = (findOthers[p] || []).find(n => n.id === id); if (!t) return;
   const n = clone(t), r = cv.getBoundingClientRect();
-  delete n.link; delete n.board; delete n.inactive; delete n.collapsed; delete n.terms;     // a copy defines its own terms
+  delete n.link; delete n.board; delete n.inactive; delete n.collapsed;     // it keeps terms: a linked copy shares its attributes
   if (nodeById(n.id)) n.id = uid("n");
   const pre = (n.code || "N").replace(/\d+$/, ""), used = new Set(flow.nodes.map(x => x.code));
   if (used.has(n.code)) for (let i = 1; ; i++) if (!used.has(pre + i)) { n.code = pre + i; break; }   // keep its code when it's free
@@ -4045,7 +4051,7 @@ applyView(); updateButtons();
 // other projects for the same group. Each project keeps its own position, code, board layout, collapsed/inactive state
 // and arrows; deleting or unlinking a copy never touches the others.
 // Older two-copy links ({project, id, base}) are a group named after the pair (pairKey), so both copies agree on it.
-const LINK_LOCAL = new Set(["id", "x", "y", "w", "h", "code", "editedAt", "view", "board", "collapsed", "hideHave", "inactive", "link", "attrNameOld", "status", "colW", "rowH", "hideCols", "terms"]);   // terms: this copy's Trunky ids
+const LINK_LOCAL = new Set(["id", "x", "y", "w", "h", "code", "editedAt", "view", "board", "collapsed", "hideHave", "inactive", "link", "attrNameOld", "status", "colW", "rowH", "hideCols"]);   // terms are shared: linked copies use the same attributes
 const settingsOf = n => { const o = {}; for (const k of Object.keys(n || {}).sort()) if (!LINK_LOCAL.has(k) && n[k] !== undefined) o[k] = n[k]; return o; };
 const stable = v => Array.isArray(v) ? "[" + v.map(stable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
 const clone = v => JSON.parse(JSON.stringify(v));
