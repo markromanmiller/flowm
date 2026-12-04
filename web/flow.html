@@ -98,6 +98,9 @@ svg.edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-even
 .edge-strand { fill: none; stroke-linecap: butt; }
 .edge-gap { fill: none; stroke: var(--canvas); stroke-linecap: butt; }
 .hd select.shape { font: inherit; font-size: 11px; padding: 0 2px; margin-left: 4px; border: 1px solid var(--line, #ccd); border-radius: 4px; background: transparent; color: inherit; max-width: 9em; }
+.rk .calc-f { flex: 1 1 100%; display: flex; gap: 6px; align-items: center; }
+.rk .calc-f input { flex: 1; min-width: 0; font: 12px var(--mono, monospace); }
+.rk .calc-err { color: var(--bad, #a33); font-size: 12px; margin: 2px 0; }
 .edge-ribbon { fill: none; stroke-linecap: round; opacity: .3; }      /* a mapping riding on the wire, in its attribute's color */
 .edge-hair { fill: none; stroke-width: 1.5; stroke-linecap: round; }   /* Tether: the whole, beside its part's wire */
 .edge-lane { fill: none; stroke-linecap: butt; }
@@ -291,7 +294,7 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.selected { outline: 3px solid var(--accent); outline-offset: 4px; }
 .selbox { position: absolute; z-index: 12; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; border-radius: 4px; }
 .node.join.rank .rk { padding: 4px 12px 10px; display: grid; gap: 6px; }
-.node.join.rank .rk-top { display: flex; gap: 8px; align-items: center; font-size: 13px; } .node.join.rank .rk-top .sp { flex: 1; }
+.node.join.rank .rk-top { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 13px; } .node.join.rank .rk-top .sp { flex: 1; }
 .node.join.rank .rk-n { font-size: 12px; }
 .node.join.rank .rk-l { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 620px; overflow-y: auto; }
 .node.join.rank .rk-l li { display: grid; grid-template-columns: 24px 40px 1fr; gap: 6px; align-items: baseline; padding: 5px 6px; border-radius: 6px; background: var(--canvas); font-size: 13px; }
@@ -739,21 +742,90 @@ function fillBody(n) {
   return `<textarea class="fl-t" data-k="template" placeholder="Study A: {first.title}\n{first.abstract}\n\nStudy B: {next.title}\n{next.abstract}"${ro}>${esc(n.template || "")}</textarea>
     <div class="pr">${pr ? "" : `<span class="warnt">Wire a Pairs node into it.</span>`}${it ? `<span class="muted">Filled in for ${esc(pairLabel(it))} (as of the last run):</span><pre>${esc(it.text)}</pre>` : `<span class="muted">Filled in at run time.</span>`}</div>`;
 }
-GATE_NOTE.rank = "Orders every paper by the product of the answers wired in: a yes/no wire counts P(that answer); wires from one choice node add up their options' probabilities (e.g. synchronous + both). Uses the stored answers of every paper, whatever the gates say. No call; ▶ Run asks the questions it needs on all papers.";
-function rankScore(n, pid) {     // {score, parts}: score is null when some wired question has no answer yet for this paper
-  const res = (run && run.results && run.results[pid]) || {}, by = {};
-  wires().filter(e => e.to === n.id && nodeById(e.from)).forEach(e => (by[e.from] = by[e.from] || []).push(e.port));
-  let score = 1; const parts = [];
-  for (const [sid, ports] of Object.entries(by)) {
-    const s = nodeById(sid), a = res[sid]; let v = null;
-    if (a && s.kind === "noul" && a.noul != null) v = ports.reduce((t, p) => t + (p === "yes" ? a.noul : p === "no" ? 1 - a.noul : 0), 0);
-    else if (a && s.kind === "choice" && a.probabilities) v = ports.reduce((t, p) => t + (+a.probabilities[p] || 0), 0);
-    else if (s.kind !== "noul" && s.kind !== "choice") continue;          // only Jev answers carry a probability
-    parts.push({ code: s.code || "?", ports, v: v == null ? null : Math.min(1, v) });
-    score = v == null || score == null ? null : score * Math.min(1, v);
-  }
-  return { score: parts.length ? score : null, parts };
+GATE_NOTE.rank = "Scores every paper (or every item, when a wired question is asked per item) with a formula over the values wired in, by code, and sorts them: N3 is what N3's wires carry (a yes/no's P(yes), a choice's wired options added up, else the answer as a number); N5.synchronous is one option's probability. Use + − × ÷, parentheses, min(), max(), log(), abs(). With no formula: the product of the wired yes/no and choice values. Uses the stored answers of every paper, whatever the gates say. No call; ▶ Run asks the questions it needs on all papers.";
+// ---- Calculate (the Rank kind): a formula over the values wired in, by code. A bare code is what its wires carry: a
+// yes/no's P(yes) (or P(no), wired from no), the summed probabilities of a choice's wired options, else the answer as a
+// number; N5.option (or N5."Option name") is one option's probability, N3.yes / N3.no one side of a yes/no. Operators
+// + − × ÷ (or * /), parentheses, min(), max(), log(), abs(). No formula: the product of the wired Jev values, as Rank
+// always scored. Parsed here, never eval'd. A value that isn't known yet makes the score unknown (–), not 0.
+const normName = x => String(x).toLowerCase().replace(/[^a-z0-9]/g, "");
+const CALC_FN = { min: (...a) => Math.min(...a), max: (...a) => Math.max(...a), log: x => Math.log(x), abs: x => Math.abs(x) };
+function calcParse(src) {       // -> AST, or throws a message
+  const toks = [], re = /\s*(?:(\d+\.?\d*|\.\d+)|([A-Za-z_][A-Za-z0-9_]*)(?:\.(?:"([^"]*)"|([A-Za-z0-9_]+)))?|([-+*\/×÷(),]))/y;
+  let m, at = 0; src = String(src);
+  while (at < src.length) { re.lastIndex = at; if (/^\s*$/.test(src.slice(at))) break;
+    if (!(m = re.exec(src))) throw `can't read “${src.slice(at).trim().slice(0, 12)}”`;
+    at = re.lastIndex; toks.push(m[1] ? { n: +m[1] } : m[2] ? { id: m[2], f: m[3] ?? m[4] ?? null } : { op: m[5] === "×" ? "*" : m[5] === "÷" ? "/" : m[5] }); }
+  let k = 0; const peek = () => toks[k] || {}, take = op => peek().op === op ? (k++, true) : false;
+  const expr = () => { let a = term(); for (;;) { const o = peek().op; if (o === "+" || o === "-") { k++; a = { o, a, b: term() }; } else return a; } };
+  const term = () => { let a = unary(); for (;;) { const o = peek().op; if (o === "*" || o === "/") { k++; a = { o, a, b: unary() }; } else return a; } };
+  const unary = () => take("-") ? { o: "neg", a: unary() } : take("+") ? unary() : atom();
+  const atom = () => { const t = toks[k++]; if (!t) throw "the formula ends too soon";
+    if (t.n != null) return { num: t.n };
+    if (t.op === "(") { const e = expr(); if (!take(")")) throw "a ( isn't closed"; return e; }
+    if (t.id && peek().op === "(" && t.f == null) { const fn = t.id.toLowerCase(); if (!CALC_FN[fn]) throw `no function ${t.id}()`;
+      k++; const args = []; if (!take(")")) { do args.push(expr()); while (take(",")); if (!take(")")) throw `${t.id}( isn't closed`; } return { fn, args }; }
+    if (t.id) return { ref: t.id, f: t.f };
+    throw `unexpected “${t.op}”`; };
+  const e = expr(); if (k < toks.length) throw `unexpected “${toks[k].op ?? toks[k].id ?? toks[k].n}”`; return e;
 }
+function calcEval(e, get) {     // null if any value it needs is unknown
+  if (e.num != null) return e.num;
+  if (e.ref) return get(e.ref, e.f);
+  if (e.fn) { const a = e.args.map(x => calcEval(x, get)); return a.some(x => x == null) ? null : CALC_FN[e.fn](...a); }
+  const a = calcEval(e.a, get); if (e.o === "neg") return a == null ? null : -a;
+  const b = calcEval(e.b, get); if (a == null || b == null) return null;
+  const v = e.o === "+" ? a + b : e.o === "-" ? a - b : e.o === "*" ? a * b : b === 0 ? null : a / b;
+  return Number.isFinite(v) ? v : null;
+}
+const calcRefs = (e, out = []) => { if (e.ref) out.push(e.ref + (e.f != null ? "." + e.f : "")); (e.args || []).forEach(x => calcRefs(x, out)); if (e.a) calcRefs(e.a, out); if (e.b) calcRefs(e.b, out); return out; };
+function calcIns(n) {           // the nodes wired in, with the ports each sends: [{s, ports}]
+  const by = {}; wires().filter(e => e.to === n.id && nodeById(e.from)).forEach(e => (by[e.from] = by[e.from] || []).push(e.port));
+  return Object.entries(by).map(([id, ports]) => ({ s: nodeById(id), ports }));
+}
+const isJev = s => s.kind === "noul" || s.kind === "choice";
+function calcDefault(n) {       // the formula an empty field means: the product of the wired Jev values
+  return calcIns(n).filter(x => isJev(x.s)).map(x => x.s.code || "?").join(" × ");
+}
+const calcMemo = {};
+function calcAst(n) {           // {ast, text, error}
+  const text = String(n.formula || "").trim() || calcDefault(n), hit = calcMemo[n.id];
+  if (hit && hit.text === text) return hit;
+  let r; try { r = { ast: text ? calcParse(text) : null, text }; } catch (msg) { r = { ast: null, text, error: String(msg) }; }
+  return (calcMemo[n.id] = r);
+}
+function calcValue(x, a, f, pid) {   // one wired-in value: x {s, ports}, a its answer (a paper's, or one item's)
+  const s = x.s, num = v => { const t = parseFloat(String(v ?? "").replace(/,/g, "")); return Number.isFinite(t) ? t : null; };
+  if (s.kind === "noul") { if (!a || a.noul == null) return null;
+    const side = p => p === "yes" ? a.noul : p === "no" ? 1 - a.noul : 0;
+    return f != null ? (["yes", "no"].includes(normName(f)) ? side(normName(f)) : undefined) : Math.min(1, x.ports.reduce((t, p) => t + side(p), 0)); }
+  if (s.kind === "choice") { if (!a || !a.probabilities) return null;
+    const opt = f != null ? Object.keys(a.probabilities).find(o => normName(o) === normName(f)) ?? (s.options || []).map(o => o.name).find(o => normName(o) === normName(f)) : null;
+    if (f != null) return opt == null ? undefined : +a.probabilities[opt] || 0;
+    return Math.min(1, x.ports.reduce((t, p) => t + (+a.probabilities[p] || 0), 0)); }
+  if (f != null) return undefined;
+  if (s.kind === "attr") { const v = attrValsFor(s, pid); return v && v.length ? num(v[0]) : null; }
+  if (s.kind === "map") return num(mapValuesFor(s, pid)[0]);
+  if (!a) return null;
+  return num(a.value ?? a.answer);
+}
+function calcScore(n, pid, item) {   // {score, parts, error}: item, one item's answers (by source id) when scoring per item
+  const { ast, error } = calcAst(n); if (error || !ast) return { score: null, parts: [], error };
+  const res = (run && run.results && run.results[pid]) || {}, ins = calcIns(n), parts = [];
+  let bad = null;
+  const get = (ref, f) => {
+    const x = ins.find(y => normName(y.s.code) === normName(ref));
+    if (!x) { bad = bad || `${ref} isn't wired in`; return null; }
+    const a = item && item[x.s.id] !== undefined ? item[x.s.id] : res[x.s.id];
+    const v = calcValue(x, a, f, pid);
+    if (v === undefined) { bad = bad || `${ref} has no ${f}`; return null; }
+    parts.push({ code: x.s.code + (f != null ? "." + f : ""), ports: f != null ? [] : x.ports.filter(p => !["answered", "text", "value"].includes(p)), v });
+    return v;
+  };
+  const score = calcEval(ast, get);
+  return { score: bad ? null : score, parts, error: bad };
+}
+const rankScore = (n, pid) => calcScore(n, pid);
 // A Route node is a point on a wire: a wire out of one means the wire into it. Every rule reads wires() (the wires as
 // they mean), and only drawing and editing read flow.edges (the wires as drawn).
 function thru(e, seen = []) {
@@ -784,34 +856,33 @@ function splitWire(e, at) {       // a route point on this wire, where you click
 const isOrderWire = e => (nodeById(e.from) || {}).kind === "rank";      // a Rank's "order" wire only sorts a queue
 const orderOf = n => { const e = wires().find(e => e.to === n.id && isOrderWire(e)); return e ? nodeById(e.from) : null; };
 function rankItems(n) {     // per item (e.g. per pair) when a wired question is asked once per item: [{key, pid, it, score, parts}]
-  const by = {}; wires().filter(e => e.to === n.id && nodeById(e.from)).forEach(e => (by[e.from] = by[e.from] || []).push(e.port));
-  const srcs = Object.keys(by).map(nodeById).filter(s => (s.kind === "noul" || s.kind === "choice") && itemSource(s));
+  const srcs = calcIns(n).map(x => x.s).filter(s => isJev(s) && itemSource(s));
   if (!srcs.length) return null;
-  const rows = {}, val = (s, it, ports) => s.kind === "noul" ? (it.noul == null ? null : ports.reduce((t, p) => t + (p === "yes" ? it.noul : p === "no" ? 1 - it.noul : 0), 0))
-    : it.probabilities ? ports.reduce((t, p) => t + (+it.probabilities[p] || 0), 0) : null;
+  const rows = {};
   for (const p of (run && run.papers) || []) { const res = run.results[p.id] || {};
-    srcs.forEach((s, si) => ((res[s.id] || {}).perItem || []).forEach((it, i) => { const key = it.id || p.id + ":" + (it.text || i);
-      const r = rows[key] = rows[key] || { key, pid: p.id, it, vs: [] }; r.vs[si] = val(s, it, by[s.id]); })); }
-  return Object.values(rows).map(r => { const parts = srcs.map((s, si) => ({ code: s.code || "?", ports: by[s.id], v: r.vs[si] == null ? null : Math.min(1, r.vs[si]) }));
-    return { ...r, parts, score: parts.some(x => x.v == null) ? null : parts.reduce((t, x) => t * x.v, 1) }; });
+    srcs.forEach(s => ((res[s.id] || {}).perItem || []).forEach((it, i) => { const key = it.id || p.id + ":" + (it.text || i);
+      const r = rows[key] = rows[key] || { key, pid: p.id, it, by: {} }; r.by[s.id] = it; })); }
+  return Object.values(rows).map(r => { srcs.forEach(s => { if (!(s.id in r.by)) r.by[s.id] = null; }); return { ...r, ...calcScore(n, r.pid, r.by) }; });
 }
 function rankBody(n) {
   const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [];
   const num = pid => papers.findIndex(p => p.id === pid) + 1, f2 = v => v == null ? "?" : v.toFixed(2), lim = parseInt(n.limit) > 0 ? parseInt(n.limit) : 0;
   const items = rankItems(n), byScore = (a, b) => (b.score ?? -1) - (a.score ?? -1);
   const rows = items ? items.sort(byScore) : papers.map(p => ({ p, ...rankScore(n, p.id) })).filter(r => !(n.hideHave && r.p.fullText)).sort(byScore);
-  const asked = rows.filter(r => r.score != null).length, shown = lim ? rows.slice(0, lim) : rows;
+  const asked = rows.filter(r => r.score != null).length, shown = lim ? rows.slice(0, lim) : rows, ca = calcAst(n);
+  const err = ca.error || (rows.find(r => r.error) || {}).error;
   const title = id => esc((papers.find(p => p.id === id) || {}).title || "?");
   const line = r => items ? (r.it.first ? `<b>${esc(pairLabel(r.it))}</b> ${title(r.it.first)} <span class="muted">→</span> ${title(r.it.next)}` : `<b>P${num(r.pid)}</b> ${esc(r.it.text || "item")}`)
     : `<b>P${num(r.p.id)}</b> ${esc(r.p.title)}${r.p.fullText ? ` <span class="rk-b">full text on file</span>` : ""}${r.p.pdf ? " " + pdfLink(r.p) : ""}`;
   const isrc = items && wires().map(e => e.to === n.id && nodeById(e.from) && itemSource(nodeById(e.from))).find(Boolean), unit = items ? grainName((isrc && isrc.target) || "item", rows.length) : null;
   return `<div class="rk"><div class="rk-top">${items ? "" : `<label><input type="checkbox" data-rkhave${n.hideHave ? " checked" : ""}${ro}> Hide papers with full text on file</label>`}
+      <label class="calc-f">Formula <input type="text" data-calcf value="${esc(n.formula || "")}" placeholder="${esc(calcDefault(n) || "e.g. N3 * (N5.synchronous + N5.both)")}" spellcheck="false" autocomplete="off"${ro}></label>
       <label>Top <input type="number" min="0" step="1" data-rklimit value="${lim || ""}" placeholder="all" style="width:64px"${ro}></label><span class="sp"></span>
       <button class="run" data-act="runRank"${ro} title="Ask the wired questions (and what they wait on) for every paper; answers already stored are reused">${runLabel(n, "▶ Run")}</button></div>
-    <div class="muted rk-n">${asked} of ${items ? rows.length + " " + unit : nPapers(rows.length)} scored${lim && rows.length > lim ? `; showing the top ${lim}` : ""}${!items && asked < rows.length ? "; ▶ Run to ask the rest" : ""}</div>
+    ${err ? `<div class="calc-err" role="alert">${esc(err)}</div>` : ""}<div class="muted rk-n">${asked} of ${items ? rows.length + " " + unit : nPapers(rows.length)} scored${lim && rows.length > lim ? `; showing the top ${lim}` : ""}${!items && asked < rows.length ? "; ▶ Run to ask the rest" : ""}</div>
     <ol class="rk-l">${shown.map((r, i) => `<li class="${!items && r.p.fullText ? "have" : ""}${r.score == null ? " un" : ""}"><span class="rk-i">${r.score == null ? "–" : i + 1}</span><span class="rk-s">${r.score == null ? "–" : r.score.toFixed(2)}</span>
       <span class="rk-t">${line(r)}
-      <span class="rk-f">${r.parts.map(x => `${esc(x.code)} ${esc(x.ports.join("+"))} ${f2(x.v)}`).join(" × ")}</span></span></li>`).join("")}</ol></div>`;
+      <span class="rk-f">${r.parts.map(x => `${esc(x.code)}${x.ports.length ? " " + esc(x.ports.join("+")) : ""} ${f2(x.v)}`).join(" · ")}</span></span></li>`).join("")}</ol></div>`;
 }
 GATE_NOTE.embed = "Turns each text reaching it into a vector (an embedding) and compares every two by cosine similarity: near 1, they say much the same thing. Reads what's wired in (an Attribute or Concatenate node's text, each answer of an extraction, each pair of a Fill); with nothing wired in, each paper's title + abstract. Vectors are kept, so a text is embedded once per model.";
 const embDoc = {}, embAsked = {}, embImg = {};
@@ -4169,6 +4240,7 @@ function bindNode(el, n) {
   if (n.kind === "rank") {
     el.querySelectorAll(".rk input, .rk a, .rk button").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
     el.querySelectorAll("[data-rkhave]").forEach(x => x.addEventListener("change", () => change(() => { if (x.checked) n.hideHave = true; else delete n.hideHave; })));
+    el.querySelectorAll("[data-calcf]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("change", () => change(() => { const v = x.value.trim(); if (v) n.formula = v; else delete n.formula; })); });
     el.querySelectorAll("[data-rklimit]").forEach(x => x.addEventListener("change", () => change(() => { const v = parseInt(x.value); if (v > 0) n.limit = v; else delete n.limit; })));
   }
   if (n.kind === "map") {

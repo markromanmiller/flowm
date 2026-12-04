@@ -205,6 +205,13 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     minted when Pairs runs), Link beyond extractions' old results, new / fork / select for a node's attribute, and
     renames as `theName` replacements.
 
+- **Step 6c**: Calculate takes a formula over the values wired in, by code (`N3 * (N5.synchronous + N5.both)`;
+  `+ − × ÷`, parentheses, `min max log abs`), parsed by the page (`calcParse`, no eval). A bare code is what its wires
+  carry; `N5.option` / `N3.no` pick one value; a Manual, extraction, Attribute or Recode value counts as a number. No
+  formula means the old Rank product, shown as the field's placeholder; on every project the scores are unchanged.
+  Per-item scoring takes the item's answers and falls back to the paper's. Names decided: Items → "Items by
+  component", Item → "Single item".
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same
