@@ -16,6 +16,34 @@ from . import store, vocab
 UID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
+def item_sources_above(flow, nid, by_attr):
+    """{item: node id} for the Items by component / Single item nodes upstream of a node (the page's itemSrcsAbove):
+    a Manual sorting their items keeps its answers under the node they come from."""
+    nodes = {n["id"]: n for n in (flow or {}).get("nodes", [])}
+    comp = {}
+    for r in by_attr.get(store.COMPONENT, ()):
+        comp.setdefault(r["value"], []).append(r["entity"])
+    out, seen, todo = {}, set(), [nid]
+    while todo:
+        i = todo.pop()
+        if i in seen:
+            continue
+        seen.add(i)
+        for e in (flow or {}).get("edges", []):
+            m = nodes.get(e.get("from")) if e.get("to") == i else None
+            if not m:
+                continue
+            if m.get("kind") == "items":
+                es = comp.get(m.get("component"), [])
+            elif m.get("kind") == "item":
+                es = [m["entity"]] if m.get("entity") else []
+            else:
+                todo.append(m["id"]); continue
+            for x in es:
+                out.setdefault(x, m["id"])
+    return out
+
+
 def project(flow, manual, rows, papers=None):
     """manual/answers as the page and runner read it. rows: current statements as dicts (store.current()); papers: the
     project's paper ids. Linked copies share attributes, so answers about other projects' papers (and their parts) are
@@ -56,10 +84,10 @@ def project(flow, manual, rows, papers=None):
     for n in nodes:
         t, mine = n["terms"], out.setdefault(n["id"], {})
         if n["kind"] == "manual":
-            name = {v: k for k, v in (t.get("options") or {}).items()}
+            name, isrc = {v: k for k, v in (t.get("options") or {}).items()}, item_sources_above(flow, n["id"], by_attr)
             for r in by_attr.get(t.get("attr"), ()):
                 e, v = r["entity"], name.get(r["value"], r["value"]) if r["value_type"] == "uuid" else r["value"]
-                w = row_of[e][0] if e in row_of and n.get("view") == "board" else whole.get(e) if e not in papers else None
+                w = isrc.get(e) or (row_of[e][0] if e in row_of and n.get("view") == "board" else whole.get(e) if e not in papers else None)
                 if not (w or e in papers or e in row_of or is_pair(e)):
                     continue                                         # another project's paper, or a part of one
                 if w:

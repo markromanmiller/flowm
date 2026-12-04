@@ -212,6 +212,16 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   Per-item scoring takes the item's answers and falls back to the paper's. Names decided: Items → "Items by
   component", Item → "Single item".
 
+- **Step 6d**: Items by component (`items`, IC) and Single item (`item`, SI). Items by component sends every item of
+  one component in the project's statements; Single item sends one item, found by name (or first text) or pasted as a
+  UUID. Their items travel as rows do (`{sid: the node, key: the item}`, type `C` with the component's name), so Filter,
+  Set (rows), Join, Limit, Sheets and Manual boards take them unchanged; their columns are the attributes the items
+  have, read-only (`sheetCols()`, `itemCells()`), each a column port with a ribbon of that attribute. Answers given
+  about them are statements about the items themselves; a board's answers come back under the node they came from
+  (`itemSrcsAbove()` on the page, `answers.item_sources_above()` for `/api/peer`). Questions don't take them yet: rows
+  never reach a model call (that is step 7's generic input). Tested by a round trip on a copy (board sorts and a Sheet
+  cell on 60 co-presence measures, read back on the page and in Python); existing flows' snapshot is unchanged.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same
