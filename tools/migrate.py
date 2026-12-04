@@ -316,6 +316,54 @@ def utc(t):
         return None
 
 
+def old_state(src_n, it, title):
+    """runner.py item_state, from an item as runs/latest kept it: what Jev read for one answer."""
+    fields = "".join(f"\n{k}: {v}" for k, v in it.items() if k not in ("text", "quotes", "id") and v not in (None, ""))
+    quotes = "\n".join(f'- "{q["quote"]}"' for q in it.get("quotes", []) if isinstance(q, dict) and q.get("quote"))
+    return (f"Paper: {title}\nOne {src_n.get('target') or 'answer'} this paper reports: {it.get('text')}{fields}" +
+            (f"\nPassages from the paper:\n{quotes}" if quotes else ""))
+
+
+def new_state(src_n, item, title, by_ent, pid, store, C):
+    """itemState() in flow.html, from the item's statements: what the page sends Jev for one answer now."""
+    K = C.KNOWN
+    one = lambda e, a: next((r["value"] for r in by_ent.get(e, ()) if r["attribute"] == a), None)
+    call = next((r["attribute"] for r in by_ent.get(pid, ()) if r["value"] == item), None)
+    fields = [(one(r["value"], store.NAME), r["value"]) for r in by_ent.get(call, ()) if r["attribute"] == K["anItemField"]]
+    it = {"id": item, "text": one(item, K["theAnswerText"]) or ""}
+    quotes = [one(r["value"], K["theDescription"]) or "" for r in by_ent.get(item, ()) if r["attribute"] == K["aSupportingQuote"]]
+    for name, attr in fields:
+        v = one(item, attr)
+        if v is not None:
+            it[name] = v
+    body = "".join(f"\n{k}: {v}" for k, v in it.items() if k not in ("text", "id") and v not in (None, ""))
+    qs = "\n".join(f'- "{q}"' for q in quotes if q)
+    return f"Paper: {title}\nOne {src_n.get('target') or 'answer'} this paper reports: {it['text']}{body}" + (f"\nPassages from the paper:\n{qs}" if qs else "")
+
+
+def item_digests(n, x, pid, res, nodes, edges, title, items, store, C):
+    """{item: digest} for one paper's per-item answers. runs/latest kept one hash of all the items' texts joined: if the
+    items it holds still give that hash, the answers were current, and each gets the digest of the text the page would
+    send for it now; if not, they were stale, and get a digest no text has. None: a source this can't rebuild."""
+    kind, key = C.source_of(nodes, edges, n)
+    a = (res.get(pid) or {}).get(key) or {}
+    if kind == "fill":
+        its = a.get("items") or []
+        olds, new = [it.get("text") or "" for it in its], {it["id"]: C.digest_of(it.get("text") or "") for it in its if it.get("id")}
+    elif kind in ("items", "olditems"):
+        its = a.get("items") or [] if kind == "items" else [it for o in a.get("old") or [] for it in o.get("items") or []]
+        rows = store.current(nil=True); by_ent = {}
+        for r in rows:
+            by_ent.setdefault(r["entity"], []).append(r)
+        olds = [old_state(nodes[key], it, title) for it in its]
+        new = {e: C.digest_of(new_state(nodes[key], e, title, by_ent, pid, store, C)) for e in items}
+    else:
+        return None
+    if C.digest_of("\n\n".join(olds)) == x.get("inputHash"):
+        return {e: new[e] for e in items if e in new}
+    return {e: "stale-" + str(x.get("inputHash") or "")[:6] for e in items}
+
+
 def newer(store, rows, there, x, when):
     """A shared call already has an answer about this paper, moved from another project's runs/latest: is this one,
     asked about different text, more recent? Then it replaces that one (record_jev ends it)."""
@@ -344,6 +392,8 @@ def results(a, store, vocab):
             if n["kind"] in runner.ASKED_WITH:
                 n["model"] = store.config.model_of(n)           # as the runner resolves it before taking signatures
         reads = C.with_inputs({**flow, "nodes": [{**n, "inactive": False} for n in flow.get("nodes", [])]}, p["name"])
+        from flowm import routes
+        edges = routes.through(list(flow.get("nodes", [])), [e for e in flow.get("edges", []) if e["from"] in reads and e["to"] in reads])
         for n in nodes.values():                       # what each question reads, in its call's definition
             if "_input" in reads.get(n["id"], {}):
                 n["_input"] = reads[n["id"]]["_input"]
@@ -433,7 +483,10 @@ def results(a, store, vocab):
                         else:
                             bump(skipped, f"{n.get('code')}: a per-item answer whose item has no id")
                     if pairs and not any(r["attribute"] == call and r["entity"] in {e for e, _ in pairs} for r in rows):
-                        bump(count, f"{n['kind']} per-item answers", C.record_jev(p["name"], n, call, pairs, recorded=when, note=note) and len(pairs))
+                        title = next((q["title"] for q in lat.get("papers") or [] if q["id"] == pid), "")
+                        dg = item_digests(n, x, pid, res, reads, edges, title, [e for e, _ in pairs], store, C)
+                        bump(count, "per-item digests: " + ("none" if dg is None else "stale" if any(str(v).startswith("stale") for v in dg.values()) else "current"), len(pairs))
+                        bump(count, f"{n['kind']} per-item answers", C.record_jev(p["name"], n, call, pairs, recorded=when, note=note, digests=dg) and len(pairs))
                 else:
                     C.record_jev(p["name"], n, call, [(pid, x)], recorded=when, note=note,   # per-item answers have none: one
                                  digests={pid: x["inputHash"]} if x.get("inputHash") else None)   # hash covered all the items

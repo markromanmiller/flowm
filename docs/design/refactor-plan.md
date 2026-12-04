@@ -142,7 +142,10 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   (`done`: calls, cost, skipped, errors) to `runs/status`, for the page to plan the next round.
   - `theInputDigest` (new term) goes on each answer statement: the SHA-1 of the text the call read (12 hex digits, as
     runs/latest's inputHash). An answer without one (from before digests) counts as current for its call. `migrate.py
-    results` carries inputHash over; per-item answers had one hash for all their items, so they have none.
+    results` carries inputHash over. Per-item answers had one hash for all of a paper's items: the migration rebuilds
+    that joined text from the items runs/latest holds; if the hash matches, each answer gets the digest of the text the
+    page sends for its item now (`new_state`, as `itemState()`), else a digest no text has (stale). All 309 were
+    current, and a planned run asks none of them again.
   - On a shared call, the more recent answer stands (triads-xr asked two papers after their abstracts changed;
     three-body-problem's older answers were moved first and now end).
   - Checked, no calls: for every stored answer that read a paper's text (three-body 209, triads 61, ismar 8,
