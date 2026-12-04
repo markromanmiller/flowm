@@ -156,7 +156,7 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   question below one, whose gate may change) waits for a later round. Each round goes to the executor; when its status
   comes back done, the page reads the new statements and plans the next round, until one has nothing new (at most 8).
   `runs/plan` (written by the page) holds the run between rounds, so any open page continues it; with none open, it
-  waits. A run reaching Pairs, Fill or Embed still goes to the old runner (step 5d).
+  waits.
   - **A call's input says what its question reads** (calls.py `input_desc`, `inputDesc()` in the page): the paper text
     (the Input field, as before), `the attribute <id>`, `each answer`, or, for a Concatenate or Fill node's text,
     `concatenated at <project>/<node>`. three-body-problem's N18 reads an Attribute node (theAbstract) while triads-xr's
@@ -165,6 +165,17 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     (one new paper, and triads-xr's N19 extraction, never run). Same snapshot as `before` but the accepted differences.
     Real calls on a copy, one paper of triads-xr, every node: round 1 one Jev call (N1, N18, with N3 and N5 riding)
     and N19; round 2 the four extractions N1's answer let through, in one call; round 3 nothing: 3 calls, $0.00045.
+
+- **Step 5d**: the runner no longer plans. A round can also list work that isn't a question (`derive`): Pairs (the page
+  says which papers pair up, once nothing above the Pairs node can change for any paper; the server mints the pair
+  items), Fill (the server fills the template from the store's values, and keeps the template with the result so the
+  page can tell when it changed) and Embed (the page says what each paper's units read; the server embeds them and
+  writes the similarity doc). Results go into runs/latest as before, which the page reloads before planning a round.
+  `runner.py` keeps only the calls (`jev_round`, `extract_round`), `text_of`, and the old signature for the migration;
+  `reach()`, `passes()` and its planning loop are gone. A run request without asks (an agent's) waits in `runs/status`
+  ("waiting for a page") until an open page plans it.
+  - Checked: the same snapshot as before; planning a whole run on each project lists the same asks; a whole run of
+    ismar-2026 refills its 17 papers' pair texts (identical) and redoes E1 from cached vectors: no calls.
 
 ## Why this order
 

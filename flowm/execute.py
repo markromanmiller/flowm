@@ -17,12 +17,13 @@ An ask is skipped when the node's current call already has an answer about the e
 same model go in one call: every Jev question in one Jev call, every extraction question in one extraction call.
 "@progress {...}" lines report progress to the server; the last line is "@done {...}" (calls, cost, asked, skipped).
 """
-import datetime as dt, json, os, sys
+import datetime as dt, json, os, re, sys
 from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import calls as C, config, store, vocab  # noqa: E402
+from . import calls as C, config, fulltext, store, vocab  # noqa: E402
+from . import embed as E  # noqa: E402
 from . import runner as R  # noqa: E402  the call functions (jev_round, extract_round, text_of)
 
 JEV, EXTRACT = ("noul", "choice"), ("extract",)
@@ -75,6 +76,66 @@ def plan(asks, nodes, papers, call_of, have):
     return groups, skipped, problems
 
 
+def derive(items, nodes, papers, project, lat, docs):
+    """The non-question work a round lists ("derive"), written into runs/latest's results as the page reads them:
+      - {kind: "pairs", node, paper, mates}: the pair items (paper, mate), minted in the store once (calls.pair_ids);
+      - {kind: "fill", node, paper}: the Fill node's template filled in for each of the paper's pairs (Pairs results);
+      - {kind: "embed", node, label, units: {paper: [{key, text | source, ...}]}, reaching: [papers]}: a vector for
+        each text (cached by model and text), then the node's similarity doc over every paper reaching it.
+    The page decides which papers pair up and what each Embed node reads; this reads the store and calls the API.
+    Returns (cost, calls)."""
+    res, cost, calls = lat.setdefault("results", {}), 0.0, 0
+    for d in [d for d in items if d.get("kind") == "pairs" and d.get("node") in nodes and d.get("paper") in papers]:
+        mates = [q for q in d.get("mates") or [] if q in papers and q != d["paper"]]
+        ids = C.pair_ids(project, [(d["paper"], q) for q in mates])
+        res.setdefault(d["paper"], {})[d["node"]] = {"items": [{"id": i, "first": d["paper"], "next": q, "text": f"{papers[d['paper']]['title']} → {papers[q]['title']}"}
+                                                              for i, q in zip(ids, mates)], "pairsWith": mates}
+    fills = [d for d in items if d.get("kind") == "fill" and d.get("node") in nodes and d.get("paper") in papers]
+    if fills:
+        vals = store.values(list(papers))
+        named = {v.lower(): k for k, v in store.names().items()}
+
+        def slot(pid, name):                                  # runner.py slot: title, abstract, or any attribute by name
+            q, k = papers.get(pid) or {}, name.strip().lower()
+            if k in ("title", "abstract"):
+                return str(q.get(k) or "").strip() or "none"
+            a = named.get(k) or named.get("the" + k)
+            return "; ".join((vals.get(pid) or {}).get(a, [])) or "none"
+        for d in fills:
+            n = nodes[d["node"]]
+            src = (res.get(d["paper"]) or {}).get(d.get("pairs") or "") or {}
+            fill = lambda it: re.sub(r"\{\s*(first|next)\.([^{}]+?)\s*\}", lambda m: slot(it[m.group(1)], m.group(2)), str(n.get("template") or ""))
+            res.setdefault(d["paper"], {})[d["node"]] = {"items": [{**it, "pair": it["text"], "text": fill(it)} for it in src.get("items") or []],
+                                                         "template": n.get("template") or ""}
+    for d in [d for d in items if d.get("kind") == "embed" and d.get("node") in nodes]:
+        n, model = nodes[d["node"]], config.model_of(nodes[d["node"]])
+        texts, by_paper = {}, {}
+        for pid, units in (d.get("units") or {}).items():
+            if pid not in papers:
+                continue
+            us = []
+            for u in units:
+                t = R.text_of(papers[pid], u["source"])[0] if u.get("source") else str(u.get("text") or "")
+                if t.strip():
+                    texts[E.key(t)] = t; us.append({**{k: v for k, v in u.items() if k not in ("text", "source")}, "h": E.key(t)})
+            by_paper[pid] = us
+        err = None
+        try:
+            c, k = E.ensure(model, list(texts.values())); cost += c; calls += k
+        except Exception as ex:                                # the card says what went wrong
+            err = str(ex)[:300]; print(f"embedding with {model} failed: {ex}", flush=True)
+        for pid, us in by_paper.items():
+            res.setdefault(pid, {})[d["node"]] = {"model": model, "input": d.get("label"), "units": us}
+        units = [{**u, "pid": q} for q in d.get("reaching") or [] for u in ((res.get(q) or {}).get(d["node"]) or {}).get("units") or []
+                 if ((res.get(q) or {}).get(d["node"]) or {}).get("model") == model]
+        doc = {**E.similarity(model, units, d.get("label")), "node": d["node"], "ranAt": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+               **({"error": err} if err else {})}
+        f = docs / f"embeddings__{d['node']}.json"; tmp = f.with_name(f.name + ".tmp")
+        tmp.write_text(json.dumps(doc)); os.replace(tmp, f)
+        print(f"{n.get('code', d['node'])}: {doc['n']} embedded with {model}", flush=True)
+    return cost, calls
+
+
 def main():
     project = arg("project") or store.default_project()
     req = json.loads(Path(arg("asks")).read_text())
@@ -93,10 +154,14 @@ def main():
             calls[n["id"]] = C.jev_call_for(project, n) if n["kind"] in JEV else C.call_for(project, n)
         return calls[n["id"]]
 
+    out = docs / "runs__latest.json"
+    lat = json.loads(out.read_text()) if out.exists() else {}
+    lat = lat.get("data", lat) if isinstance(lat, dict) else {}
+    cost, made = derive(req.get("derive") or [], nodes, papers, project, lat, docs) if req.get("derive") else (0.0, 0)
     groups, skipped, problems = plan(req.get("asks") or [], nodes, papers, call_of, current_answers(store.current(nil=True)))
     for x in problems:
         print("  " + x, flush=True)
-    total, cost, made, errors = len(groups), 0.0, 0, 0
+    total, errors = len(groups), 0
     print("@progress " + json.dumps({"done": 0, "total": total, "skipped": skipped}), flush=True)
     for i, ((fam, _model, entity, digest), g) in enumerate(groups.items()):
         asked = g["nodes"] + g["riders"]
@@ -120,9 +185,14 @@ def main():
                 errors += 1; print(f"  couldn't write {n.get('code')}'s answer: {ex}", flush=True)
         print(f"{fam} {', '.join(n.get('code') or n['id'] for n in asked)} on {entity[:8]} ({g['label']})", flush=True)
         print("@progress " + json.dumps({"done": i + 1, "total": total, "skipped": skipped, "calls": made, "cost": round(cost, 5)}), flush=True)
-    out = docs / "runs__latest.json"                           # the running cost the page shows
-    lat = json.loads(out.read_text()) if out.exists() else {}
-    lat = lat.get("data", lat) if isinstance(lat, dict) else {}
+    stamp = dt.datetime.now().astimezone().isoformat(timespec="seconds")   # the papers, and the running cost the page shows
+    pdfs = {q: f"/pdf/{q}" for q in papers if (config.PDFS / f"{q}.pdf").exists()}
+    lat["papers"] = [{"id": q["id"], "title": q["title"], "abstract": q.get("abstract", ""), "pdf": pdfs.get(q["id"]), "fullText": fulltext.has(q["id"])}
+                     for q in papers.values()]
+    ran = lat.setdefault("paperRanAt", {})
+    for a in req.get("asks") or []:
+        if a.get("paper") in papers:
+            ran[a["paper"]] = stamp
     lat.update(ranAt=dt.datetime.now().astimezone().isoformat(timespec="seconds"), lastCalls=made, lastCost=round(cost, 5),
                calls=lat.get("calls", 0) + made, cost=round(lat.get("cost", 0) + cost, 5))
     tmp = out.with_name(out.name + ".tmp"); tmp.write_text(json.dumps(lat, indent=1)); os.replace(tmp, out)

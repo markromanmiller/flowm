@@ -8,9 +8,10 @@ began life as a claude.ai artifact). Documents are JSON files in data/projects/<
     manual/answers    your answers at Manual nodes: {node: {paper: {...}}}  (written by the page)
     runs/request      a run request; starts a run                       (written by the page)
     runs/status       the current or last run and the queue             (written by the server)
-    runs/latest       results: answers, reached nodes, papers           (written by the runner)
+    runs/latest       papers, Pairs/Fill/Embed results, cost             (written by flowm/execute.py)
 Every request names its project with ?project=<name> (the page adds it); the plain address opens the project opened last (data/last-project), else the default; an unknown name gets a "No project" page.
-Runs go one at a time across all projects (flowm/runner.py as a subprocess). API keys stay on the server.
+Runs go one round at a time across all projects (flowm/execute.py as a subprocess): the page plans each round. API keys
+stay on the server.
 
     python3 -m flowm.server [--host 127.0.0.1] [--port 8744]
 """
@@ -125,7 +126,8 @@ def now():
 
 
 def runner():
-    """One run at a time, in order: flowm.runner on the project's saved flow, results written to its runs/latest."""
+    """One round at a time, in order, across all projects: flowm.execute asks what the page planned (runs/request with
+    "asks"); a request without them waits for a page to plan it."""
     while True:
         req = RUNS.get()
         with LOCK:
@@ -134,7 +136,10 @@ def runner():
             PENDING[:] = [r for r in PENDING if r is not req]
         papers = req.get("papers") or "all"
         pr = req["project"]
-        pick = "all" if papers == "all" else ",".join(papers)
+        if not isinstance(req.get("asks"), list):     # a run asked for without a plan (an agent): the page plans it
+            with LOCK:
+                publish_status(pr, state="waiting for a page", papers=papers, nodes=req.get("nodes") or [], requestedAt=req.get("at"))
+            continue
         only = [x for x in (req.get("nodes") or []) if isinstance(x, str) and x.replace("-", "").replace("_", "").isalnum()]
         started = now()
         rnd = {k: req[k] for k in ("run", "round") if k in req}    # a planned run: the page plans each round, this asks it
@@ -145,11 +150,8 @@ def runner():
         log_file = logs / f"run-{stamp}.log"       # the whole output, timings included
         done = {}
         try:
-            if isinstance(req.get("asks"), list):
-                asks = logs / f"asks-{stamp}.json"; asks.write_text(json.dumps(req))
-                cmd = [sys.executable, "-u", "-m", "flowm.execute", f"--project={pr}", f"--asks={asks}"]
-            else:
-                cmd = [sys.executable, "-u", "-m", "flowm.runner", f"--project={pr}", f"--papers={pick}"] + ([f"--nodes={','.join(only)}"] if only else [])
+            asks = logs / f"asks-{stamp}.json"; asks.write_text(json.dumps(req))
+            cmd = [sys.executable, "-u", "-m", "flowm.execute", f"--project={pr}", f"--asks={asks}"]
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=config.ROOT)
             timer = threading.Timer(1800, p.kill); timer.start()
             lines = []

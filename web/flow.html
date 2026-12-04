@@ -1862,8 +1862,23 @@ function resultsFromStatements() {   // {paper: {node: answer}} for model nodes 
 const PLAN_DOC = "runs/plan", ASK_KINDS = ["noul", "choice", "extract"], ROUNDS = 8;
 const digestOf = t => sha1hex("", new TextEncoder().encode(t)).slice(0, 12);   // calls.digest_of
 const pyNum = x => x == null ? "None" : Number.isInteger(x) ? x + ".0" : Math.abs(x) < 1e-4 && x !== 0 ? x.toExponential().replace(/e([+-])(\d)$/, "e$10$2") : String(x);
-function planUnsupported(ids) {  // kinds the runner still works out itself (step 5d): a run reaching them goes to the runner
-  return ids.map(nodeById).filter(n => n && ["pairs", "fill", "embed"].includes(n.kind));
+function embedUnits(n, p) {      // runner.py embed_units: {label, units: [{key, text | source, ...}]} an Embed node reads for p; null while waiting
+  const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m), res = (run.results[p.id] || {});
+  const f = ins.find(x => x.m.kind === "fill");
+  if (f) { const its = (res[f.m.id] || {}).items; if (!its) return null;
+    return { label: `${f.m.code || ""} filled in for each pair`, units: its.map(it => ({ key: it.id || `${it.first}>${it.next}`, first: it.first, next: it.next, text: it.text })) }; }
+  const ex = ins.find(x => x.m.kind === "extract" && x.m.multi && ["answered", "old"].includes(x.e.port)), mm = ins.find(x => x.m.kind === "match" && matchSource(x.m));
+  if (ex || mm) { const e = (ex || mm).e, src = ex ? ex.m : matchSource(mm.m), old = ex && ex.e.port === "old";
+    const body = it => String(it.text || "") + Object.entries(it).filter(([k, v]) => !["text", "quotes", "id", "call"].includes(k) && v != null && v !== "").map(([k, v]) => `\n${k}: ${v}`).join("");
+    return { label: `${old ? "each old answer" : "each answer"} of ${src.code || src.id}`, units: itemsOn(e, p.id).map((it, i) => ({ key: it.id || `${p.id}:${i}`, label: String(it.text || "").slice(0, 300), text: body(it) })) }; }
+  const a = ins.find(x => x.m.kind === "attr");
+  if (a) { const w = attrItemWire(a.m), v = attrValsFor(a.m, p.id); if (v == null) return null;
+    if (w) { const ex2 = attrItemSrc(a.m) || {};
+      return { label: `${attrLabel(a.m)} (${a.m.code || ""}) of each answer of ${ex2.code || ""}`, units: itemsOn(w, p.id).map((it, i) => ({ key: it.id || `${p.id}:${i}`, label: String(it.text || "").slice(0, 300), text: v[i] || "" })) }; }
+    return { label: `${attrLabel(a.m)} (${a.m.code || ""})`, units: [{ key: p.id, text: v.join("\n") }] }; }
+  const c = ins.find(x => x.m.kind === "concat");
+  if (c) return { label: `concatenated ${c.m.code || c.m.id}`, units: [{ key: p.id, text: concatAskText(c.m, p.id) }] };
+  return { label: n.input || "title + abstract", units: [{ key: p.id, source: n.input || "title + abstract" }] };
 }
 function askInput(n) {           // runner.py source_of: what a question reads
   const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m), jev = n.kind !== "extract";
@@ -1929,7 +1944,10 @@ function askTexts(n, p) {        // [{entity, text | source, label}] node n woul
       label: `${attrLabel(s.m)} (${s.m.code || ""}) of each answer of ${ex.code || ""}` }).filter(Boolean); }
   if (s.kind === "items" || s.kind === "olditems")
     return itemsOn(s.e, p.id).filter(it => it.id).map(it => ({ entity: it.id, text: itemState(s.m, it, p), label: `${s.kind === "items" ? "each answer" : "each old answer"} of ${s.m.code || s.m.id}` }));
-  return null;                   // fill: the runner's (step 5d)
+  if (s.kind === "fill") { const its = ((run.results[p.id] || {})[s.m.id] || {}).items; if (!its) return null;   // once per pair: its filled-in text
+    const pr = fillPairs(s.m) || {};
+    return its.filter(it => it.id).map(it => ({ entity: it.id, text: it.text, label: `${s.m.code || s.m.id} filled in for each pair of ${pr.code || "?"}` })); }
+  return null;
 }
 function answeredWith(n, entity) {   // the digests of n's current call's answers about entity ([] if none; null: one from before digests)
   const now = nodeCallKey(n), out = [];
@@ -1949,12 +1967,13 @@ function askRound(plan) {        // this round's asks: [{node, entity, paper, so
   try { return askRoundOf(plan); } finally { nckMemo = null; }
 }
 function askRoundOf(plan) {
-  const scope = askScope(plan.nodes), qs = scope.map(nodeById).filter(n => ASK_KINDS.includes(n.kind));
-  const papers = ((run && run.papers) || []).filter(p => plan.papers === "all" || plan.papers.includes(p.id));
-  const sent = new Set(plan.sent || []), out = [], down = new Map();   // node -> nodes downstream of it
+  const scope = askScope(plan.nodes), sn = scope.map(nodeById), qs = sn.filter(n => ASK_KINDS.includes(n.kind));
+  const all = (run && run.papers) || [], papers = all.filter(p => plan.papers === "all" || plan.papers.includes(p.id));
+  const sent = new Set(plan.sent || []), out = [], derive = [], down = new Map();   // node -> nodes downstream of it
   const below = id => { if (down.has(id)) return down.get(id); const seen = new Set(), st = [id];
     while (st.length) { const x = st.pop(); wires().forEach(e => { if (e.from === x && !seen.has(e.to)) { seen.add(e.to); st.push(e.to); } }); }
     down.set(id, seen); return seen; };
+  const per = [], blockedAll = new Set();
   for (const p of papers) {
     const reached = reachedFor(p.id), cand = [];
     for (const n of qs) {
@@ -1970,10 +1989,42 @@ function askRoundOf(plan) {
     }
     const blocked = new Set();   // nodes whose answers for p may change this run: below anything still to be asked
     for (const c of cand) if (c.needed) below(c.n.id).forEach(x => blocked.add(x));
+    blocked.forEach(x => blockedAll.add(x));
+    per.push({ p, cand, blocked });
+  }
+  // Pairs, Fill, Embed: worked out by the server once nothing above them can change for any paper
+  const held = new Set(), hold = id => { held.add(id); below(id).forEach(x => held.add(x)); };
+  const once = k => sent.has(k) ? false : (sent.add(k), true);
+  for (const X of sn.filter(n => n.kind === "pairs")) {
+    if (blockedAll.has(X.id)) continue;
+    const on = all.filter(q => reachedFor(q.id).has(X.id)).map(q => q.id);
+    for (const pid of on) {
+      const mates = on.filter(q => q !== pid), have = ((run.results[pid] || {})[X.id] || {});
+      if ((have.pairsWith || []).join() === mates.join() && (have.items || []).every(it => it.id)) continue;
+      if (once(`pairs|${X.id}|${pid}|${digestOf(mates.join())}`)) { derive.push({ kind: "pairs", node: X.id, paper: pid, mates }); hold(X.id); }
+    }
+  }
+  for (const F of sn.filter(n => n.kind === "fill")) {
+    const X = fillPairs(F); if (!X || blockedAll.has(F.id) || held.has(F.id) || held.has(X.id)) continue;
+    for (const p of all) { const pr = (run.results[p.id] || {})[X.id], f = (run.results[p.id] || {})[F.id];
+      if (!pr || !reachedFor(p.id).has(F.id)) continue;
+      if (f && f.template === (F.template || "") && (f.items || []).map(it => it.id).join() === (pr.items || []).map(it => it.id).join()) continue;
+      if (once(`fill|${F.id}|${p.id}|${digestOf((F.template || "") + (pr.items || []).map(it => it.id).join())}`)) { derive.push({ kind: "fill", node: F.id, paper: p.id, pairs: X.id }); hold(F.id); }
+    }
+  }
+  for (const n of sn.filter(n => n.kind === "embed")) {
+    if (blockedAll.has(n.id) || held.has(n.id) || sent.has(`embed|${n.id}`)) continue;
+    const reaching = all.filter(q => reachedFor(q.id).has(n.id)), units = {}; let wait = false;
+    for (const p of reaching.filter(p => papers.includes(p))) { const u = embedUnits(n, p); if (!u) { wait = true; break; } units[p.id] = u.units; units.label = units.label || u.label; }
+    if (wait) continue;
+    const label = units.label; delete units.label; sent.add(`embed|${n.id}`);
+    derive.push({ kind: "embed", node: n.id, label, units, reaching: reaching.map(p => p.id) });
+  }
+  for (const { p, cand, blocked } of per) {
     for (const c of cand) {
       const { n, s, t, d } = c; let on = c.on;
-      if (s.kind !== "paper" && blocked.has(s.m.id)) continue;   // its text waits for answers above it
-      if (on && blocked.has(n.id)) {             // a gate above it may still change: wait, or only ride along
+      if (s.kind !== "paper" && (blocked.has(s.m.id) || held.has(s.m.id))) continue;   // its text waits for answers or work above it
+      if (on && (blocked.has(n.id) || held.has(n.id))) {   // a gate above it may still change: wait, or only ride along
         if (n.kind === "extract" || s.kind !== "paper" || answeredWith(n, t.entity).length) continue;
         on = false;
       }
@@ -1982,12 +2033,18 @@ function askRoundOf(plan) {
     }
   }
   plan.sent = [...sent];
-  return out;
+  return { asks: out, derive };
 }
 let planDoc = null, planBusy = false;
-async function startPlan(papers, nodes) {   // a Run: plan round 1 here; null if this run must go to the runner
+async function attrsReady(ids) { // Attribute values load as they're first asked for: wait for them (a few seconds at most)
+  const as = ids.map(nodeById).filter(n => n && n.kind === "attr" && n.attribute);
+  for (let i = 0; i < 50 && as.length; i++) {
+    let wait = false; for (const n of as) { loadAttrs(n); for (const p of (run && run.papers) || []) if (attrValsFor(n, p.id) == null) wait = true; }
+    if (!wait) return; await new Promise(r => setTimeout(r, 200));
+  }
+}
+async function startPlan(papers, nodes) {   // a Run: plan round 1 here
   const scope = askScope(nodes);
-  if (planUnsupported(scope).length) return null;
   const blank = scope.map(nodeById).filter(n => ASK_KINDS.includes(n.kind) && !String(n.question || "").trim());
   if (blank.length) { setStatus(`${blank.map(n => n.code || n.id).join(", ")} ${blank.length === 1 ? "has" : "have"} no question yet: write one, or make ${blank.length === 1 ? "it" : "them"} inactive (⏸). Nothing was run.`, true); return true; }
   const plan = { run: newUid(), at: now(), papers, ...(nodes ? { nodes } : {}), round: 0, sent: [] };
@@ -1997,20 +2054,25 @@ async function startPlan(papers, nodes) {   // a Run: plan round 1 here; null if
 async function planNext(plan) {  // plan and queue the next round, or finish the run
   if (planBusy) return; planBusy = true;
   try {
-    await loadStatements(); reproject();
-    for (const n of askScope(plan.nodes).map(nodeById)) if (n.kind === "attr") loadAttrs(n);
-    const asks = plan.round < ROUNDS ? askRound(plan) : [];
-    if (!asks.length) { plan.finished = now(); planDoc = plan; await db.doc(PLAN_DOC).set(plan);
+    try { const d = await (await fetch("/api/doc?path=" + encodeURIComponent(RUN_DOC), { cache: "no-store" })).json();   // the round's Pairs,
+      if (d.exists) runRaw = d.data; } catch (e) {}                                                               // Fill and Embed results
+    await loadStatements(); reproject(); remerge();
+    await attrsReady(askScope(plan.nodes));
+    const { asks, derive } = plan.round < ROUNDS ? askRound(plan) : { asks: [], derive: [] };
+    if (!asks.length && !derive.length) { plan.finished = now(); planDoc = plan; await db.doc(PLAN_DOC).set(plan);
       setStatus(plan.round ? `Run finished: ${plan.round} round${plan.round === 1 ? "" : "s"}` : "Nothing to ask: every answer is current"); return; }
     plan.round += 1; planDoc = plan; await db.doc(PLAN_DOC).set(plan);
-    request = { at: now(), flowUpdated: flow.updated, papers: plan.papers, ...(plan.nodes ? { nodes: plan.nodes } : {}), run: plan.run, round: plan.round, asks };
+    request = { at: now(), flowUpdated: flow.updated, papers: plan.papers, ...(plan.nodes ? { nodes: plan.nodes } : {}), run: plan.run, round: plan.round, asks, ...(derive.length ? { derive } : {}) };
     await refs.req.set(request);
-    setStatus(`Run round ${plan.round}: ${asks.length} question${asks.length === 1 ? "" : "s"} to ask`);
+    setStatus(`Run round ${plan.round}: ${asks.length} question${asks.length === 1 ? "" : "s"} to ask${derive.length ? ` and ${derive.length} other step${derive.length === 1 ? "" : "s"}` : ""}`);
   } catch (e) { setStatus("Couldn't plan the run (" + (e && (e.message || e.code)) + ")", true); }
   finally { planBusy = false; render(); }
 }
+let planPicked = null;
 function planContinue() {        // a round finished: if this page sees an unfinished run, it plans the next round
   const p = planDoc, st = runStatus;
+  if (canWrite && st && st.state === "waiting for a page" && !planBusy && (!p || p.finished) && st.requestedAt !== planPicked) {
+    planPicked = st.requestedAt; startPlan(st.papers || "all", st.nodes && st.nodes.length ? st.nodes : null); return; }   // queued without a plan (an agent)
   if (!canWrite || !p || p.finished || !st || st.run !== p.run || st.round !== p.round || st.state === "running" || runQueue().some(r => r.run === p.run)) return;
   if (st.state === "failed") { p.finished = now(); p.failed = true; db.doc(PLAN_DOC).set(p); return; }
   planNext(p);
