@@ -1,0 +1,60 @@
+# Refactor plan
+
+Status: proposed, 2026-12-04. Branch `trunky-facts` (worktree `~/flowm-trunky`). Design: `edge-grammar.md`,
+`trunky-vocabulary.md`.
+
+## The check
+
+- `~/flowm-snapshots/data-2026-12-04`: a frozen copy of the data (no PDFs, history or queued runs).
+- `~/flowm-snapshots/before`: what reaches every node and wire in all eight projects, from master's code on that copy
+  (`tools/snapshot.py`). Stable across runs.
+- After each step: take a snapshot from the branch on the same copy (migrated, once the data moves) and `compare`.
+  Every difference is either a bug or a decision already written down (for example, option-field ports carry items,
+  not papers). Differences that are decisions get listed in this file as they're accepted.
+- `tests/smoke.py` keeps passing.
+
+## Order: evaluator first, data second
+
+Each step leaves a FlowM that works, so the snapshot can check it.
+
+1. **The set evaluator in the page, on today's data.** A new section of flow.html: for each wire, a set of item ids
+   plus at most one mapping, computed per node kind from its input sets. Item ids are what the data already has:
+   paper ids, Sheet row keys, extraction item ids, pair ids. Mappings read today's results and answers. The old
+   `reaches()`/`arrowFires()` stay, and a probe compares the two on every project until they agree (or differ only by
+   decision). Nothing visible changes.
+2. **The page uses the evaluator.** Chips, counts, boards, Cluster, Plot and Sheets read wire sets; `reaches()`,
+   `arrowFires()`, `edgeGrain()`, `unitOf()` and `rowUnits()` go. The type of each wire is inferred here (the grammar),
+   ready for drawing.
+3. **Statements in the browser.** A server endpoint serves the project's current statements (after replacements,
+   errata and removals) and one appends statements (provenance and lock on the server, as `store.write` does). The
+   vocabulary from `trunky-vocabulary.md` is minted, on the copy first.
+4. **Data moves into statements.** A migration, run on the frozen copy first, then (with your OK) on the live data:
+   Manual answers, board items, Sheet rows and cells, Jev answers (noul, and choice as JevChoiceCall), extraction
+   results not already written by `calls.py`. The evaluator's mappings switch from JSON to statements, and the page
+   writes statements instead of `manual/answers`. The snapshot compares the migrated copy against `before`.
+5. **The runner becomes an executor.** The page works out each round and sends exact (item, call) lists; the server
+   groups them (same item, text and model in one call), makes the calls and writes answers as statements. Rounds
+   continue from the page; with no page open, a run waits between rounds. `reach()`/`passes()` in runner.py go.
+6. **The new UI.** Wire drawing from the inferred types (twist, split, alternate, Tether, the mapping ribbon). Node
+   renames and merges (Items, Item, Set with an op, StringFormat, Recode, Calculate, Ask). Sheets as a Trunky editor.
+   New / fork / select for a node's attribute; "new thing named X" turning into "existing thing named X" after the
+   first run.
+7. **The papers library.** Papers, Full text, OpenAlex data, Citations, OpenAlex search and Citation list move to their
+   own section of the menu and code; nothing in the core mentions papers.
+
+Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checked; merged to master with your OK.
+
+## Why this order
+
+- Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same
+  sets out).
+- Moving data (step 4) is the riskiest part; doing it with a finished evaluator means only the source of values changes.
+- The alternative, data first, would change the logic and the data at once, and differences in the snapshot couldn't
+  be traced to one or the other.
+
+## Watch for
+
+- Two FlowM servers are running from `~/flowm`; nothing here touches them or `~/flowm-data` until step 4's live
+  migration.
+- The page must stay usable on a phone.
+- Linked nodes compare settings across projects; renamed kinds and fields need a mapping there.
