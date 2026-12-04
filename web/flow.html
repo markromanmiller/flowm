@@ -684,7 +684,7 @@ function attrBody(n) {
   const got = loadAttrs(n), w = attrItemWire(n), of = w ? attrItemSrc(n) : null;
   const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [], list = got || [];
   const cur = list.find(a => a.id === n.attribute), num = pid => papers.findIndex(p => p.id === pid) + 1;
-  const on = w ? papers.filter(p => arrowFires(w, (run.results || {})[p.id] || {}, [], {})) : papers;     // papers whose items still reach it
+  const on = w ? papers.filter(p => wireFires(w, p.id)) : papers;     // papers whose items still reach it
   const wired = w ? new Set(on.flatMap(p => itemsOn(w, p.id).map(it => it.id).filter(Boolean))) : null, total = w ? wired.size : papers.length;
   const have = a => a.ids && wired ? a.ids.filter(id => wired.has(id)).length : a.papers;
   const opts = (n.attribute && !cur ? [`<option value="${esc(n.attribute)}" selected>${esc(n.attrName || n.attribute.slice(0, 8))}${w ? " (not on these items)" : ""}</option>`] : [])
@@ -1025,7 +1025,7 @@ function filterParts(n) {     // {all: wires in, ve: the wire whose value is tes
 }
 function filterVals(e, pid, fires) {   // the values one paper sends down a wire: an attribute can have several; an extraction, one per answer
   const src = nodeById(e.from), res = ((run && run.results) || {})[pid] || {};     // fires: already known (evalSets)
-  if (!src || ["source", "concat", "map", "fill", "match", "pairs"].includes(src.kind) || !(fires ?? arrowFires(e, res, [], {}))) return [];
+  if (!src || ["source", "concat", "map", "fill", "match", "pairs"].includes(src.kind) || !(fires ?? wireFires(e, pid))) return [];
   const clean = xs => xs.map(x => String(x == null ? "" : x).trim()).filter(Boolean);
   if (src.kind === "attr") return clean(attrValsFor(src, pid) || []);
   if (src.kind === "extract" && src.multi) return clean((res[src.id] || {}).items ? res[src.id].items.map(it => it.text) : []);
@@ -1044,10 +1044,6 @@ function filterTest(n, vals) {
   if (op === "empty") return vals.length === 0;
   if (a == null) return false;
   return vals.some(v => { const x = num(v); return x != null && (op === "gt" ? x > a : op === "ge" ? x >= a : op === "lt" ? x < a : x <= a); });
-}
-function filterOk(n, res) {   // does the paper behind these results pass?
-  const pid = pidOf(res), { ve } = filterParts(n); if (!pid) return false;
-  return filterTest(n, ve ? filterVals(ve, pid) : []);
 }
 function filterBody(n) {
   const rw = filterRowWire(n); return rw ? filterRowsBody(n, rw) : filterPapersBody(n);
@@ -1130,12 +1126,6 @@ function limitParts(n) {      // {all, oe: the order wire (picked on the card), 
   const oe = n.orderBy ? all.find(e => wireKey(e) === n.orderBy) || null : null, ins = all.filter(e => e !== oe);
   return { all, oe, ins, iw: ins.find(e => { const g = edgeGrain(e); return g.length > 1 && g[0] === "paper"; }) || null };
 }
-let resPid = new WeakMap(), resPidOf = null;
-function pidOf(res) {         // which paper a results object belongs to (remerge gives every paper one)
-  if (!run || !run.results) return null;
-  if (resPidOf !== run.results) { resPid = new WeakMap(); resPidOf = run.results; for (const [k, v] of Object.entries(run.results)) if (v && typeof v === "object") resPid.set(v, k); }
-  return resPid.get(res) || null;
-}
 function limitVal(oe, u) {    // a unit's value on the order wire, as text, or null
   const src = nodeById(oe.from), str = v => v == null || String(v).trim() === "" ? null : String(v).trim();
   if (u.item && edgeGrain(oe).length > 1) {      // the order wire carries the same items: this item's value
@@ -1143,20 +1133,6 @@ function limitVal(oe, u) {    // a unit's value on the order wire, as text, or n
     const it = itemsOn(oe, u.pid).find(x => x.id === u.id); return it ? str(it.lead ? it[it.lead] : it.theName || it.text) : null;
   }
   const v = edgeValue(oe, src, u.pid); return v.ok ? str(v.head) : null;    // a paper's value (for an item: its paper's)
-}
-let limitMemo = new Map(), limitMemoOf = null;
-function limitKeep(n) {       // {grain, units (in order), keep: ids kept, byPid: papers with something kept, num}
-  if (limitMemoOf !== (run && run.results)) { limitMemo = new Map(); limitMemoOf = run && run.results; }
-  if (limitMemo.has(n.id)) return limitMemo.get(n.id);
-  const out = { grain: "paper", units: [], keep: new Set(), byPid: new Set(), num: false }; limitMemo.set(n.id, out);   // a loop back into it sees nothing kept
-  const papers = (run && run.papers) || [], { oe, ins, iw } = limitParts(n), seed = limitSeed(n), us = [];
-  if (iw) out.grain = edgeGrain(iw).slice(-1)[0];
-  papers.forEach((p, i) => {
-    const res = (run.results || {})[p.id] || {}, memo = {};
-    if (iw) { if (arrowFires(iw, res, [n.id], memo)) itemsOn(iw, p.id).forEach(it => { if (it.id) us.push({ id: it.id, pid: p.id, num: i + 1, title: it.theName || it.text || "item", item: it }); }); }
-    else if (ins.some(e => arrowFires(e, res, [n.id], memo))) us.push({ id: p.id, pid: p.id, num: i + 1, title: p.title });
-  });
-  return Object.assign(out, limitOrder(n, us, oe, seed, out));
 }
 function limitOrder(n, us, oe, seed, out) {   // sort the units by the order wire (else the seeded shuffle) and keep the first N
   us.forEach(u => { u.v = oe ? limitVal(oe, u) : null; u.r = xorHex(seed, idHash(u.id)); });
@@ -1277,10 +1253,6 @@ GATE_NOTE.map = "Turns each value coming in into another. An arrow arriving from
 GATE_NOTE.mapFirst = "Rows are tried top to bottom; the first whose wire fires decides the one value this paper leaves with. Otherwise catches papers that arrived on some wire but matched no row (wire in e.g. the Papers node so every paper counts). No call.";
 const mapNorm = v => String(v ?? "").trim().toLowerCase();
 const mapOut = (n, port) => { const r = (n.map || []).find(r => !r.other && mapNorm(r.in) === mapNorm(port) && String(r.out || "").trim()); return r ? String(r.out).trim() : null; };
-function mapValues(n, res, seen = [], memo = {}) {   // the value(s) a paper leaves a Map node with
-  const s2 = [...seen, n.id];
-  return mapPick(n, wires().filter(f => f.to === n.id && !s2.includes(f.from) && arrowFires(f, res, s2, memo)));
-}
 function mapPick(n, fired) {     // the value(s) a Map node gives, from the arrows into it that fired
   if (!fired.length) return [];
   const out = r => String(r.out || "").trim(), rows = (n.map || []).filter(r => !r.other && out(r));
@@ -1320,7 +1292,7 @@ function setStatusAct(t, act) { setStatus(t); statusAct = act; $("status").class
 // ---------------- history and saving ----------------
 const snap = () => JSON.stringify({ nodes: flow.nodes, edges: flow.edges, panels: flow.panels });
 function pushHistory() { past.push(snap()); if (past.length > 120) past.shift(); future = []; updateButtons(); }
-function change(fn, rerender = true) { if (!canWrite) return; pushHistory(); fn(); flow.updated = now(); queueSave(); if (rerender) render(); }
+function change(fn, rerender = true) { if (!canWrite) return; pushHistory(); fn(); setsStale(); flow.updated = now(); queueSave(); if (rerender) render(); }
 function restore(s) { const o = JSON.parse(s); Object.assign(flow, o); flow.updated = now(); queueSave(); render(); }
 $("undo").onclick = () => { if (past.length) { future.push(snap()); restore(past.pop()); } };
 $("redo").onclick = () => { if (future.length) { past.push(snap()); restore(future.pop()); } };
@@ -1583,11 +1555,11 @@ function drawEdges(temp) {
   if (!flow) return;
   const g = $("edgeG"), ns = "http://www.w3.org/2000/svg"; g.innerHTML = "";
   document.querySelectorAll(".edge-del").forEach(x => x.remove());
-  const fres = focusPaper && run && run.results && run.results[focusPaper], fmemo = {};
+  const fres = focusPaper && run && run.results && run.results[focusPaper];
   for (const e of flow.edges) {
     if (!nodeById(e.from) || !nodeById(e.to) || hiddenNode(nodeById(e.from)) || hiddenNode(nodeById(e.to))) continue;
     const a = portPoint(e.from, e.port), b = inPoint(e.to, e.slot), d = curve(a.x, a.y, b.x, b.y), hot = selEdge === e.id;
-    const te = thru(e), fire = fres ? arrowFires(te, fres, [], fmemo) : null;
+    const te = thru(e), fire = fres ? wireFires(te, focusPaper) : null;
     const grain = edgeGrain(te), colors = grain.map((x, i) => i ? grainColor(x) : grainVar("--grain-paper"));
     const grp = document.createElementNS(ns, "g");
     grp.setAttribute("class", "edge" + (nodeById(e.from).inactive || nodeById(e.to).inactive ? " off" : "") + (fire === false ? " nofire" : "") + (isOrderWire(te) ? " order" : ""));
@@ -1663,13 +1635,8 @@ function cellOut(n, colId, raw, d = 0) {   // a cell as text; several rows: one 
 const rowLines = (n, cells) => (n.columns || []).map(k => { const v = cellOut(n, k.id, (cells || {})[k.id]); return v ? `${k.name || "column"}: ${v}` : ""; }).filter(Boolean);
 const sheetOut = (n, r, port) => port === "rows" ? rowLines(n, (r || {}).cells).join("\n") : cellOut(n, String(port || "").slice(4), sheetCell(r, port));   // a col:<id> port's value as text
 const sheetCol = (n, port) => port === "rows" ? { name: "rows" } : (n.columns || []).find(c => "col:" + c.id === port) || {};
-function arrowFires(e, res, seen, memo) {
-  const src = nodeById(e.from); if (!src || !reaches(src.id, res, seen, memo)) return false;
-  const pick = src.kind === "map" ? { map: mapValues(src, res, seen, memo) } : src.kind === "filter" ? { filter: filterOk(src, res) } : {};
-  return portTest(e, src, res, pick);
-}
 // Given that src is reached: does the arrow out of this port fire for these answers? A Map's values and a Filter's
-// verdict come in as pick, since they depend on what reaches the node (worked out by reaches() or by evalSets()).
+// verdict come in as pick, since they depend on what reaches the node (worked out by evalSets()).
 function portTest(e, src, res, pick) {
   if (src.kind === "map") { const v = pick.map || []; return e.port === "value" ? v.length > 0 : v.includes(e.port); }   // fires when an arrow into the map fires on a port that maps to this one
   if (src.kind === "filter") return e.port === "fail" ? !pick.filter : !!pick.filter;
@@ -1693,28 +1660,9 @@ function portTest(e, src, res, pick) {
   }
   const s = String(a.answer || "").trim(); return !!s && !/^not stated/i.test(s) && !/^\[the model's answer could not be read/.test(s);
 }
-function reaches(nid, res, seen = [], memo = {}) {
-  if (nid in memo) return memo[nid];
-  const n = nodeById(nid); if (!n || n.inactive || seen.includes(nid)) return false;
-  const s2 = [...seen, nid], ins = wires().filter(e => e.to === nid && !s2.includes(e.from) && !isOrderWire(e));
-  let ok;
-  if (n.kind === "join" || n.kind === "route" || n.kind === "filter" || n.kind === "concat" || n.kind === "map" || n.kind === "rank" || n.kind === "match" || n.kind === "pairs" || n.kind === "fill") ok = ins.some(e => arrowFires(e, res, s2, memo));
-  else if (n.kind === "attr" || n.kind === "cites" || n.kind === "embed" || n.kind === "oadata" || n.kind === "plot") ok = !ins.length || ins.some(e => arrowFires(e, res, s2, memo));     // alone, every paper passes
-  else if (n.kind === "follow" || n.kind === "set" || n.kind === "rjoin") ok = false;     // rows, not papers
-  else if (n.kind === "source" || n.kind === "cluster" || n.kind === "search" || n.kind === "citelist" || n.kind === "dendro") ok = true;
-  else if (n.kind === "sketch") ok = !ins.length || ins.some(e => arrowFires(e, res, s2, memo));   // passes anything; with nothing wired in, always
-  else if (n.kind === "limit") { const pid = pidOf(res); ok = !!pid && limitKeep(n).byPid.has(pid); }     // across papers: see limitKeep
-  else if (n.kind === "and") ok = ins.length > 0 && ins.every(e => arrowFires(e, res, s2, memo));
-  else { const by = {}; ins.forEach(e => (by[e.from] = by[e.from] || []).push(e)); ok = Object.values(by).every(es => es.some(e => arrowFires(e, res, s2, memo))); }
-  return (memo[nid] = ok);
-}
-function reachedFor(pid) {
-  const res = (run && run.results && run.results[pid]) || {}, memo = {};
-  return new Set(flow.nodes.filter(n => reaches(n.id, res, [], memo)).map(n => n.id));
-}
 // ---------------- Sets: what each wire carries (docs/design/edge-grammar.md) ----------------
-// Worked out once for the whole flow, set by set, instead of paper by paper. Refactor step 1: it runs beside
-// reaches()/arrowFires() and is checked against them (tools/snapshot.py take --rules sets); nothing reads it yet.
+// Worked out once for the whole flow, set by set, instead of paper by paper, and kept until the next render, change
+// or new answers (setsStale). Everything that asks "does this reach / fire for this paper" reads it.
 // A unit is an id: a paper's; an item's, with the paper it came from (part-of comes from how the item came about);
 // or a Sheet row's ("sid:key"). A set is {units: Map id -> {pid?, item?, row?}, pids: Set of the papers involved}.
 // Still read the old way for now (step 2 moves them onto sets): answers, attribute values, a wire's items
@@ -1734,9 +1682,24 @@ function setMeet(A, B) {        // both: the same unit in each, or a part whose 
   B.units.forEach((u, id) => { if (!o.units.has(id) && u.pid && u.pid !== id && pa.has(u.pid)) setAdd(o, id, u); });
   return o;
 }
-function evalSets() {           // {nodeIn: Map node id -> set, wire: Map wireId -> set}
-  const papers = (run && run.papers) || [], R = (run && run.results) || {}, W = wires();
-  const nodeIn = new Map(), wire = new Map(), onPath = new Set();
+let setsMemo = null;
+const sets = () => setsMemo || evalSets();
+const setsStale = () => { setsMemo = null; };
+function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, filterAt, limitOf, done}; filled lazily, so the
+  const papers = (run && run.papers) || [], R = (run && run.results) || {}, W = wires();     // readers its leaves call see it
+  const nodeIn = new Map(), wire = new Map(), onPath = new Set(), mapV = new Map(), filt = new Map(), lims = new Map();
+  const ctx = setsMemo = { nodeIn, wire, inOf: id => inOf(id), out: e => out(e), mapAt, filterAt, limitOf, reached: new Map(), done: false };
+  function mapAt(n, pid) {      // the value(s) a Map node gives one paper: from its wires in that carry the paper
+    let m = mapV.get(n.id); if (!m) mapV.set(n.id, m = new Map());
+    if (!m.has(pid)) m.set(pid, mapPick(n, W.filter(f => f.to === n.id && nodeById(f.from) && !isOrderWire(f) && f.from !== n.id && out(f).pids.has(pid))));
+    return m.get(pid);
+  }
+  function filterAt(n, pid) {   // does this paper pass a Filter node: its value on the tested wire
+    let m = filt.get(n.id); if (!m) filt.set(n.id, m = new Map());
+    if (!m.has(pid)) { const fp = filterParts(n).ve; m.set(pid, filterTest(n, fp ? filterVals(fp, pid, out(fp).pids.has(pid)) : [])); }
+    return m.get(pid);
+  }
+  function limitOf(n) { inOf(n.id); return lims.get(n.id) || { grain: "paper", units: [], keep: new Set(), byPid: new Set(), num: false }; }
   const every = () => { const o = newSet(); papers.forEach(p => setAdd(o, p.id, { pid: p.id })); return o; };
   function inOf(nid) {
     if (nodeIn.has(nid)) return nodeIn.get(nid);
@@ -1764,12 +1727,9 @@ function evalSets() {           // {nodeIn: Map node id -> set, wire: Map wireId
     if (rows) rows.forEach(r => setAdd(S, rowId(r), { row: r }));
     else if (src) {
       const I = inOf(src.id), g = edgeGrain(e), items = g.length > 1 && g[0] === "paper";
-      const fin = src.kind === "map" || src.kind === "filter" ? W.filter(f => f.to === src.id && nodeById(f.from) && !isOrderWire(f) && f.from !== src.id) : [];
-      const fp = src.kind === "filter" ? filterParts(src).ve : null;
       for (const pid of I.pids) {    // each paper the source is reached by (itself, or through its items)
         const res = R[pid] || {};
-        const pick = src.kind === "map" ? { map: mapPick(src, fin.filter(f => out(f).pids.has(pid))) }
-          : src.kind === "filter" ? { filter: filterTest(src, fp ? filterVals(fp, pid, out(fp).pids.has(pid)) : []) } : {};
+        const pick = src.kind === "map" ? { map: mapAt(src, pid) } : src.kind === "filter" ? { filter: filterAt(src, pid) } : {};
         if (!portTest(e, src, res, pick)) continue;
         if (items) itemsOn(e, pid).forEach((it, i) => setAdd(S, it.id || `${pid}:#${i}`, { pid, item: it }));
         else setAdd(S, pid, { pid });
@@ -1781,18 +1741,29 @@ function evalSets() {           // {nodeIn: Map node id -> set, wire: Map wireId
     const { oe, ins, iw } = limitParts(n), us = [], num = new Map(papers.map((p, i) => [p.id, i + 1]));
     if (iw) out(iw).units.forEach((u, id) => { if (u.item && u.item.id) us.push({ id, pid: u.pid, num: num.get(u.pid), title: u.item.theName || u.item.text || "item", item: u.item }); });
     else { const P = setUnion(ins.filter(e => !onPath.has(e.from)).map(out)).pids; papers.forEach(p => { if (P.has(p.id)) us.push({ id: p.id, pid: p.id, num: num.get(p.id), title: p.title }); }); }
-    const keep = { keep: new Set(), byPid: new Set() }; limitOrder(n, us, oe, limitSeed(n), keep);
+    const keep = { grain: iw ? edgeGrain(iw).slice(-1)[0] : "paper", keep: new Set(), byPid: new Set() };
+    lims.set(n.id, Object.assign(keep, limitOrder(n, us, oe, limitSeed(n), keep)));
     const S = newSet(); us.forEach(u => { if (keep.keep.has(u.id)) setAdd(S, u.id, u.item ? { pid: u.pid, item: u.item } : { pid: u.pid }); });
     return S;
   }
   flow.nodes.forEach(n => inOf(n.id)); W.forEach(out);
-  return { nodeIn, wire };
+  ctx.done = true; return ctx;
 }
+function reachedFor(pid) {      // the nodes this paper reaches (itself, or through its items)
+  const S = sets(); let r = S.reached.get(pid);
+  if (!r) { r = new Set(flow.nodes.filter(n => S.inOf(n.id).pids.has(pid)).map(n => n.id)); if (S.done) S.reached.set(pid, r); }
+  return r;
+}
+const reachesNode = (nid, pid) => sets().inOf(nid).pids.has(pid);
+const wireFires = (e, pid) => sets().out(thru(e)).pids.has(pid);     // does this wire carry the paper (itself, or items of it)?
+const mapValuesFor = (n, pid) => sets().mapAt(n, pid);
+const filterPasses = (n, pid) => sets().filterAt(n, pid);
+const limitKeep = n => sets().limitOf(n);     // {grain, units (in order), keep: ids kept, byPid: papers with something kept, num}
 function chipFor(n, p, i) {
   const r = run && run.results && run.results[p.id] && run.results[p.id][n.id];
   const reached = reachedFor(p.id).has(n.id);
   let txt = "–", cls = "", title = p.title;
-  if (n.kind === "filter" && reached) { const ok = filterOk(n, (run.results || {})[p.id] || {}); txt = ok ? "pass" : "fail"; cls = ok ? "pass" : "fail"; }
+  if (n.kind === "filter" && reached) { const ok = filterPasses(n, p.id); txt = ok ? "pass" : "fail"; cls = ok ? "pass" : "fail"; }
   else if (GATE(n.kind)) { txt = reached ? "pass" : "stop"; cls = reached ? "pass" : "fail"; }
   else if (r) {
     if (r.perItem) { const th = parseFloat(n.threshold || 0.5), k = n.kind === "choice" ? r.perItem.length : r.perItem.filter(it => (it.noul ?? 0) >= th).length;
@@ -1956,8 +1927,8 @@ const openViewers = new Set();
 function edgeValue(e, src, pid) {                 // {ok, head, lines} for one paper on one wire
   const p = (run.papers || []).find(x => x.id === pid), res = (run.results || {})[pid] || {};
   if (src.kind === "source") return { ok: true, head: p ? p.title : pid, lines: p && p.abstract ? [p.abstract] : [] };
-  if (!arrowFires(e, res, [], {})) return { ok: false, head: "not reached", lines: [] };
-  if (src.kind === "map") { const v = mapValues(src, res); return { ok: v.length > 0, head: v.join(", ") || "no match", lines: [] }; }
+  if (!wireFires(e, pid)) return { ok: false, head: "not reached", lines: [] };
+  if (src.kind === "map") { const v = mapValuesFor(src, pid); return { ok: v.length > 0, head: v.join(", ") || "no match", lines: [] }; }
   if (src.kind === "attr") { const v = attrValsFor(src, pid); if (v == null) return { ok: false, head: "loading…", lines: [] };
     if (attrItemWire(src)) { const g = edgeGrain(e); return { ok: v.length > 0, head: v.length ? `${v.length} ${grainName(g[g.length - 1], v.length)}` : "none", lines: v }; }   // one value per item
     return { ok: v.length > 0, head: v.length ? v[0] : "none", lines: v.slice(1) }; }
@@ -2019,9 +1990,9 @@ function concatSource(n) {
 function concatText(n, pid) {
   const res = (run && run.results && run.results[pid]) || {}, reached = reachedFor(pid);
   const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m).sort((a, b) => (a.m.y - b.m.y) || (a.m.x - b.m.x));
-  const txt = (m, a) => m.kind === "attr" ? (attrValsFor(m, pid) || []).join("\n") || "none" : m.kind === "map" ? mapValues(m, res).join(", ") || "none" : a.manual && a.items ? Object.values(a.items).map(x => `- ${x.label || "item"}: ${x.value}`).join("\n") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
+  const txt = (m, a) => m.kind === "attr" ? (attrValsFor(m, pid) || []).join("\n") || "none" : m.kind === "map" ? mapValuesFor(m, pid).join(", ") || "none" : a.manual && a.items ? Object.values(a.items).map(x => `- ${x.label || "item"}: ${x.value}`).join("\n") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
     : m.kind === "choice" ? String(a.choice) : m.multi ? (a.items || []).map(i => "- " + i.text).join("\n") : String(a.answer);
-  return ins.filter(({ e, m }) => m.kind === "sheet" || e.port === "old" ? reached.has(m.id) && arrowFires(e, res, [], {}) : (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id))
+  return ins.filter(({ e, m }) => m.kind === "sheet" || e.port === "old" ? reached.has(m.id) && wireFires(e, pid) : (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id))
     .map(({ e, m }) => m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetOut(m, res[m.id], e.port)}`
       : e.port === "old" ? `${m.code} ${m.title || ""} (earlier answers):\n${edgeValue(e, m, pid).lines.map(x => "- " + x).join("\n")}` : `${m.code} ${m.title || ""}:\n${txt(m, res[m.id])}`).join("\n\n") || "(nothing yet)";
 }
@@ -2160,16 +2131,16 @@ function downstreamQuestions(nid) {
 const passingPapers = n => ((run && run.papers) || []).filter(p => reachedFor(p.id).has(n.id)).map(p => p.id);
 function mapRows(n) {
   const ro = canWrite ? "" : " disabled", ins = wires().filter(e => e.to === n.id && nodeById(e.from)), rows = n.map || [];
-  const wires = [...new Map(ins.map(e => [e.from + "|" + e.port, e])).values()], ports = [...new Set(ins.map(e => e.port))];
+  const ws = [...new Map(ins.map(e => [e.from + "|" + e.port, e])).values()], ports = [...new Set(ins.map(e => e.port))];   // not "wires": that would hide wires()
   const code = id => (nodeById(id) || {}).code || "?";
   const pick = (r, i) => {
     const cur = (r.from || "") + "|" + (r.in || "");
-    const opts = [...wires.map(e => [e.from + "|" + e.port, `${code(e.from)} · ${e.port}`]), ...ports.map(p => ["|" + p, `any · ${p}`])];
+    const opts = [...ws.map(e => [e.from + "|" + e.port, `${code(e.from)} · ${e.port}`]), ...ports.map(p => ["|" + p, `any · ${p}`])];
     if (!opts.some(o => o[0] === cur)) opts.unshift([cur, r.from ? `${code(r.from)} · ${r.in}` : r.in ? `any · ${r.in}` : "pick a wire…"]);
     return `<select data-mi="${i}"${ro}>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   };
   const hit = (r, e) => !r.other && mapNorm(e.port) === mapNorm(r.in) && (!r.from || r.from === e.from);
-  const loose = wires.filter(e => !rows.some(r => hit(r, e))), other = rows.some(r => r.other);
+  const loose = ws.filter(e => !rows.some(r => hit(r, e))), other = rows.some(r => r.other);
   return `<div class="maprows">
     <label class="mfirst"><input type="checkbox" data-mfirst${n.first ? " checked" : ""}${ro}> First match wins <span class="muted">(rows in priority order)</span></label>
     ${rows.map((r, i) => `<div class="mrow2">${n.first ? `<span class="num">${r.other ? "" : i + 1}</span>` : ""}${r.other ? `<span class="oth">otherwise</span>` : pick(r, i)}<span class="arr">→</span><input type="text" data-mo="${i}" value="${esc(r.out)}" placeholder="out"${ro}>${n.first && !r.other ? `<button class="mini" data-mup="${i}"${ro}${i ? "" : " disabled"} aria-label="Higher priority">↑</button><button class="mini" data-mdown="${i}"${ro}${i < rows.length - 1 && !(rows[i + 1] || {}).other ? "" : " disabled"} aria-label="Lower priority">↓</button>` : ""}<button class="mini" data-mdel="${i}"${ro} aria-label="Remove row">✕</button></div>`).join("")}
@@ -2195,9 +2166,9 @@ function joinHtml(n) {
 const andOpen = {};      // node id -> the cell whose papers are listed
 function wireState(e, pid) {     // fires / doesn't / not run yet / stopped earlier, for one wire and one paper
   const res = (run && run.results && run.results[pid]) || {}, src = nodeById(e.from);
-  if (arrowFires(e, res, [], {})) return GATE(src.kind) ? "passes" : "fires";
+  if (wireFires(e, pid)) return GATE(src.kind) ? "passes" : "fires";
   if (GATE(src.kind)) return "stops";
-  if (!reaches(src.id, res, [], {})) return "stopped earlier";
+  if (!reachesNode(src.id, pid)) return "stopped earlier";
   return res[src.id] || defaultOf(src) ? "doesn't" : "not run yet";
 }
 const WS_ORDER = ["fires", "passes", "doesn't", "stops", "not run yet", "stopped earlier"];
@@ -2235,9 +2206,9 @@ function clusterDims(n) {
 }
 const DIM_LATE = ["not run yet", "gate failed", "not reached", "waiting", "none", "not stated", "stops"];
 function dimValue(src, pid) {     // this node's answer for one paper, as a category
-  const res = (run.results || {})[pid] || {}, reached = reaches(src.id, res, [], {}), r = res[src.id];
+  const res = (run.results || {})[pid] || {}, reached = reachesNode(src.id, pid), r = res[src.id];
   if (src.kind === "attr") { const v = attrValsFor(src, pid); return v == null ? "loading…" : v.length ? [...v].sort().join(" + ") : "none"; }   // e.g. a published coding, to compare with
-  if (GATE(src.kind)) { if (src.kind === "map") { const v = reached ? mapValues(src, res) : []; return v.length ? v.join(" + ") : "none"; } return reached ? "passes" : "stops"; }
+  if (GATE(src.kind)) { if (src.kind === "map") { const v = reached ? mapValuesFor(src, pid) : []; return v.length ? v.join(" + ") : "none"; } return reached ? "passes" : "stops"; }
   if (isManual(src)) {
     if (!r) { const d = defaultOf(src); return reached ? (d ? d + " (unchecked)" : "waiting") : "not reached"; }
     if (mkind(src) === "full text") return r.value === "got" ? (r.status === "ready" ? "full text" : r.status || "uploaded") : r.value === "cannot" ? "can't get it" : String(r.value);
@@ -2858,6 +2829,7 @@ async function saveManual(quiet) {
   try { await refs.man.set(manualAns); if (!quiet) setStatus("Answer saved"); } catch (e) { setStatus("Couldn't save the answer (" + (e && e.code) + ")", true); }
 }
 function remerge() {             // results = the run's answers, plus yours from Manual nodes
+  setsStale();
   if (!runRaw) { run = null; return; }
   run = { ...runRaw, results: { ...(runRaw.results || {}) } };
   for (const [nid, by] of Object.entries(manualAns || {})) for (const [pid, a] of Object.entries(by || {})) {
@@ -3277,6 +3249,7 @@ function nodeHtml(n) {
   return h;
 }
 function render() {
+  setsStale();
   const SCROLL_KEEP = ".node .bd, .node .lim-list, .node .mq, .node textarea";
   if (!flow) return;
   if (runRaw) remerge();

@@ -21,7 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # Put before the page's first script: counts requests in flight, so the probe can wait for the page to settle.
-NETWATCH = """<script>window.__inflight = 0; window.__lastNet = Date.now();
+NETWATCH = """<script>window.__inflight = 0; window.__lastNet = Date.now(); window.__errors = [];
+addEventListener("error", e => __errors.push(String(e.message) + " @" + (e.lineno || "?")));
+addEventListener("unhandledrejection", e => __errors.push("promise: " + String(e.reason && (e.reason.message || e.reason))));
 (() => { const f = window.fetch; window.fetch = function (...a) { __inflight++; __lastNet = Date.now();
   return f.apply(this, a).finally(() => { __inflight--; __lastNet = Date.now(); }); }; })();</script>
 """
@@ -65,13 +67,16 @@ PROBE = r"""
       document.querySelectorAll(".node[data-id]").forEach(el => { cards[el.dataset.id] = flat(el.textContent); });
       const g = document.getElementById("edgeG"), gc = g ? g.cloneNode(true) : null;   // wires as drawn, without coordinates (they follow card heights)
       if (gc) gc.querySelectorAll("*").forEach(x => ["d", "x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "points", "transform", "width", "height"].forEach(a => x.removeAttribute(a)));
-      out = { project: SAVE_CUR, rules: RULES, papers: papers.slice().sort(), nodes, wires: ws, view: { cards, wires: gc ? gc.innerHTML : "" } };
+      out = { project: SAVE_CUR, rules: RULES, papers: papers.slice().sort(), nodes, wires: ws, view: { cards, wires: gc ? gc.innerHTML : "" }, errors: [...new Set(window.__errors || [])] };
     } catch (err) { out = { error: String((err && err.stack) || err) }; }
     const pre = document.createElement("pre"); pre.id = "flowm-snapshot"; pre.textContent = JSON.stringify(out);
     document.body.appendChild(pre);
   }
   const quiet = () => window.__inflight === 0 && Date.now() - window.__lastNet > 1200;
-  (function wait() { if (ready() && quiet()) setTimeout(go, 500); else if (Date.now() - t0 < 25000) setTimeout(wait, 200); else go(); })();
+  const peersIn = () => !flow.nodes.some(n => n.link) || (Array.isArray(peerList) && peerList.every(p => PEERS[p]));   // linked copies compared
+  const loaded = () => ![...document.querySelectorAll(".node[data-id]")].some(el => /loading…/.test(el.textContent));
+  const settled = () => ready() && quiet() && ((peersIn() && loaded()) || Date.now() - t0 > 20000);
+  (function wait() { if (settled()) setTimeout(go, 500); else if (Date.now() - t0 < 30000) setTimeout(wait, 200); else go(); })();
 })();
 </script>
 """
@@ -160,6 +165,9 @@ def compare(a):
             print(f"{name}: only in {'B' if not fa.exists() else 'A'}"); same = False; continue
         x, y = json.loads(fa.read_text()), json.loads(fb.read_text())
         lines = []
+        for lab, z in (("A", x), ("B", y)):
+            if "error" in z:
+                lines.append(f"  error in {lab}: {z['error'].splitlines()[0][:200]}")
         x.pop("rules", None); y.pop("rules", None)
         if x.get("papers") != y.get("papers"):
             lines.append(f"  papers: {len(x.get('papers') or [])} -> {len(y.get('papers') or [])}")
@@ -173,6 +181,8 @@ def compare(a):
                     if p != q:
                         lab = xs[k].get("code") or k
                         lines.append(f"  {part[:-1]} {lab} {f}: -{len(p - q)} +{len(q - p)} (of {len(p)})")
+        if (x.get("errors") or []) != (y.get("errors") or []):
+            lines.append(f"  page errors: {x.get('errors') or []} -> {y.get('errors') or []}")
         vx, vy = x.get("view") or {}, y.get("view") or {}
         if vx and vy:
             cx, cy = vx.get("cards") or {}, vy.get("cards") or {}
