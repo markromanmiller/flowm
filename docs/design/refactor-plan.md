@@ -270,6 +270,9 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   all 272 pair ids and texts and all 272 filled texts are identical to what the server made; a planned whole run still
   makes no calls there (three-body: 2, triads: N19 and one new paper, as before).
   - Not quite the grammar: the pair's definition is written just before the answer, in its own batch, not the same one.
+- **Step 6e, stage 4b**: a run on selected papers is narrowed at its source (`narrowTo` in `askRound()`): the sets are
+  worked out as if the Papers node sent only those, so a Limit or a ranking sees the narrowed input, and nothing outside
+  it is asked (not even as a rider). Embed's similarities still cover every paper reaching it in the whole flow.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
   - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
     - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it

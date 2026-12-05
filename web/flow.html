@@ -2222,11 +2222,13 @@ function askScope(nodes) {       // the question nodes a run may ask: those pick
 }
 function askRound(plan) {        // this round's asks: [{node, entity, paper, source | text, label, rider}], new to this run
   nckMemo = new Map();
-  try { return askRoundOf(plan); } finally { nckMemo = null; }
+  embedReach = new Map((flow.nodes || []).filter(n => n.kind === "embed").map(n => [n.id, ((run && run.papers) || []).filter(q => reachedFor(q.id).has(n.id)).map(q => q.id)]));   // its similarities cover the whole flow
+  if (plan.papers !== "all") { narrowTo = new Set(plan.papers); setsStale(); }   // a run narrowed at its source: the sets as if it sent only these
+  try { return askRoundOf(plan); } finally { nckMemo = null; if (narrowTo) { narrowTo = null; setsStale(); } }
 }
 function askRoundOf(plan) {
   const scope = askScope(plan.nodes), sn = scope.map(nodeById), qs = sn.filter(n => ASK_KINDS.includes(n.kind));
-  const all = (run && run.papers) || [], papers = all.filter(p => plan.papers === "all" || plan.papers.includes(p.id));
+  const all = (run && run.papers) || [], papers = all.filter(p => !narrowTo || narrowTo.has(p.id));   // what the source sends (narrowed in askRound)
   const sent = new Set(plan.sent || []), out = [], derive = [], down = new Map();   // node -> nodes downstream of it
   const below = id => { if (down.has(id)) return down.get(id); const seen = new Set(), st = [id];
     while (st.length) { const x = st.pop(); wires().forEach(e => { if (e.from === x && !seen.has(e.to)) { seen.add(e.to); st.push(e.to); } }); }
@@ -2259,7 +2261,7 @@ function askRoundOf(plan) {
     for (const p of reaching.filter(p => papers.includes(p))) { const u = embedUnits(n, p); if (!u) { wait = true; break; } units[p.id] = u.units; units.label = units.label || u.label; }
     if (wait) continue;
     const label = units.label; delete units.label; sent.add(`embed|${n.id}`);
-    derive.push({ kind: "embed", node: n.id, label, units, reaching: reaching.map(p => p.id) });
+    derive.push({ kind: "embed", node: n.id, label, units, reaching: embedReach.get(n.id) || reaching.map(p => p.id) });
   }
   for (const { p, cand, blocked } of per) {
     for (const c of cand) {
@@ -2485,7 +2487,7 @@ function setMinus(A, B) {        // A without what's in B: the same unit, or a p
   A.units.forEach((u, id) => { if (!B.units.has(id) && !(u.pid && u.pid !== id && pb.has(u.pid))) setAdd(o, id, u); });
   return o;
 }
-let setsMemo = null;
+let setsMemo = null, narrowTo = null, embedReach = new Map();   // narrowTo: a run's selected papers, as if its source sent only them (askRound)
 const sets = () => setsMemo || evalSets();
 const setsStale = () => { setsMemo = null; };
 function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, filterAt, limitOf, done}; filled lazily, so the
@@ -2503,7 +2505,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     return m.get(pid);
   }
   function limitOf(n) { inOf(n.id); return lims.get(n.id) || { grain: "paper", units: [], keep: new Set(), byPid: new Set(), num: false }; }
-  const every = () => { const o = newSet(); papers.forEach(p => setAdd(o, p.id, { pid: p.id })); return o; };
+  const every = () => { const o = newSet(); papers.forEach(p => { if (!narrowTo || narrowTo.has(p.id)) setAdd(o, p.id, { pid: p.id }); }); return o; };
   function inOf(nid) {
     if (nodeIn.has(nid)) return nodeIn.get(nid);
     const n = nodeById(nid); if (!n || n.inactive || onPath.has(nid)) return newSet();
