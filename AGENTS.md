@@ -37,7 +37,10 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
   - `flows/additions`: nodes, edges and field patches proposed from outside. **This is how an agent changes a flow
     that someone may have open**: append an item `{id, label, nodes, edges, patches: [{node, set}], removeEdges}` and
     PUT it; the server merges each item once (ids in `flow.applied`), so deleted nodes stay deleted.
-  - `manual/answers`: `{node id: {paper id: {value, at, by, ...}}}`. Written by the page (and by uploads).
+  - `manual/answers`: `{node id: {paper id: {value, at, by, ...}}}`. Written by the page: what isn't a statement yet
+    (Sheet cells of old, Link pairs of old); answers at nodes with terms are statements.
+  - `fulltext/status`: `{paper id: {status: converting | failed, problem?, at, by, file?}}`, a PDF conversion under way or
+    failed; written by the server only. On file is `theFullTextLocation`; "can't get it" is that location as the nil UUID.
   - `runs/request`: writing it queues a run (`{at, items: "all" | [ids], nodes?: [ids]}`).
   - `runs/status`, `runs/log`, `store/changed`: written by the server and executor only (the run and the queue; when
     the last run was, its calls and cost, when each item was last asked; a signal that statements changed, so pages

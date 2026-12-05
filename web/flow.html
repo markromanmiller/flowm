@@ -2389,10 +2389,13 @@ function planContinue() {        // a round finished: if this page sees an unfin
   if (st.state === "failed") { p.finished = now(); p.failed = true; db.doc(PLAN_DOC).set(p); return; }
   planNext(p);
 }
+const libOwnsAnswers = n => Object.values(LIBK).some(L => L.ownAnswers && L.answered === mkind(n));   // its answers come from the library's hook
 function reproject() {           // read the answers again, unless yours are still on their way
   if (syncing) { syncAgain = true; return; }
   if (!flow) { manualAns = {}; answersBase = {}; return; }     // which nodes have terms isn't known yet
-  manualAns = answersFromStatements(manualJson); answersBase = clone(manualAns);
+  manualAns = answersFromStatements(manualJson);
+  for (const n of flow.nodes) if (libOwnsAnswers(n)) delete manualAns[n.id];
+  answersBase = clone(manualAns);
 }
 function stmtsChanged() {
   if (syncing) { syncAgain = true; return; }
@@ -3698,7 +3701,7 @@ document.addEventListener("selectionchange", () => {   // picking text in an ope
     };
   });
 });
-async function saveManual(quiet) {     // nodes with terms: as statements (syncAnswers); the rest (Full text) in manual/answers
+async function saveManual(quiet) {     // nodes with terms: as statements (syncAnswers); the rest (Sheet cells, links of old) in manual/answers
   if (!window.LOCAL_MODE) { try { await refs.man.set(manualAns); if (!quiet) setStatus("Answer saved"); } catch (e) { setStatus("Couldn't save the answer (" + (e && e.code) + ")", true); } return; }
   if (syncing) { syncAgain = true; return syncing; }
   syncing = (async () => {
@@ -3706,7 +3709,7 @@ async function saveManual(quiet) {     // nodes with terms: as statements (syncA
       await syncAnswers();
       const json = {};          // a node with terms keeps its old manual/answers entry as it was (what was moved), never updated
       for (const [k, v] of Object.entries(manualJson)) if (hasTerms(nodeById(k))) json[k] = v;
-      for (const [k, v] of Object.entries(manualAns)) if (!hasTerms(nodeById(k))) json[k] = v;
+      for (const [k, v] of Object.entries(manualAns)) if (!hasTerms(nodeById(k)) && !libOwnsAnswers(nodeById(k) || {})) json[k] = v;
       if (stable(json) !== stable(manualJson)) { manualJson = json; await refs.man.set(json); }
       if (!quiet) setStatus("Answer saved");
     } catch (e) { setStatus("Couldn't save the answer (" + ((e && (e.code || e.message)) || e) + ")", true); }
@@ -4462,8 +4465,27 @@ let PAPERS = null;                // the papers, from the statements: [{id, titl
 const PT = { inclusion: "a320ff74-4942-4de1-9fe9-876803331d26", abstract: "8da56a78-03af-4a22-b119-e052f686e3fb", doi: "a8aecffd-c667-46e3-8f4f-ad3a642d31fe",
   openalex: "5fab6903-91fa-46a3-8322-6f7ec954f4bb", arxiv: "958c4f11-e733-4e1a-b245-022895c98a20", pdf: "8df284b1-73e5-4c52-ba1a-8c556c2554d8",
   fullText: "070e17fe-4ec7-4895-8e70-20dcfd644fe0" };   // flowm/store.py
+let FT_STATUS = {}, ftWatching = false;   // fulltext/status: conversions under way or failed (transient; written by the server)
+const NIL = "00000000-0000-0000-0000-000000000000";
+function ftAnswer(pid) {         // a paper's answer at every Full text node: on file, converting, failed, or can't get it
+  const s = FT_STATUS[pid], locs = stmtsAbout(pid).filter(r => r[1] === PT.fullText), cant = locs.find(r => r[3] === NIL);
+  if (s && s.status === "converting") return { value: "got", status: "converting", file: s.file, at: s.at, by: s.by };
+  if (locs.some(r => r[3] !== NIL)) return { value: "got", status: "ready", onFile: true };
+  if (s && s.status === "failed") return { status: "failed", problem: s.problem, at: s.at, by: s.by };
+  return cant ? { value: "cannot", handle: cant[0] } : null;
+}
+function ftCannot(n, pid, undoHandle) {   // "Can't get it": theFullTextLocation is nil (known absent); undo removes that statement
+  const write = undoHandle ? writeStatements([[TID.removal, undoHandle, now(), "str"]], `Taken back at ${n.code || "Full text"}: can't get its full text.`)
+    : writeStatements([[PT.fullText, pid, NIL, "uuid"]], `Can't get its full text (said at ${n.code || "Full text"}).`);
+  return write.then(hs => loadStatements().then(() => {
+    if (undoHandle) return setStatus(`${itemTag(pid)} is back at ${n.code || "Full text"}`);
+    setStatusAct(`${itemTag(pid)} → can't get it at ${n.code || "Full text"} · tap to undo`, () => ftCannot(n, pid, hs[0]));
+  })).catch(e => setStatus("Couldn't save it (" + (e && (e.message || e)) + ")", true));
+}
 function libFromStatements() {   // the paper list, read again whenever the statements are (the core calls this)
   if (!stmts) return;
+  if (!ftWatching && window.LOCAL_MODE) { ftWatching = true;
+    db.doc("fulltext/status").onSnapshot(s => { FT_STATUS = (s.exists && s.data()) || {}; remerge(); if (flow && !busy) render(); }); }
   const one = (id, a) => stmtValues(id, a)[0] || "";
   const ids = stmts.root ? [...new Set(stmtsAbout(stmts.root).filter(r => r[1] === PT.inclusion && r[4] === "uuid").map(r => r[3]))] : [];
   const ps = ids.map(id => ({ id, title: one(id, TID.name), abstract: one(id, PT.abstract), doi: one(id, PT.doi),
@@ -4714,7 +4736,7 @@ function manualQueue(n) {        // papers that reach this Manual node: waiting 
   const waiting = here.filter(p => pending(p));
   if (k) { waiting.forEach(p => sc[p.id] = rankScore(k, p.id).score); waiting.sort((a, b) => (sc[b.id] ?? -1) - (sc[a.id] ?? -1)); }   // stable: unscored keep paper order
   return { node: n.id, waiting, rankedBy: k, score: sc,
-           answered: [...here, ...(n.kind === "fulltext" ? papers.filter(p => !I.ids.has(p.id) && mine[p.id])   // your answers about items that don't reach it now
+           answered: [...here, ...(n.kind === "fulltext" ? papers.filter(p => !I.ids.has(p.id) && (got(p) || {}).value === "cannot")   // answers about items that don't reach it now
              : [...((AN.get(n.id) || new Map()).keys())].filter(id => !I.ids.has(id) && knownIds().has(id)).map(id => byId.get(id) || { id, title: itemTitle(id) }))].filter(p => !pending(p)) };
 }
 function whyHtml(n, pid) {        // what came in on each wire, so you can see why this paper is here
@@ -4727,7 +4749,7 @@ function whyHtml(n, pid) {        // what came in on each wire, so you can see w
   }).join("");
 }
 function answerControls(n, p) {
-  const k = mkind(n), a = (manualAns[n.id] || {})[p.id], ro = canWrite ? "" : " disabled";
+  const k = mkind(n), a = k === "full text" ? ansOf(n.id, p.id) : (manualAns[n.id] || {})[p.id], ro = canWrite ? "" : " disabled";
   if (k === "full text") {
     if (a && a.status === "converting") return `<div class="mrow"><span>Converting the PDF to text…</span></div>`;
     return `${a && a.status === "failed" ? `<div class="mrow warn">The last PDF didn't convert: ${esc(a.problem || "")}</div>` : ""}
@@ -4742,7 +4764,7 @@ function answerControls(n, p) {
     <input type="text" class="mnote" data-mnote="${p.id}" placeholder="Note (optional)"${ro}>`;
 }
 // Full text node: papers on arXiv can be fetched there by the server instead of uploaded (flowm/arxiv.py)
-const arxivWaiting = q => q.waiting.filter(p => p.arxiv && ((manualAns[q.node] || {})[p.id] || {}).status !== "converting");
+const arxivWaiting = q => q.waiting.filter(p => p.arxiv && (ansOf(q.node, p.id) || {}).status !== "converting");
 function arxivAllHtml(q) {
   const ps = arxivWaiting(q), ro = canWrite ? "" : " disabled";
   return ps.length ? `<div class="mrow"><button class="mbtn yes" data-marxivall${ro} title="Download each one's PDF from arXiv and convert it to text, one at a time">Get ${ps.length} from arXiv</button>
@@ -4773,7 +4795,7 @@ function batchHtml(n, q, num) {
     <span class="muted">Drop in any number; each is matched to its paper for you to check.</span></div>
     ${rows.map((r, i) => { const c = (r.candidates || [])[0], p = byId[r.pick];
       return `<div class="mitem${r.state === "done" ? " done" : ""}"><div class="mt"><b>${esc(r.name)}</b></div>
-      ${r.state === "matching" ? `<div class="mrow muted">Reading it…</div>` : r.state === "done" ? (st => st === "ready" ? `<div class="mrow">✓ <b>P${num(r.pick)}</b>: full text ready.</div>` : st === "failed" ? `<div class="mrow warn">P${num(r.pick)}: the PDF didn't convert: ${esc(((manualAns[n.id] || {})[r.pick] || {}).problem || "")}</div>` : `<div class="mrow">Uploaded as <b>P${num(r.pick)}</b>; converting to text…</div>`)(((manualAns[n.id] || {})[r.pick] || {}).status) :
+      ${r.state === "matching" ? `<div class="mrow muted">Reading it…</div>` : r.state === "done" ? (st => st === "ready" ? `<div class="mrow">✓ <b>P${num(r.pick)}</b>: full text ready.</div>` : st === "failed" ? `<div class="mrow warn">P${num(r.pick)}: the PDF didn't convert: ${esc((ansOf(n.id, r.pick) || {}).problem || "")}</div>` : `<div class="mrow">Uploaded as <b>P${num(r.pick)}</b>; converting to text…</div>`)((ansOf(n.id, r.pick) || {}).status) :
         r.state === "failed" ? `<div class="mrow warn">${esc(r.problem || "Failed")}</div>` : `
       <div class="mrow ${r.sure && r.pick === (c && c.id) ? "" : "warn"}">${!c || !c.score ? "No paper looks like it." : r.sure ? `Looks like P${num(c.id)} (${esc(c.why)}).` : `Not sure. Best guess P${num(c.id)}, ${Math.round(c.score * 100)}% (${esc(c.why)}).`}${r.grobid && r.grobid.title ? ` <span class="muted">Its title: “${esc(r.grobid.title)}”</span>` : ""}</div>
       <select data-bpick="${i}"${ro}>${list(r.pick)}</select>
@@ -4921,6 +4943,8 @@ function citelistBind(el, n) {      // its card's controls (bindNode asks for th
   el.querySelectorAll(".bhl mark").forEach(m => m.onclick = () => { const r = el.querySelector(`.brow[data-row="${m.dataset.bi}"]`); if (r) r.scrollIntoView({ block: "nearest" }); });
 }
 function fullTextBind(el, n) {     // a full-text card's controls (Full text, or a Manual node of the "full text" kind): arXiv, upload, batch upload
+el.querySelectorAll('[data-mans][data-val="cannot"]').forEach(b => b.onclick = () => ftCannot(n, b.dataset.mans));
+el.querySelectorAll("[data-mundo]").forEach(b => b.onclick = () => { const a = ansOf(n.id, b.dataset.mundo) || {}; if (a.handle) ftCannot(n, b.dataset.mundo, a.handle); });
 el.querySelectorAll("[data-marxiv]").forEach(b => b.onclick = () => fetchArxiv(n, [b.dataset.marxiv]));
 const xa = el.querySelector("[data-marxivall]");
 if (xa) xa.onclick = () => fetchArxiv(n, arxivWaiting(manualQueue(n)).map(p => p.id));
@@ -4985,9 +5009,9 @@ Object.assign(LIBK, {
     fresh: () => { for (const f in citeAsked) { citeUpd[f] = true; delete citeAsked[f]; } } },
   oadata: { gate: true, set: "alone", ports: () => OA_FIELDS.map(([k, l]) => ({ key: "oa:" + k, label: l, cls: "" })), body: oadataBody, bind: oadataBind,
     value: (e, src, id, W) => { if (!reachedOrParts(W, id)) return null; const v = oaValue(src, id, e.port); return { ok: v != null, head: v == null ? (oaDoc[src.id] && oaDoc[src.id].papers ? "none" : "not fetched yet") : String(v), lines: [] }; } },
-  fulltext: { answered: "full text", bindAnswer: fullTextBind,
-    answers: put => { for (const n of flow.nodes.filter(n => n.kind === "fulltext")) for (const p of PAPERS || [])
-      if (p.fullText) put(n.id, p.id, { manual: true, value: "got", status: "ready", onFile: true }); },   // on file beats an upload still being converted
+  fulltext: { answered: "full text", bindAnswer: fullTextBind, ownAnswers: true,
+    answers: put => { for (const n of flow.nodes.filter(n => mkind(n) === "full text")) for (const p of PAPERS || []) {
+      const a = ftAnswer(p.id); if (a) put(n.id, p.id, { manual: true, ...a }); } },
     add: n => Object.assign(n, { code: "F" + (flow.nodes.filter(x => x.kind === "fulltext").length + 1), title: "Get the full text" }) },
 });
 MENU_LIBS.push({ name: "Papers library", items: [["source", "Papers", "join", "Where the papers come from; holds the paper picker"], ["search", "OpenAlex search", "join", "A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add"], ["citelist", "Citation list", "join", "Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added"], ["cites", "Citations", "join", "The works the papers reaching it cite most, outside this review (references in the store)"], ["fulltext", "Full text", "manual", "Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had"], ["oadata", "OpenAlex data", "join", "Each paper's citation count and publication dates, from OpenAlex and arXiv"]] });

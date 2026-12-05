@@ -258,7 +258,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items", "paper-files"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items", "paper-files", "fulltext-answers"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -280,6 +280,34 @@ def main():
         return name_calls(a, store, vocab)
     if a.cmd == "run-log":
         return run_log(a, store)
+    if a.cmd == "fulltext-answers":
+        n, dropped = 0, 0
+        for pr in store.projects():
+            docs = store.config.PROJECTS / pr["name"] / "docs"
+            try:
+                fl = json.loads((docs / "flows__flow.json").read_text()); fl = fl.get("data", fl)
+                mf = docs / "manual__answers.json"; man = json.loads(mf.read_text())
+            except FileNotFoundError:
+                continue
+            inner = man.get("data", man) if isinstance(man, dict) else {}
+            ft = [x["id"] for x in fl.get("nodes", []) if x["kind"] == "fulltext" or (x["kind"] == "manual" and x.get("answerKind") == "full text")]
+            have = {r["entity"] for r in store.current(nil=True) if r["attribute"] == store.FULLTEXT_LOC}
+            for nid in ft:
+                for pid, ans in (inner.get(nid) or {}).items():
+                    if ans.get("value") == "cannot" and pid not in have:
+                        n += 1; have.add(pid)
+                        if a.write:
+                            store.write(pr["set"], [(store.FULLTEXT_LOC, pid, store.NIL, "uuid")],
+                                        f"Can't get its full text (said by {ans.get('by') or 'someone'} at {nid}; moved from manual/answers).",
+                                        recorded=ans.get("at"))
+                if nid in inner:
+                    dropped += 1
+                    if a.write:
+                        del inner[nid]
+            if a.write and ft:
+                mf.write_text(json.dumps(man))
+        print(f"can't-get answers to statements: {n}; Full text nodes dropped from manual/answers: {dropped}" + ("" if a.write else " (nothing written; --write to write)"))
+        return
     if a.cmd == "paper-files":
         from flowm import arxiv, fulltext
         n = {"pdf": 0, "fulltext": 0, "arxiv": 0}

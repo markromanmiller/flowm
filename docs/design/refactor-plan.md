@@ -484,7 +484,7 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     - Nothing open from the audit (2026-12-05): the Ask's inputs (5i), the "Paper:" text (5j), one Join (5k) and the
       pair terms (5l) are done; the tag letters stay.
   - At deploy: `python3 -m flowm.vocab --write` (the vocabulary, with 5l's intentions), `tools/migrate.py name-calls`
-    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first). Then `tools/migrate.py paper-files --write` (after `FLOWM_DATA=… python3 -m flowm.vocab --write`; test data: 239 full-text locations, 34 arXiv IDs). Then `tools/migrate.py cited-items --write` (test data: 237 references become items; the Citations node's lists are the same works).
+    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first). Then `tools/migrate.py paper-files --write` (after `FLOWM_DATA=… python3 -m flowm.vocab --write`; test data: 239 full-text locations, 34 arXiv IDs). Then `tools/migrate.py fulltext-answers --write`. Then `tools/migrate.py cited-items --write` (test data: 237 references become items; the Citations node's lists are the same works).
 
 ## After step 7 (not done yet)
 
@@ -493,6 +493,13 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   `thePDFLocation` / `theFullTextLocation`); `/api/statements` gives the root item; `/api/papers` is gone. The server
   writes `theFullTextLocation` when GROBID succeeds and `theArXivID` when a paper is added; `migrate.py paper-files`
   writes both (and any missing `thePDFLocation`) for what's on hand.
+
+- **Full text answers from statements (done, 8b):** a paper's answer at every Full text node (and Manual of the "full
+  text" kind) is `theFullTextLocation`: present = on file; Trunky's nil = can't get it (the page writes it; Undo removes
+  that statement; an upload replaces it, `store.replace_value`). A conversion under way or failed is `fulltext/status`
+  (transient, server-written). The answer is the paper's, no longer per node; those nodes no longer write
+  `manual/answers` (the library's `ownAnswers` flag), and `migrate.py fulltext-answers` moves "can't get it" answers and
+  drops their entries (test data: none to move, 4 nodes dropped; the snapshot is the same).
 
 **What stays outside Trunky** (Mark, 2026-12-05): only (a) state that changes a lot and whose history isn't wanted
 (board card positions, layout, transient status like "converting"; may be tracked later), and (b) single very large

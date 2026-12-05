@@ -28,7 +28,8 @@ if __package__ in (None, ""):
 from . import answers, arxiv, config, fulltext, routes, store  # noqa: E402
 
 FLOW = "flows/flow"
-ALLOWED = {FLOW, "flows/additions", "runs/request", "runs/status", "runs/plan", "runs/log", "store/changed", "manual/answers"}
+ALLOWED = {FLOW, "flows/additions", "runs/request", "runs/status", "runs/plan", "runs/log", "store/changed", "manual/answers",
+           "fulltext/status"}
 SERVER_ONLY = ("runs/status", "runs/log", "store/changed")   # written by the server and the executor only
 LOCK = threading.Lock()
 RUNS = queue.Queue()
@@ -197,18 +198,23 @@ def runner():
                            **rnd, **({"done": done} if done else {}))
 
 
-def set_manual(node, paper, entry, project):
-    """Write one Manual-node answer (the page writes the rest of manual/answers itself)."""
+def ft_status(paper, entry, project):
+    """A paper's PDF conversion while it is under way or after it failed ({status: converting | failed, problem?, at, by,
+    file?}; None clears it), in fulltext/status. Transient, so not statements: on file is theFullTextLocation, and
+    "can't get it" is that location as Trunky's nil (known absent)."""
     with LOCK:
-        cur = read_doc("manual/answers", project)
+        cur = read_doc("fulltext/status", project)
         data = cur["data"] if cur["exists"] and isinstance(cur["data"], dict) else {}
-        data.setdefault(node, {})[paper] = entry
-        write_doc("manual/answers", data, project)
+        if entry is None:
+            data.pop(paper, None)
+        else:
+            data[paper] = entry
+        write_doc("fulltext/status", data, project)
 
 
 def convert(pdf, node, paper, project, by="upload"):
     """An uploaded (or fetched) PDF: thePDFLocation is recorded in the store, the text extracted (flowm.fulltext), then
-    the Manual answer is marked ready or failed."""
+    theFullTextLocation recorded (replacing a "can't get it"), or the failure kept in fulltext/status."""
     try:
         pr = store.project(project)
         store.write(pr["set"], [(store.PDF, paper, f"pdfs/{pdf.name}", "str")],
@@ -223,14 +229,13 @@ def convert(pdf, node, paper, project, by="upload"):
         ok, msg = False, [str(e)]
     if ok:                                         # the bridge to the text on disk: present means full text on file
         try:
-            store.write(store.project(project)["set"], [(store.FULLTEXT_LOC, paper, str(fulltext.path(paper).relative_to(config.DATA)), "str")],
-                        "Full text extracted by GROBID.")
+            store.replace_value(store.project(project)["set"], store.FULLTEXT_LOC, paper, str(fulltext.path(paper).relative_to(config.DATA)),
+                                "str", "Full text extracted by GROBID.")
         except Exception:
             traceback.print_exc()
     with LOCK:
         store_changed(project)
-    set_manual(node, paper, {"value": "got", "status": "ready" if ok else "failed", "file": pdf.name, "at": now(), "by": by,
-                             **({} if ok else {"problem": msg[0][:300]})}, project)
+    ft_status(paper, None if ok else {"status": "failed", "file": pdf.name, "at": now(), "by": by, "problem": msg[0][:300]}, project)
 
 
 def fetch_arxiv(jobs, node, project):
@@ -241,7 +246,7 @@ def fetch_arxiv(jobs, node, project):
         try:
             arxiv.download(aid, pdf)
         except Exception as e:
-            set_manual(node, paper, {"status": "failed", "problem": str(e)[:300], "at": now(), "by": "arxiv"}, project)
+            ft_status(paper, {"status": "failed", "problem": str(e)[:300], "at": now(), "by": "arxiv"}, project)
             continue
         convert(pdf, node, paper, project, by="arxiv")
 
@@ -563,7 +568,7 @@ class Handler(BaseHTTPRequestHandler):
                 aid = pid in ps and ps[pid]["arxiv"]
                 (jobs.append((pid, aid)) if aid else none.append(pid))
             for pid, _ in jobs:
-                set_manual(node, pid, {"value": "got", "status": "converting", "at": now(), "by": "arxiv"}, pr)
+                ft_status(pid, {"status": "converting", "at": now(), "by": "arxiv"}, pr)
             if jobs:
                 threading.Thread(target=fetch_arxiv, args=(jobs, node, pr), daemon=True).start()
             return self.send(200, json.dumps({"fetching": [j[0] for j in jobs], "noArxiv": none}))
@@ -584,7 +589,7 @@ class Handler(BaseHTTPRequestHandler):
             if err:
                 return self.send(400, json.dumps({"error": err}))
             pdf.write_bytes(body)
-        set_manual(node, paper, {"value": "got", "status": "converting", "file": pdf.name, "at": now(), "by": "upload"}, pr)
+        ft_status(paper, {"status": "converting", "file": pdf.name, "at": now(), "by": "upload"}, pr)
         threading.Thread(target=convert, args=(pdf, node, paper, pr), daemon=True).start()
         self.send(200, '{"ok": true}')
 

@@ -242,6 +242,14 @@ def add_paper(review, set_name, p, note):
     return pid
 
 
+def replace_value(set_name, attr, entity, value, value_type, note):
+    """Write `attr of entity is value`, replacing every current statement of attr about entity (nil ones too)."""
+    h = str(uuid.uuid4())
+    old = [r["handle"] for r in current(nil=True) if r["attribute"] == attr and r["entity"] == entity]
+    write(set_name, [(h, attr, entity, value, value_type)] + [(REPLACEMENT, o, h, "uuid") for o in old], note)
+    return h
+
+
 def oa_items():
     """{OpenAlex ID (short): the item that has it} across the store (the first, where two items share one)."""
     out = {}
