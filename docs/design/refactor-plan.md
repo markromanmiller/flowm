@@ -488,6 +488,19 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
 
 ## After step 7 (not done yet)
 
+- **Optional, not planned: the Citation list's reading in Trunky** (Mark, 2026-12-05: not required; the reading cache is
+  the library's own storage, `flowm/citelist.py` + `cache/citelist`, and Trunky is written only when a work is added). If
+  it is ever wanted: the pasted text an item (`FlowMPastedText`, `thePastedText`; edits replace that statement, so old
+  readings go stale by `theInputDigest`); the reading a many-answer FlowMExtraction (its prompt as `theInstructions`,
+  `theInputText` = `thePastedText`, `theQuotePolicy` "no quotes", `theItemComponent` = `FlowMReference`, an `anItemField`
+  per field); each reference R: `{call} of {T} is {R}` with `theInputDigest`, and on R `theName`, `anAuthor`,
+  `thePublicationDate`, `theVenue`, `theDOI`, `aNote`, `theOpeningWords`/`theClosingWords`, `aReferenceText` (the located
+  passage; give the existing term an intention); order by an `OrderedList` (`theAnswerOrder of {T}`, wrappers holding the
+  answer statements by handle, as Trunky writes author order); the lookup `theMatchedWork of {R}` (item, else OpenAlex ID,
+  rewritten on add like `aCitedWork`) with `theMatchConfidence`, nil for no match; candidates stay cached. Open: reuse the
+  paper attributes on R or mint "as written" ones; store matches or only what is added. Many-answer extractions also rely
+  on row order for their items today; `theAnswerOrder` would fix that too.
+
 - Runs say items (done, 7e): `runs/request` `{at, items: "all" | [ids], nodes?}`, `runs/status` and its queue `items`;
   the page's dead "Last finished: <paper>" tooltip is gone (the executor stopped reporting it). No fallback for an old
   `papers` request: one queued across the deploy would run on everything. Round trip on a copy (no key): an agent's
