@@ -27,6 +27,8 @@ ABSTRACT = "8da56a78-03af-4a22-b119-e052f686e3fb"       # theAbstract
 CITED = "db8bbae7-7691-4746-b170-565341f3698a"          # aCitedWork (a work this paper cites: its item, else its OpenAlex ID)
 INCLUSION = "a320ff74-4942-4de1-9fe9-876803331d26"      # anInclusion (review -> paper)
 PDF = "8df284b1-73e5-4c52-ba1a-8c556c2554d8"            # thePDFLocation
+FULLTEXT_LOC = "070e17fe-4ec7-4895-8e70-20dcfd644fe0"   # theFullTextLocation (GROBID text on disk)
+ARXIV = "958c4f11-e733-4e1a-b245-022895c98a20"          # theArXivID
 COMPONENT = "90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a"      # aComponent (an item's kind)
 NOTE = "29a25e0e-3f32-4787-965e-3ecc917d6fef"           # aNote
 REPLACEMENT = "8f9dc95b-c4d3-4500-9a6c-9ddc63cdecf9"    # aReplacement (old handle -> new handle)
@@ -172,7 +174,7 @@ def paper_ids(review):
 
 
 def papers(review):
-    """The review's papers, in inclusion order: [{id, title, abstract, who, year, venue, doi, openalex}]."""
+    """The review's papers, in inclusion order: [{id, title, abstract, who, year, venue, doi, openalex, arxiv}]."""
     ids = paper_ids(review)
     vals = values(ids)
     out = []
@@ -183,7 +185,8 @@ def papers(review):
         date = (v.get(DATE) or [""])[0]
         out.append({"id": i, "title": (v.get(NAME) or [""])[0], "abstract": (v.get(ABSTRACT) or [""])[0], "who": who,
                     "year": int(date[:4]) if date[:4].isdigit() else None, "venue": (v.get(VENUE) or [""])[0],
-                    "doi": (v.get(DOI) or [""])[0], "openalex": [_oa(x) for x in v.get(OPENALEX, [])]})
+                    "doi": (v.get(DOI) or [""])[0], "openalex": [_oa(x) for x in v.get(OPENALEX, [])],
+                    "arxiv": (v.get(ARXIV) or [""])[0]})
     return out
 
 

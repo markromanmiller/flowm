@@ -40,9 +40,9 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
   - `manual/answers`: `{node id: {paper id: {value, at, by, ...}}}`. Written by the page (and by uploads).
   - `runs/request`: writing it queues a run (`{at, items: "all" | [ids], nodes?: [ids]}`).
   - `runs/status`, `runs/log`, `store/changed`: written by the server and executor only (the run and the queue; when
-    the last run was, its calls and cost, when each item was last asked; a signal that statements or a paper's files
-    changed, so pages read them again). Answers are statements (GET `/api/statements`); the papers come from GET
-    `/api/papers` (the store, plus which files each has). Embed similarities are worked out on request
+    the last run was, its calls and cost, when each item was last asked; a signal that statements changed, so pages
+    read them again). Answers and the papers are statements (GET `/api/statements`, which also gives the project's root
+    item); a paper's files are reached through bridge statements (`thePDFLocation`, `theFullTextLocation`). Embed similarities are worked out on request
     (POST `/api/embed/sim`, `/api/dendro`) from the vector cache; nothing else about them is kept.
 - Every `/api/...` call carries `?project=<name>` (the page's fetch shim adds it).
 - Code paths under `!window.LOCAL_MODE` in flow.html are leftovers from the artifact version (no server; runs were
@@ -119,7 +119,8 @@ entirely in flow.html's "Papers library" section: the core never names one. The 
 declared, near `KINDS`): `gate`, `ports(n)`, `ids(n)` (a source), `set`, `makes`, `value(e, src, id, W)`,
 `card(n)`/`body(n)`, `bind(el, n)`, `typed`, `add(n)`, `answered` (a Manual-like kind) with `bindAnswer` and
 `answers(put)`. The core reads the papers themselves only through the section's accessors: `libReady`, `libIds`,
-`libNum`, `libTitle`, `libText`, `libHasTexts` (the paper texts in `INPUTS`), `libType`, `libKey`, `libLoad`,
+`libNum`, `libTitle`, `libText`, `libHasTexts` (the paper texts in `INPUTS`), `libType`, `libKey`, `libFromStatements`
+(called whenever the statements are read),
 `libNote`, `libBadges`, `libCardLinks`, `libHave`. A new paper feature goes there, as a hook or an accessor, not as a
 `kind ===` test in the core. Data names shared with the server and agents still say papers (the `papers` field of
 `runs/request` and `runs/status`, the Papers node's `papers` port key).

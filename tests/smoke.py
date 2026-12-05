@@ -35,8 +35,9 @@ def main():
         pr = get("/api/projects")
         check("projects listed", pr["projects"], pr)
         name = pr["default"]
-        papers = get(f"/api/papers?project={name}")
-        check("paper list", papers, papers)
+        st = get(f"/api/statements?project={name}")
+        papers = [{"id": r[3]} for r in st["statements"] if r[2] == st["root"] and r[1] == "a320ff74-4942-4de1-9fe9-876803331d26"]
+        check("paper list (anInclusion statements)", papers, st.get("root"))
         flow = get(f"/api/doc?path=flows/flow&project={name}")["data"]
         check("flow has nodes", flow and flow["nodes"])
         post = lambda p, body: json.load(urllib.request.urlopen(urllib.request.Request(base + p, data=json.dumps(body).encode(),

@@ -56,6 +56,11 @@ from then on it's "the existing thing named X", bound by its UUID, and renaming 
   that name the item at once. Works that were items before the rule: `tools/migrate.py cited-items --write`.
   Search results and citing works stay in the OpenAlex cache: they aren't items until someone adds one.
 
+- **Bridges to files** (2026-12-05): a paper's PDF and GROBID text stay on disk (too large for statements);
+  `thePDFLocation` and `theFullTextLocation` (new) point to them, as paths under the data folder, and their presence is
+  what "on file" means. `theArXivID` (new) records the arXiv identifier once found. What may stay outside Trunky at
+  all: state that churns with no history worth keeping, and large blobs behind such a bridge (refactor-plan.md).
+
 ## Open, for later
 
 - **Fallback for theName**: when an item has no `theName`, look for any attribute tagged with a component such as

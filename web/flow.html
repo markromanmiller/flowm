@@ -902,7 +902,7 @@ function rankBody(n) {
       <label>Top <input type="number" min="0" step="1" data-rklimit value="${lim || ""}" placeholder="all" style="width:64px"${ro}></label><span class="sp"></span>
       <button class="run" data-act="runRank"${ro} title="Ask the wired questions (and what they wait on) for every item; answers already stored are reused">${runLabel(n, "▶ Run")}</button></div>
     ${err ? `<div class="calc-err" role="alert">${esc(err)}</div>` : ""}<div class="muted rk-n">${asked} of ${items ? rows.length + " " + unit : rows.length + " " + esc(grainName(lastGrain(I.type), rows.length))} scored${lim && rows.length > lim ? `; showing the top ${lim}` : ""}${!items && asked < rows.length ? "; ▶ Run to ask the rest" : ""}</div>
-    <ol class="rk-l">${shown.map((r, i) => `<li class="${!items && r.p.fullText ? "have" : ""}${r.score == null ? " un" : ""}"><span class="rk-i">${r.score == null ? "–" : i + 1}</span><span class="rk-s">${r.score == null ? "–" : r.score.toFixed(2)}</span>
+    <ol class="rk-l">${shown.map((r, i) => `<li class="${!items && libHave(r.p.id) ? "have" : ""}${r.score == null ? " un" : ""}"><span class="rk-i">${r.score == null ? "–" : i + 1}</span><span class="rk-s">${r.score == null ? "–" : r.score.toFixed(2)}</span>
       <span class="rk-t">${line(r)}
       <span class="rk-f">${r.parts.map(x => `${esc(x.code)}${x.ports.length ? " " + esc(x.ports.join("+")) : ""} ${f2(x.v)}`).join(" · ")}</span></span></li>`).join("")}</ol></div>`;
 }
@@ -1886,7 +1886,7 @@ function loadStatements() {       // resolves once the page has the store's curr
   return stmtsLoading = fetch("/api/statements" + (stmts ? "?version=" + encodeURIComponent(stmts.version) : "")).then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(d => { if (d.same) return; const byEntity = new Map(), byAttr = new Map(), add = (m, k, r) => { const xs = m.get(k); xs ? xs.push(r) : m.set(k, [r]); };
       for (const r of d.statements) { add(byEntity, r[2], r); add(byAttr, r[1], r); }
-      stmts = { version: d.version, set: d.set, rows: d.statements, byEntity, byAttr }; stmtsChanged(); })
+      stmts = { version: d.version, set: d.set, root: d.root, rows: d.statements, byEntity, byAttr }; libFromStatements(); stmtsChanged(); })
     .catch(() => {}).then(() => { stmtsLoading = null; });
 }
 const stmtsAbout = e => (stmts && stmts.byEntity.get(e)) || [];
@@ -2367,7 +2367,7 @@ async function planNext(plan) {  // plan and queue the next round, or finish the
   if (planBusy) return; planBusy = true;
   const tm = { round: plan.round + 1, lastDone: runStatus && runStatus.finishedAt, seen: Date.now() }; planTimes.push(tm);
   try {
-    await Promise.all([loadStatements(), libLoad()]); reproject(); remerge(); tm.loaded = Date.now();
+    await loadStatements(); reproject(); remerge(); tm.loaded = Date.now();
     await attrsReady(askScope(plan.nodes));
     const { asks, derive } = plan.round < ROUNDS ? askRound(plan) : { asks: [], derive: [] };
     tm.planned = Date.now();
@@ -4451,16 +4451,28 @@ function showRuns(on) {
 }
 
 // ================================ Papers library ================================
-// Everything here knows about research papers; the core above and below doesn't. The papers come from /api/papers (the
-// store's anInclusion items of the project's review, with which files each has: PDF, full text) and are Trunky items of
-// their component (ResearchPaper, as their aComponent statements say). The library's kinds: Papers (source), OpenAlex
+// Everything here knows about research papers; the core above and below doesn't. The papers are the project's
+// statements: the review's anInclusion items, in order, with theName, theAbstract, theDOI, theOpenAlexID, theArXivID,
+// and the bridges to their files (thePDFLocation, theFullTextLocation). They are Trunky items of their component
+// (ResearchPaper, as their aComponent statements say). The library's kinds: Papers (source), OpenAlex
 // search (search), Citation list (citelist), Citations (cites), Full text (fulltext), OpenAlex data (oadata). The core
 // reaches papers only through what this section defines (LIB_KINDS, LIB_MAKES, libIds, libNum, libTitle, libType, the
 // texts in INPUTS), never through PAPERS or a paper kind's name.
-let PAPERS = null;                // the papers, from /api/papers: [{id, title, abstract, doi, openalex, arxiv, pdf, fullText}], in the project's order
+let PAPERS = null;                // the papers, from the statements: [{id, title, abstract, doi, openalex, arxiv, pdf, fullText}], in the project's order
+const PT = { inclusion: "a320ff74-4942-4de1-9fe9-876803331d26", abstract: "8da56a78-03af-4a22-b119-e052f686e3fb", doi: "a8aecffd-c667-46e3-8f4f-ad3a642d31fe",
+  openalex: "5fab6903-91fa-46a3-8322-6f7ec954f4bb", arxiv: "958c4f11-e733-4e1a-b245-022895c98a20", pdf: "8df284b1-73e5-4c52-ba1a-8c556c2554d8",
+  fullText: "070e17fe-4ec7-4895-8e70-20dcfd644fe0" };   // flowm/store.py
+function libFromStatements() {   // the paper list, read again whenever the statements are (the core calls this)
+  if (!stmts) return;
+  const one = (id, a) => stmtValues(id, a)[0] || "";
+  const ids = stmts.root ? [...new Set(stmtsAbout(stmts.root).filter(r => r[1] === PT.inclusion && r[4] === "uuid").map(r => r[3]))] : [];
+  const ps = ids.map(id => ({ id, title: one(id, TID.name), abstract: one(id, PT.abstract), doi: one(id, PT.doi),
+    openalex: one(id, PT.openalex).replace(/^https?:\/\/openalex\.org\//, "").replace(/\/$/, ""), arxiv: one(id, PT.arxiv),
+    pdf: one(id, PT.pdf) ? "/pdf/" + id : null, fullText: !!one(id, PT.fullText) }));
+  if (JSON.stringify(ps) !== JSON.stringify(PAPERS)) PAPERS = ps;
+}
 const INPUTS = ["title + abstract", "full text"];   // a paper's own texts (the papers library: full text is a file made from its PDF)
-// What the core reads of the library's items (they are Trunky items; these are what the store doesn't hold: the order
-// they were added in, a paper's own texts and files).
+// What the core reads of the library's items (Trunky items; a paper's own texts and files are read through these).
 const libReady = () => PAPERS != null;                      // the list is in
 const libIds = () => (PAPERS || []).map(p => p.id);         // in the project's order
 const libRec = id => (PAPERS || []).find(p => p.id === id) || null;
@@ -4469,7 +4481,6 @@ const libTitle = id => { const p = libRec(id); return p ? p.title : null; };
 const libText = (id, k) => { const p = libRec(id); return p && (k === "title" || k === "abstract") ? String(p[k] || "") : null; };   // {title}, {abstract} in a template
 const libHasTexts = id => !!paperNum(id);                   // the server can read INPUTS for it
 const libKey = () => { const ps = PAPERS || []; return ps.length + ":" + (ps.length ? ps[ps.length - 1].id : ""); };   // changes when one is added
-const libLoad = () => loadPapers();
 const libNote = id => { const p = libRec(id); return p ? (p.fullText ? "full text" : "abstract only") : ""; };   // a line in the run panel
 const libHave = id => !!(libRec(id) || {}).fullText;        // Calculate's "hide what's on file"
 const nPapers = k => k + (k === 1 ? " paper" : " papers");
@@ -4481,14 +4492,6 @@ function libBadges(id) {         // after an item's name in a list: what's on fi
 function libCardLinks(id, open) { // on an open board card: its PDF, and its pages elsewhere
   const p = libRec(id); if (!p || !open) return { head: "", links: "" };
   return { head: p.pdf ? " " + pdfLink(p) : "", links: paperLinks(p) };
-}
-let papersLoading = null;
-function loadPapers() {           // the project's papers (the papers library: the store, and which files each has)
-  if (!window.LOCAL_MODE) return Promise.resolve();
-  if (papersLoading) return papersLoading;
-  return papersLoading = fetch("/api/papers", { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status))
-    .then(ps => { if (JSON.stringify(ps) !== JSON.stringify(PAPERS)) { PAPERS = ps; remerge(); if (flow && !busy) render(); } })
-    .catch(() => { PAPERS = PAPERS || []; }).then(() => { papersLoading = null; });
 }
 const paperTitle = id => (((PAPERS || [])).find(p => p.id === id) || {}).title || "";
 function sourceIds(n) {          // what the Papers node sends: the project's papers (only the run's, while one is narrowed)
@@ -5401,14 +5404,14 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     if (s.metadata.fromCache) setStatus("Loaded from this device; checking for newer changes…");
     else setStatus(d ? "Last saved " + new Date(d.updated || Date.now()).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Nothing saved yet");
     if (window.LOCAL_MODE && !syncing && !answerChanges().length) { reproject(); remerge(); }   // terms may have come with it
-    libLoad(); loadStatements(); render(); loadPeers();
+    loadStatements(); render(); loadPeers();
     if (first) { first = false; requestAnimationFrame(fit); }
     if (pendingAdds) { const a = pendingAdds; pendingAdds = null; window.applyAdditions(a); }
   };
   refs.flow.onSnapshot(s => onFlowSnap(s), e => { clearTimeout(timer); setStatus("Lost the connection (" + e.code + "); reload to reconnect", true); });
   refs.log.onSnapshot(s => { runLog = (s.exists && s.data()) || {}; if (flow && !busy) render(); }, () => {});   // when the last run was, what it cost
   let changedSeen = null;          // store/changed: a run, an upload or another device wrote to the store; read it again
-  refs.changed.onSnapshot(s => { const at = s.exists ? (s.data() || {}).at : ""; if (changedSeen !== null && at !== changedSeen) { storeFresh(); loadStatements(); libLoad(); } changedSeen = at; }, () => {});
+  refs.changed.onSnapshot(s => { const at = s.exists ? (s.data() || {}).at : ""; if (changedSeen !== null && at !== changedSeen) { storeFresh(); loadStatements(); } changedSeen = at; }, () => {});
   refs.man = db.doc("manual/answers");
   refs.man.onSnapshot(s => { manualJson = (s.exists && s.data()) || {}; if (window.LOCAL_MODE) reproject(); else manualAns = manualJson; remerge(); if (flow && !busy) render(); }, () => {});
   refs.req.onSnapshot(s => { request = s.exists ? s.data() : null; if (flow) render(); }, () => {});

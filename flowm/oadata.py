@@ -30,7 +30,7 @@ def fetch(project):
                 out[pid].update(citations=w.get("cited_by_count"), published=w.get("publication_date"))
     ax = {}
     for p in ps:
-        a = arxiv.arxiv_id(p)
+        a = p.get("arxiv")
         if a:
             ax.setdefault(a, []).append(p["id"])
     ids = sorted(ax)

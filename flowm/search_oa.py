@@ -127,6 +127,10 @@ def add(project, wid, where="an OpenAlex Search node"):
     w = openalex.get(f"works/{wid}")
     f = openalex.paper_fields(w)
     pid = store.add_paper(pr["review"], pr["set"], f, f"Added from {where} ({wid}).")
+    from . import arxiv
+    aid = arxiv.arxiv_id({"doi": f.get("doi"), "openalex": [wid]})     # from the record just fetched (cached)
+    if aid:
+        store.write(pr["set"], [(store.ARXIV, pid, aid, "str")], f"arXiv ID from OpenAlex ({wid}).")
     refs = list(dict.fromkeys(openalex.short(x) for x in w.get("referenced_works") or []))
     if refs:                               # its references, from the same record (as tools/fetch_openalex.py writes them)
         items = store.oa_items()             # a reference that is already an item is written as that item

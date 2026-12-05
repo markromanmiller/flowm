@@ -258,7 +258,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items", "paper-files"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -280,6 +280,29 @@ def main():
         return name_calls(a, store, vocab)
     if a.cmd == "run-log":
         return run_log(a, store)
+    if a.cmd == "paper-files":
+        from flowm import arxiv, fulltext
+        n = {"pdf": 0, "fulltext": 0, "arxiv": 0}
+        for pr in store.projects():
+            vals = {}
+            ps = store.project_papers(pr["name"])
+            vals = store.values([p["id"] for p in ps])
+            st = []
+            for p in ps:
+                v = vals.get(p["id"], {})
+                pdf = config.PDFS / f"{p['id']}.pdf"
+                if pdf.exists() and not v.get(store.PDF):
+                    st.append((store.PDF, p["id"], f"pdfs/{pdf.name}", "str")); n["pdf"] += 1; v[store.PDF] = [1]
+                if fulltext.has(p["id"]) and not v.get(store.FULLTEXT_LOC):
+                    st.append((store.FULLTEXT_LOC, p["id"], str(fulltext.path(p["id"]).relative_to(config.DATA)), "str")); n["fulltext"] += 1
+                    v[store.FULLTEXT_LOC] = [1]
+                aid = not v.get(store.ARXIV) and arxiv.arxiv_id(p)
+                if aid:
+                    st.append((store.ARXIV, p["id"], aid, "str")); n["arxiv"] += 1; v[store.ARXIV] = [aid]
+            if st and a.write:
+                store.write(pr["set"], st, "FlowM: files and arXiv IDs already on hand, as statements (tools/migrate.py paper-files).")
+        print(f"to write: {n}" + ("" if a.write else " (nothing written; --write to write)"))
+        return
     if a.cmd == "cited-items":
         items = store.oa_items()
         n = store.cited_to_items(items) if a.write else sum(1 for r in store.current() if r["attribute"] == store.CITED and r["value_type"] == "str" and store._oa(r["value"]) in items)

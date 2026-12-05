@@ -10,7 +10,7 @@ began life as a claude.ai artifact). Documents are JSON files in data/projects/<
     runs/status       the current or last run and the queue             (written by the server)
     runs/log          when the last run was, its calls and cost; when each item was last asked  (written by flowm/execute.py)
     store/changed     a signal: statements or a paper's files changed, read them again  (written by the server)
-The papers (GET /api/papers) and everything said about them (GET /api/statements) are read from the store, not a doc.
+The papers and everything said about them (GET /api/statements) are read from the store, not a doc.
 Every request names its project with ?project=<name> (the page adds it); the plain address opens the project opened last (data/last-project), else the default; an unknown name gets a "No project" page.
 Runs go one round at a time across all projects (flowm/execute.py as a subprocess): the page plans each round. API keys
 stay on the server.
@@ -65,17 +65,9 @@ def write_doc(path, data, project):
     return str(f.stat().st_mtime_ns)
 
 
-def paper_entry(p):
-    """A paper as the papers library shows it (GET /api/papers): what the store says, and which files it has."""
-    pdf = config.PDFS / f"{p['id']}.pdf"
-    return {"id": p["id"], "title": p["title"], "abstract": p.get("abstract", ""), "pdf": f"/pdf/{p['id']}" if pdf.exists() else None,
-            "fullText": fulltext.has(p["id"]), "doi": p.get("doi", ""), "openalex": (p.get("openalex") or [""])[0],
-            "arxiv": arxiv.arxiv_id(p)}
-
-
 def store_changed(project):
-    """Tell open pages that statements or a paper's files changed (store/changed): they read statements and the paper
-    list again. A signal only: what changed is in the store and on disk. Call with LOCK held."""
+    """Tell open pages that statements changed (store/changed): they read them again. A signal only: what changed is in
+    the store. Call with LOCK held."""
     write_doc("store/changed", {"at": now(), "version": store.version()}, project)
 
 
@@ -229,6 +221,12 @@ def convert(pdf, node, paper, project, by="upload"):
         ok, msg = p.returncode == 0, (p.stdout + p.stderr).strip().splitlines()[-1:] or [""]
     except Exception as e:
         ok, msg = False, [str(e)]
+    if ok:                                         # the bridge to the text on disk: present means full text on file
+        try:
+            store.write(store.project(project)["set"], [(store.FULLTEXT_LOC, paper, str(fulltext.path(paper).relative_to(config.DATA)), "str")],
+                        "Full text extracted by GROBID.")
+        except Exception:
+            traceback.print_exc()
     with LOCK:
         store_changed(project)
     set_manual(node, paper, {"value": "got", "status": "ready" if ok else "failed", "file": pdf.name, "at": now(), "by": by,
@@ -366,9 +364,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.arg("version") == v:
                 return self.send(200, json.dumps({"same": True, "version": v}))
             meta = store.project(pr) or {}
-            return self.send(200, json.dumps({"version": v, "set": meta.get("set"), "statements": store.project_statements(pr)}))
-        if u.path == "/api/papers":                    # the papers library: the project's papers and their files
-            return self.send(200, json.dumps([paper_entry(p) for p in store.project_papers(pr)]))
+            return self.send(200, json.dumps({"version": v, "set": meta.get("set"), "root": meta.get("review"),
+                                              "statements": store.project_statements(pr)}))
         if u.path == "/api/oadata":                    # an OpenAlex data node's values, as last fetched
             nid = self.arg("node")
             f = project_dir(pr) / "docs" / f"oadata__{nid}.json"
@@ -563,7 +560,7 @@ class Handler(BaseHTTPRequestHandler):
             ps = {p["id"]: p for p in store.project_papers(pr)}
             jobs, none = [], []
             for pid in want:
-                aid = pid in ps and arxiv.arxiv_id(ps[pid])
+                aid = pid in ps and ps[pid]["arxiv"]
                 (jobs.append((pid, aid)) if aid else none.append(pid))
             for pid, _ in jobs:
                 set_manual(node, pid, {"value": "got", "status": "converting", "at": now(), "by": "arxiv"}, pr)

@@ -484,9 +484,15 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     - Nothing open from the audit (2026-12-05): the Ask's inputs (5i), the "Paper:" text (5j), one Join (5k) and the
       pair terms (5l) are done; the tag letters stay.
   - At deploy: `python3 -m flowm.vocab --write` (the vocabulary, with 5l's intentions), `tools/migrate.py name-calls`
-    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first). Then `tools/migrate.py cited-items --write` (test data: 237 references become items; the Citations node's lists are the same works).
+    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first). Then `tools/migrate.py paper-files --write` (after `FLOWM_DATA=… python3 -m flowm.vocab --write`; test data: 239 full-text locations, 34 arXiv IDs). Then `tools/migrate.py cited-items --write` (test data: 237 references become items; the Citations node's lists are the same works).
 
 ## After step 7 (not done yet)
+
+- **The paper list from statements (done, 8a):** the page builds it from the project's statements (the review's
+  `anInclusion` items with `theName`, `theAbstract`, `theDOI`, `theOpenAlexID`, `theArXivID`, and the bridges
+  `thePDFLocation` / `theFullTextLocation`); `/api/statements` gives the root item; `/api/papers` is gone. The server
+  writes `theFullTextLocation` when GROBID succeeds and `theArXivID` when a paper is added; `migrate.py paper-files`
+  writes both (and any missing `thePDFLocation`) for what's on hand.
 
 **What stays outside Trunky** (Mark, 2026-12-05): only (a) state that changes a lot and whose history isn't wanted
 (board card positions, layout, transient status like "converting"; may be tracked later), and (b) single very large
