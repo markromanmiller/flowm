@@ -636,7 +636,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
   </div>
 </div>
 <script>
-const FLOW_DOC = "flows/flow", RUN_DOC = "runs/latest", REQ_DOC = "runs/request";
+const FLOW_DOC = "flows/flow", LOG_DOC = "runs/log", CHANGED_DOC = "store/changed", REQ_DOC = "runs/request";
 const KINDS = { noul: "Ask · yes/no", choice: "Ask · choice", extract: "Ask · extraction", join: "Set · or", and: "Set · and", concat: "StringFormat", sketch: "Note", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Recode", fulltext: "Full text", rank: "Calculate", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", match: "Link", pairs: "Join · pairs", fill: "StringFormat · pairs", embed: "Embed", dendro: "Dendrogram", oadata: "OpenAlex data", plot: "Plot", route: "Route point", limit: "Limit", filter: "Filter", follow: "Follow", set: "Set · minus", rjoin: "Join", items: "Items by component", item: "Single item" };
 // Kinds that are one kind in the refactor's node table (edge-grammar.md), told apart by a setting on the card: Ask's
 // answer shape, Set's operation. The kind strings underneath stay, so the planner, the store and linked copies are as before.
@@ -713,7 +713,7 @@ function attrValsOf(n, id, I) {  // the same, as text: an item-valued attribute'
 }
 let papersKey = null;                            // the paper list the store data below was read for
 function papersFresh() {                         // a paper was added since: read attributes and citations again
-  const ps = (run && run.papers) || [], k = ps.length + ":" + (ps.length ? ps[ps.length - 1].id : "");
+  const ps = (PAPERS || []), k = ps.length + ":" + (ps.length ? ps[ps.length - 1].id : "");
   if (k === papersKey) return; const first = papersKey === null; papersKey = k; if (first) return;
   for (const k in attrListAsked) delete attrListAsked[k]; for (const a in attrAsked) delete attrAsked[a]; for (const f in citeAsked) { citeUpd[f] = true; delete citeAsked[f]; }
 }
@@ -747,7 +747,7 @@ function attrBody(n) {
 }
 GATE_NOTE.pairs = "For each paper that reaches it, one pair with every other paper that reaches it: (this paper, that one), never a paper with itself. Ordered: (A, B) and (B, A) are two pairs. Each pair is an item in the store (FlowMPair: theFirst, theNext). No call.";
 GATE_NOTE.fill = "Fills in the template for each pair wired in: {first.title}, {next.abstract}, or any attribute either paper has in the store ({first.theAbstract}). A Jev question wired from it is asked once per pair. No call.";
-function pairLabel(it) { const ps = (run && run.papers) || [], i = id => ps.findIndex(p => p.id === id) + 1; return it.first ? `P${i(it.first)} → P${i(it.next)}` : String(it.text || "pair"); }
+function pairLabel(it) { const ps = (PAPERS || []), i = id => ps.findIndex(p => p.id === id) + 1; return it.first ? `P${i(it.first)} → P${i(it.next)}` : String(it.text || "pair"); }
 function pairsBody(n) {
   const P = pairsOf(n), k = [...P.values()].reduce((t, xs) => t + xs.length, 0), pick = focusPaper && P.get(focusPaper);
   return `<div class="pr"><span class="muted">${k ? `${k} ${grainName("pair", k)} from ${nPapers(P.size)}` : "No pairs: fewer than two papers reach it"}</span>${pick ? `<pre>${esc(pick.map(it => pairLabel(it) + "  " + it.text).join("\n"))}</pre>` : ""}</div>`;
@@ -881,7 +881,7 @@ function rankItems(n) {     // per item (e.g. per pair) when a wired question is
   return rows.map(r => ({ ...r, ...calcScore(n, r.key, r.by) }));
 }
 function rankBody(n) {
-  const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [];
+  const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
   const num = pid => papers.findIndex(p => p.id === pid) + 1, f2 = v => v == null ? "?" : v.toFixed(2), lim = parseInt(n.limit) > 0 ? parseInt(n.limit) : 0;
   const items = rankItems(n), byScore = (a, b) => (b.score ?? -1) - (a.score ?? -1);
   const rows = items ? items.sort(byScore) : papers.map(p => ({ p, ...rankScore(n, p.id) })).filter(r => !(n.hideHave && r.p.fullText)).sort(byScore);
@@ -902,10 +902,13 @@ function rankBody(n) {
 }
 GATE_NOTE.embed = "Turns each text reaching it into a vector (an embedding) and compares every two by cosine similarity: near 1, they say much the same thing. Reads what's wired in (an Attribute or Concatenate node's text, each answer of an extraction, each pair of a Fill); with nothing wired in, each paper's title + abstract. Vectors are kept, so a text is embedded once per model.";
 const embDoc = {}, embAsked = {}, embImg = {};
-function embFetch(n) {          // the node's similarity doc (written by the runner), fetched again after each run
-  const v = (run && run.ranAt) || ""; if (embAsked[n.id] === v) return; embAsked[n.id] = v;
-  fetch("/api/embeddings?node=" + encodeURIComponent(n.id) + "&project=" + encodeURIComponent(SAVE_CUR)).then(r => r.ok ? r.json() : null)
-    .then(d => { embDoc[n.id] = d; delete embImg[n.id]; if (!busy) render(); }).catch(() => {});
+function embFetch(n) {          // the similarities of what it reads now, from the server's vector cache (nothing stored)
+  const units = embedTexts(n); if (!units) return;
+  const body = JSON.stringify({ node: n.id, label: embedLabel(n), units }), key = idsKey(new Set([body])) + "|" + body.length + "|" + (runLog.ranAt || "");
+  if (embAsked[n.id] === key) return; embAsked[n.id] = key;
+  const T = sets().inOf(n.id).type;
+  fetch("/api/embed/sim", { method: "POST", headers: { "Content-Type": "application/json" }, body }).then(r => r.ok ? r.json() : null)
+    .then(d => { if (embAsked[n.id] !== key) return; embDoc[n.id] = d && { ...d, T }; delete embImg[n.id]; if (!busy) render(); }).catch(() => {});
 }
 function embWired(n) {          // what an Embed node reads, in words (null: each paper's own text)
   const ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)), by = k => ins.find(e => nodeById(e.from).kind === k), c = e => esc(nodeById(e.from).code || "?");
@@ -917,10 +920,9 @@ function embWired(n) {          // what an Embed node reads, in words (null: eac
   if ((e = by("concat"))) return `${c(e)}'s concatenated text`;
   return null;
 }
-function embLabel(u) {          // one unit, as plain text
-  const ps = (run && run.papers) || [], i = ps.findIndex(p => p.id === u.pid);
-  if (u.first) return pairLabel(u);
-  return u.label ? `P${i + 1} · ${u.label}` : `P${i + 1} ${(ps[i] || {}).title || ""}`;
+function embLabel(u, T) {        // one item it compared, as plain text
+  const tag = itemTag(u.id, T);
+  return u.label ? `${tag} · ${u.label}` : `${tag} ${itemTitle(u.id, T) || ""}`;
 }
 const embRange = d => [d.stats.median, d.stats.max];     // the color scale: at or below the median is palest, so clusters stand out
 function embHeat(n, d) {        // the cosine matrix as an image, one pixel per pair, similar units next to each other
@@ -944,7 +946,7 @@ function embHover(n, img, tip) {
   img.addEventListener("pointermove", e => {
     const r = img.getBoundingClientRect(), N = d.n, cl = v => Math.max(0, Math.min(N - 1, Math.floor(v * N)));
     const i = d.order[cl((e.clientY - r.top) / r.height)], j = d.order[cl((e.clientX - r.left) / r.width)];
-    tip.textContent = i === j ? embLabel(d.units[i]) : `${(d.sim[i * N + j] / 1000).toFixed(2)}   ${embLabel(d.units[i])}   ↔   ${embLabel(d.units[j])}`;
+    tip.textContent = i === j ? embLabel(d.units[i], d.T) : `${(d.sim[i * N + j] / 1000).toFixed(2)}   ${embLabel(d.units[i], d.T)}   ↔   ${embLabel(d.units[j], d.T)}`;
   });
 }
 function embedBody(n) {
@@ -954,8 +956,9 @@ function embedBody(n) {
       <button class="run" data-act="runRank"${ro} title="Embed what reaches it, for every paper (texts already embedded with this model aren't sent again), then compare them">${runLabel(n, "▶ Run")}</button></div>
     <div class="muted">Embeds ${wired || `each paper's <select data-k="input"${ro}>${["title + abstract", "full text"].map(o => `<option${o === inp ? " selected" : ""}>${o}</option>`).join("")}</select>`}</div>`;
   if (d && d.error) h += `<div class="warnt">Embedding failed: ${esc(d.error)}</div>`;
-  if (!d || !d.n) return h + `<div class="muted">${d ? "Nothing has reached it yet." : "Not run yet: ▶ Run embeds what reaches it."}</div></div>`;
-  const unit = d.units[0].first ? "pair" : d.units[0].label ? "item" : "paper", many = k => `${k} ${unit}${k === 1 ? "" : "s"}`;
+  if (!d || !d.n) return h + `<div class="muted">${!d ? "Loading…" : d.asked ? `None of the ${d.asked} texts has been embedded yet: ▶ Run embeds them.` : "Nothing has reached it yet."}</div></div>`;
+  if (d.asked > d.n) h += `<div class="muted">${d.asked - d.n} of ${d.asked} texts not embedded yet: ▶ Run embeds them.</div>`;
+  const g = typeGrain(d.T || {}), unit = g[g.length - 1] || "item", many = k => `${k} ${grainName(unit, k)}`;
   h += `<div>${many(d.n)} · ${d.dims || "?"} dimensions · ${esc(d.model)}${d.model !== modelOf(n) ? ` <span class="warnt">(▶ Run to use ${esc(modelOf(n))})</span>` : ""}</div>`;
   if (d.n < 2) return h + `</div>`;
   const st = d.stats, [a, b] = embRange(d);
@@ -965,10 +968,10 @@ function embedBody(n) {
       <div class="em-tip muted" data-emtip>Rows and columns are the ${unit}s, ordered so similar ones sit together. Point at a cell to see the two.</div></div>`;
   const pairs = []; d.near.forEach((row, i) => row.forEach(([j, v]) => { if (i < j || !d.near[j].some(([k]) => k === i)) pairs.push([v, i, j]); }));
   pairs.sort((x, y) => y[0] - x[0]);
-  const li = ([v, i, j]) => `<li><b>${(v / 1000).toFixed(2)}</b><span>${esc(embLabel(d.units[i]))} <span class="muted">↔</span> ${esc(embLabel(d.units[j]))}</span></li>`;
+  const li = ([v, i, j]) => `<li><b>${(v / 1000).toFixed(2)}</b><span>${esc(embLabel(d.units[i], d.T))} <span class="muted">↔</span> ${esc(embLabel(d.units[j], d.T))}</span></li>`;
   h += `<h4>Most similar</h4><ol>${pairs.slice(0, 8).map(li).join("")}</ol>`;
-  const fi = focusPaper ? d.units.findIndex(u => u.pid === focusPaper && !u.label && !u.first) : -1;
-  if (fi >= 0) h += `<h4>Nearest to ${esc(embLabel(d.units[fi]).split(" ")[0])}</h4><ol>${d.near[fi].slice(0, 8).map(([j, v]) => li([v, fi, j])).join("")}</ol>`;
+  const fi = focusPaper ? d.units.findIndex(u => u.id === focusPaper) : -1;
+  if (fi >= 0) h += `<h4>Nearest to ${esc(embLabel(d.units[fi], d.T).split(" ")[0])}</h4><ol>${d.near[fi].slice(0, 8).map(([j, v]) => li([v, fi, j])).join("")}</ol>`;
   return h + `</div>`;
 }
 GATE_NOTE.dendro = "Hierarchical clustering of what an Embed node compared (wire its similarity port in): similar texts join low in the tree, and how far right two branches join shows how different they are. Wire in one more value (e.g. a Manual board's answer) to color each leaf's text by it. No call: changing the linkage redraws it at once.";
@@ -977,12 +980,15 @@ const DG_LINK = { average: ["average (UPGMA)", "Two groups' distance is the mean
   single: ["single", "The nearest pair: long chained groups; good for spotting near-duplicates."],
   ward: ["Ward", "The merge that adds least spread inside groups: compact, similar-sized groups. Uses Euclidean distance on the normalized vectors."] };
 const dgDoc = {}, dgAsked = {};
-function dgFetch(n) {          // the tree, from the server (recomputed from the Embed node's matrix: no call)
-  const q = `node=${encodeURIComponent(n.id)}&method=${encodeURIComponent(n.linkage || "average")}&cut=${encodeURIComponent(n.cut || "none")}&v=${encodeURIComponent(n.cutValue || "")}`;
-  const src = wires().find(e => e.to === n.id && (nodeById(e.from) || {}).kind === "embed"), key = q + "|" + (src ? src.from : "") + "|" + ((run && run.ranAt) || "");
+function dgFetch(n) {          // the tree, from the server: the wired Embed node's similarities, from the vector cache (no call)
+  const src = wires().find(e => e.to === n.id && (nodeById(e.from) || {}).kind === "embed"), E = src && nodeById(src.from);
+  if (!E) { dgDoc[n.id] = { error: "Wire an Embed node into it." }; return; }
+  const units = embedTexts(E); if (!units) return;
+  const body = JSON.stringify({ node: E.id, label: embedLabel(E), units, method: n.linkage || "average", cut: n.cut || "none", v: n.cutValue || "" });
+  const key = idsKey(new Set([body])) + "|" + body.length + "|" + (runLog.ranAt || ""), T = sets().inOf(E.id).type;
   if (dgAsked[n.id] === key) return; dgAsked[n.id] = key;
-  fetch("/api/dendro?" + q + "&project=" + encodeURIComponent(SAVE_CUR)).then(r => r.ok ? r.json() : null)
-    .then(d => { if (dgAsked[n.id] !== key) return; dgDoc[n.id] = d; if (!busy) render(); }).catch(() => {});
+  fetch("/api/dendro", { method: "POST", headers: { "Content-Type": "application/json" }, body }).then(r => r.ok ? r.json() : null)
+    .then(d => { if (dgAsked[n.id] !== key) return; dgDoc[n.id] = d && { ...d, T }; if (!busy) render(); }).catch(() => {});
 }
 const dgCutGuess = d => { const hs = d.Z.map(z => z[2]); return +(hs[Math.max(0, hs.length - 4)] || 0.5).toFixed(2); };   // a height giving about four groups
 function dgSvg(d, W, rowH) {    // the tree, root at the left, leaves at the right edge beside their labels
@@ -1002,9 +1008,7 @@ function dgSvg(d, W, rowH) {    // the tree, root at the left, leaves at the rig
 function dgCats(n, d) {      // an optional second wire (e.g. a Manual board's answer): each leaf's category, colored in its text
   const e = wires().find(e => e.to === n.id && nodeById(e.from) && nodeById(e.from).kind !== "embed" && !isOrderWire(e)); if (!e) return null;
   const src = nodeById(e.from);
-  const of = un => { if (!un.pid) return null;
-    if (un.label && ((manualAns[src.id] || {})[un.pid] || {}).items) { const it = ansOf(src.id, itemOfAnsKey(un.key)); return it && it.value ? String(it.value) : null; }   // sorted per item: this leaf's item
-    const v = edgeValue(e, src, un.pid); return v.ok ? String(v.head) : null; };
+  const of = un => { if (!un.id) return null; const v = edgeValue(e, src, un.id); return v.ok ? String(v.head) : null; };   // each leaf's own value
   const vals = d.units.map(of), seen = [...new Set(vals.filter(v => v != null))];
   const opt = (src.options || []).map(o => o.name).filter(x => seen.includes(x)), cats = opt.concat(seen.filter(x => !opt.includes(x)).sort());
   return { src, vals, cats, color: v => v == null ? "" : `var(--cat-${cats.indexOf(v) % 6 + 1})` };
@@ -1022,7 +1026,7 @@ function dendroBody(n) {
   if (d.error) return h + `<div class="muted">${esc(d.error)}${d.error.includes("hasn't run") ? ` Run ${esc(E.code || "the Embed node")} first.` : ""}</div></div>`;
   const ng = d.groups ? new Set(d.groups).size : 0, C = dgCats(n, d);
   h += `<div class="muted">${d.n} texts from ${esc(E.code || "")}${C ? ` · text colored by ${esc(C.src.code || "")}` : ""} · ${d.distance} distance${ng ? ` · ${ng} group${ng === 1 ? "" : "s"}` : ""} · the scale is the distance at which branches join</div>`;
-  const rowH = 15, labels = d.order.map(u => { const un = d.units[u] || {}, t = embLabel(un), g = d.groups ? d.groups[u] : 0, c = C ? C.vals[u] : null;
+  const rowH = 15, labels = d.order.map(u => { const un = d.units[u] || {}, t = embLabel(un, d.T), g = d.groups ? d.groups[u] : 0, c = C ? C.vals[u] : null;
     return `<div${un.pid && un.pid === focusPaper ? ' class="f"' : ""} title="${esc(t + (C ? `\n${C.src.code || ""}: ${c == null ? "none" : c}` : ""))}"${c != null ? ` style="color:${C.color(c)}"` : ""}>${g ? `<i style="background:var(--cat-${(g - 1) % 6 + 1})"></i>` : ""}${esc(t)}</div>`; }).join("");
   const leg = C ? `<div class="pl-leg">${C.cats.map(c => `<span style="color:${C.color(c)}">■ ${esc(c)} <span class="muted">${C.vals.filter(v => v === c).length}</span></span>`).join("")}${C.vals.some(v => v == null) ? `<span class="muted">■ none ${C.vals.filter(v => v == null).length}</span>` : ""}</div>` : "";
   return h + `<div class="dg-tree">${dgSvg(d, 190, rowH)}<div class="dg-lab">${labels}</div></div>${leg}</div>`;
@@ -1181,7 +1185,7 @@ function setBody(n) {             // minus / both / either over whatever comes i
   const A = setUnion(ins.filter(e => slotOf(e) === "a").map(S.out)), B = setUnion(ins.filter(e => slotOf(e) === "b").map(S.out)), O = S.inOf(n.id);
   const g = (w => w ? typeGrain(wireType(w)) : ["row"])(ins.find(e => slotOf(e) === "a") || ins[0]), last = g[g.length - 1];
   const word = k => grainName(last === "row" ? (t => t.c && t.c !== "row" ? t.c : "row")(setType(n)) : last, k);
-  const papers = (run && run.papers) || [], title = pid => (papers.find(p => p.id === pid) || {}).title || pid;
+  const papers = (PAPERS || []), title = pid => (papers.find(p => p.id === pid) || {}).title || pid;
   const name = id => itemTitle(id, O.type);
   return `<div class="lim"><div class="lim-row"><select data-xk="op"${ro}>${[["minus", "from, minus take away"], ["both", "in both A and B"], ["either", "in A or B (or both)"]].map(([k, l]) => `<option value="${k}"${k === op ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="muted">${op === "minus" ? "from" : "A"}: ${A.ids.size} ${word(A.ids.size)} · ${op === "minus" ? "take away" : "B"}: ${B.ids.size} ${word(B.ids.size)}</div>
@@ -1259,7 +1263,7 @@ function filterRowsBody(n, rw) {
     ${filterPicksHtml(n, seen, ro)}<div><b>${pass} of ${rs.length} ${grainName("row", rs.length)} pass</b>${rs.length - pass ? ` · ${rs.length - pass} fail` : ""}</div></div>`;
 }
 function filterPapersBody(n) {
-  const ro = canWrite ? "" : " disabled", { all, ve } = filterParts(n), op = n.op || "one", papers = (run && run.papers) || [];
+  const ro = canWrite ? "" : " disabled", { all, ve } = filterParts(n), op = n.op || "one", papers = (PAPERS || []);
   const vws = all.filter(e => isValuePort(e.port));
   const label = e => { const m = nodeById(e.from), lab = (portsOf(m).find(x => x.key === e.port) || {}).label || e.port;
     return `${m.code || "?"} · ${m.kind === "sheet" ? sheetCol(m, e.port).name || lab : m.kind === "attr" ? m.attrName || m.title || lab : m.title ? m.title.slice(0, 40) + " · " + lab : lab}`; };
@@ -1370,11 +1374,11 @@ function oaValue(n, pid, port) {     // one paper's value on one port, or null
 }
 function oadataBody(n) {
   oaLoad(n);
-  const ro = canWrite ? "" : " disabled", d = oaDoc[n.id], ps = ((run && run.papers) || []).filter(p => reachedFor(p.id).has(n.id));
+  const ro = canWrite ? "" : " disabled", d = oaDoc[n.id], ps = ((PAPERS || [])).filter(p => reachedFor(p.id).has(n.id));
   let h = `<div class="od"><div class="pl-ctl"><button class="run" data-oafetch${ro}${oaBusy[n.id] ? " disabled" : ""}>${oaBusy[n.id] ? "Fetching…" : d && d.papers ? "↻ Fetch again" : "Get from OpenAlex"}</button>
     <span class="muted">${d && d.at ? `as of ${esc(new Date(d.at).toLocaleString())}` : "not fetched yet"}</span></div>`;
   if (!d || !d.papers) return h + `</div>`;
-  const all = (run && run.papers) || [], num = pid => all.findIndex(p => p.id === pid) + 1;
+  const all = (PAPERS || []), num = pid => all.findIndex(p => p.id === pid) + 1;
   const rows = ps.map(p => ({ p, r: d.papers[p.id] || {} })).sort((a, b) => (b.r.citations ?? -1) - (a.r.citations ?? -1));
   h += `<div class="muted">${nPapers(ps.length)}, most cited first</div><table><tr><th></th><th>cited</th><th>published</th><th>on arXiv</th><th>title</th></tr>${rows.slice(0, 12).map(({ p, r }) =>
     `<tr><td>P${num(p.id)}</td><td>${r.citations ?? "–"}</td><td>${esc(r.published || "–")}</td><td>${esc(r.arxiv || "–")}</td><td class="t" title="${esc(p.title)}">${esc(p.title)}</td></tr>`).join("")}</table>${rows.length > 12 ? `<div class="muted">and ${rows.length - 12} more</div>` : ""}`;
@@ -1463,8 +1467,8 @@ function setFocus(pid) {
 }
 const INPUTS = ["title + abstract", "full text"];
 const PRICE = { jevPerM: 0.05, tokAbstract: 350, tokFull: 12000, tokQuestion: 45, extractPerPaper: 0.0025 };
-let manualAns = {}, runRaw = null;   // answers you give at Manual nodes (manual/answers), merged into the results
-let flow = null, run = null, request = null, runStatus = null, db = null, refs = {}, canWrite = true;
+let manualAns = {};   // answers you give at Manual nodes (manual/answers), merged into the results
+let flow = null, PAPERS = null, runLog = {}, request = null, runStatus = null, db = null, refs = {}, canWrite = true;
 let past = [], future = [], saveTimer = null, saving = false, dirty = false, lastSaved = "", baseUpdated = null;   // baseUpdated: the saved version this page's copy is built on
 const selNodes = new Set(); let boxSel = null;      // nodes picked by a region select (shift/ctrl-drag; hold then drag on touch)
 let view = { x: 20, y: 20, k: 0.7 }, selAt = null, selEdge = null, armed = null, linkDrag = null, openChip = {};
@@ -1753,7 +1757,7 @@ function drawEdges(temp) {
   if (!flow) return;
   const g = $("edgeG"), ns = "http://www.w3.org/2000/svg"; g.innerHTML = "";
   document.querySelectorAll(".edge-del").forEach(x => x.remove());
-  const fres = focusPaper && run;
+  const fres = focusPaper && PAPERS;
   for (const e of flow.edges) {
     if (!nodeById(e.from) || !nodeById(e.to) || hiddenNode(nodeById(e.from)) || hiddenNode(nodeById(e.to))) continue;
     const a = portPoint(e.from, e.port), b = inPoint(e.to, e.slot), d = curve(a.x, a.y, b.x, b.y), hot = selEdge === e.id;
@@ -1809,7 +1813,7 @@ const sheetCell = (r, port) => port === "rows" ? Object.values(((r || {}).cells)
 // Read as text, it is that row's cell in the shown column (the first column if none is picked), else the row's name.
 // runner.py's sheet_out() does the same: keep them in step.
 function refRows(T) {             // every row of Sheet T, reaching it or not: [{key, name}]
-  return sheetOwn(T) ? (T.rows || []).map((r, i) => ({ key: r.id, name: `R${i + 1}` })) : ((run && run.papers) || []).map(p => ({ key: p.id, name: p.title || p.id }));
+  return sheetOwn(T) ? (T.rows || []).map((r, i) => ({ key: r.id, name: `R${i + 1}` })) : ((PAPERS || [])).map(p => ({ key: p.id, name: p.title || p.id }));
 }
 const refShow = (col, T) => { const id = (col.ref || {}).show; return (T.columns || []).some(c => c.id === id) ? id : ((T.columns || [])[0] || {}).id; };
 // A reference cell holds row keys one per line: one, or several when the column takes several (col.multi).
@@ -1860,6 +1864,14 @@ function portTest(e, src, res, pick) {
 // Read again when the store changes (its version), after a run, and after the page writes.
 let stmts = null;                // {version, set, rows: [[handle, attribute, entity, value, value_type, set]], byEntity, byAttr: Map}
 let stmtsLoading = null;
+let papersLoading = null;
+function loadPapers() {           // the project's papers (the papers library: the store, and which files each has)
+  if (!window.LOCAL_MODE) return Promise.resolve();
+  if (papersLoading) return papersLoading;
+  return papersLoading = fetch("/api/papers", { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(ps => { if (JSON.stringify(ps) !== JSON.stringify(PAPERS)) { PAPERS = ps; remerge(); if (flow && !busy) render(); } })
+    .catch(() => { PAPERS = PAPERS || []; }).then(() => { papersLoading = null; });
+}
 function loadStatements() {       // resolves once the page has the store's current statements
   if (!window.LOCAL_MODE) return Promise.resolve();
   if (stmtsLoading) return stmtsLoading;
@@ -2047,7 +2059,7 @@ function pairIdOf(a, b) {        // the FlowMPair item of (a, b) if one exists, 
 // Pairs and Fill, worked out here (step 6e): every ordered pair of the papers reaching a Pairs node, none with itself;
 // a Fill node's template filled in for each, from the store (as the server's runner did, so the texts and their
 // digests are the same). Nothing is written: a pair gets its item when an answer about it is.
-const paperTitle = id => (((run && run.papers) || []).find(p => p.id === id) || {}).title || "";
+const paperTitle = id => (((PAPERS || [])).find(p => p.id === id) || {}).title || "";
 function pairsOf(X) {            // paper -> its pairs [{id, first, next, text}]
   const S = sets(), memo = S.pairs || (S.pairs = new Map()); if (memo.has(X.id)) return memo.get(X.id);
   const on = [...S.inOf(X.id).ids].filter(paperNum).sort((a, b) => paperNum(a) - paperNum(b)), out = new Map();
@@ -2061,7 +2073,7 @@ function attrByName(k) {         // store.names() then {name.lower(): item}: an 
   return namedMemo.m.get(k) || null;
 }
 function fillSlot(pid, name) {   // {first.title}, {next.abstract}, or any attribute by name ({first.theYear} or {first.year})
-  const p = (((run && run.papers) || []).find(x => x.id === pid)) || {}, k = name.trim().toLowerCase();
+  const p = (((PAPERS || [])).find(x => x.id === pid)) || {}, k = name.trim().toLowerCase();
   if (k === "title" || k === "abstract") return String(p[k] || "").trim() || "none";
   const a = attrByName(k) || attrByName("the" + k); if (!a) return "none";
   const vs = []; for (const r of stmtsAbout(pid)) if (r[1] === a && r[3] !== TID.nil && !vs.includes(r[3])) vs.push(r[3]);
@@ -2102,19 +2114,13 @@ function buildAnswers() {
       }
     }
   }
-  for (const [pid, res] of Object.entries((runRaw && runRaw.results) || {})) for (const [nid, a] of Object.entries(res || {})) {
-    if (!a || fromStmts.has(nid)) continue;
-    if (Array.isArray(a.perItem)) { const { perItem, noul, ...rest } = a;      // asked of each item: an answer about each
-      perItem.forEach((it, i) => put(nid, it.id || `${pid}:#${i}`, { ...rest, ...it })); continue; }
-    put(nid, pid, a);
-  }
   for (const [nid, by] of Object.entries(manualAns || {})) for (const [key, a] of Object.entries(by || {})) {
     if (!a || a.status === "converting") continue;
     const under = nodeById(key);                      // a board sorting rows or items: kept under the node they come from
     for (const [ik, ia] of Object.entries(a.items || {})) if (ia) put(nid, under && under.kind === "sheet" ? rowItemOf(key, ik) : itemOfAnsKey(ik), { manual: true, ...ia });
     if (!under && (a.value != null || a.status || a.cells || a.links)) put(nid, itemOfAnsKey(key), { manual: true, ...a });
   }
-  for (const n of flow.nodes.filter(n => n.kind === "fulltext")) for (const p of (runRaw && runRaw.papers) || [])
+  for (const n of flow.nodes.filter(n => n.kind === "fulltext")) for (const p of PAPERS || [])
     if (p.fullText) put(n.id, p.id, { manual: true, value: "got", status: "ready", onFile: true });   // on file beats an upload still being converted
   ITEM = new Map(); for (const m of A.values()) for (const a of m.values())      // an extraction's items, by id (current, then earlier)
     for (const it of [...(Array.isArray(a.items) ? a.items : []), ...(a.old || []).flatMap(o => o.items || [])]) if (it && it.id && !ITEM.has(it.id)) ITEM.set(it.id, it);
@@ -2130,24 +2136,30 @@ function callsOfNode(n) { const node = (stmtsUnder(TID.nodeId).find(r => r[3] ==
 const PLAN_DOC = "runs/plan", ASK_KINDS = ["noul", "choice", "extract"], ROUNDS = 8;
 const digestOf = t => sha1hex("", new TextEncoder().encode(t)).slice(0, 12);   // calls.digest_of
 const pyNum = x => x == null ? "None" : Number.isInteger(x) ? x + ".0" : Math.abs(x) < 1e-4 && x !== 0 ? x.toExponential().replace(/e([+-])(\d)$/, "e$10$2") : String(x);
-function embedUnits(n, p) {      // runner.py embed_units: {label, units: [{key, text | source, ...}]} an Embed node reads for p; null while waiting
-  const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m), res = resOf(p.id);
+function embedText(n, id) {      // what an Embed node reads about one item on its input: {id, text | source, label?};
+  const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m);   // null: waiting; undefined: nothing
   const f = ins.find(x => x.m.kind === "fill");
-  if (f) { const its = [...fillOf(f.m).values()].filter(x => x.first === p.id); if (!its.length) return null;   // the embed doc keeps units by first paper
-    return { label: `${f.m.code || ""} filled in for each pair`, units: its.map(it => ({ key: it.id || `${it.first}>${it.next}`, first: it.first, next: it.next, text: it.text })) }; }
+  if (f) { const it = fillOf(f.m).get(id); return it ? { id, text: it.text } : undefined; }
   const ex = ins.find(x => x.m.kind === "extract" && x.m.multi && ["answered", "old"].includes(x.e.port)), mm = ins.find(x => x.m.kind === "match" && matchSource(x.m));
-  if (ex || mm) { const e = (ex || mm).e, src = ex ? ex.m : matchSource(mm.m), old = ex && ex.e.port === "old";
-    const body = it => String(it.text || "") + Object.entries(it).filter(([k, v]) => !["text", "quotes", "id", "call"].includes(k) && v != null && v !== "").map(([k, v]) => `\n${k}: ${v}`).join("");
-    return { label: `${old ? "each old answer" : "each answer"} of ${src.code || src.id}`, units: itemsOn(e, p.id).map((it, i) => ({ key: it.id || `${p.id}:${i}`, label: String(it.text || "").slice(0, 300), text: body(it) })) }; }
+  if (ex || mm) { const it = itemOf(id); if (!it) return undefined;
+    const body = String(it.text || "") + Object.entries(it).filter(([k, v]) => !["text", "quotes", "id", "call"].includes(k) && v != null && v !== "").map(([k, v]) => `\n${k}: ${v}`).join("");
+    return { id, label: String(it.text || "").slice(0, 300), text: body }; }
   const a = ins.find(x => x.m.kind === "attr");
-  if (a) { const w = attrItemWire(a.m);
-    if (w) { const ex2 = attrItemSrc(a.m) || {}, its = itemsOn(w, p.id), vs = its.map(it => attrValsOf(a.m, it.id)); if (vs.some(x => x == null)) return null;
-      return { label: `${attrLabel(a.m)} (${a.m.code || ""}) of each answer of ${ex2.code || ""}`, units: its.map((it, i) => ({ key: it.id || `${p.id}:${i}`, label: String(it.text || "").slice(0, 300), text: vs[i].join(" · ") || "none" })) }; }
-    const v = attrValsFor(a.m, p.id); if (v == null) return null;
-    return { label: `${attrLabel(a.m)} (${a.m.code || ""})`, units: [{ key: p.id, text: v.join("\n") }] }; }
+  if (a) { const v = attrValsOf(a.m, id); if (v == null) return null;
+    return attrItemWire(a.m) ? { id, label: String((itemOf(id) || {}).text || "").slice(0, 300), text: v.join(" · ") || "none" } : { id, text: v.join("\n") }; }
   const c = ins.find(x => x.m.kind === "concat");
-  if (c) return { label: `concatenated ${c.m.code || c.m.id}`, units: [{ key: p.id, text: concatAskText(c.m, p.id) }] };
-  return { label: n.input || "title + abstract", units: [{ key: p.id, source: n.input || "title + abstract" }] };
+  if (c) return { id, text: concatAskText(c.m, id) };
+  return { id, source: n.input || "title + abstract" };   // a paper's own text (the papers library); the server reads it, for papers only
+}
+function embedLabel(n) {          // what an Embed node reads, as the run log and the card name it
+  const ins = wires().filter(e => e.to === n.id).map(e => nodeById(e.from)).filter(Boolean), k = kind => ins.find(m => m.kind === kind);
+  const m = k("fill") || k("extract") || k("match") || k("attr") || k("concat");
+  return m ? `${m.code || m.id} (${KINDS[m.kind] || m.kind}) for each item` : n.input || "title + abstract";
+}
+function embedTexts(n) {          // [{id, text | source, label?}] for every item on its input; null while something is loading
+  const out = [];
+  for (const id of sets().inOf(n.id).ids) { const u = embedText(n, id); if (u === null) return null; if (u) out.push(u); }
+  return out;
 }
 function askInput(n) {           // runner.py source_of: what a question reads
   const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m), jev = n.kind !== "extract";
@@ -2201,24 +2213,24 @@ function itemState(src, it, p) { // runner.py item_state: what Jev reads for one
   const qs = (it.quotes || []).filter(q => q && q.quote).map(q => `- "${q.quote}"`).join("\n");
   return `Paper: ${p.title}\nOne ${src.target || "answer"} this paper reports: ${it.text}${fields}` + (qs ? `\nPassages from the paper:\n${qs}` : "");
 }
-const paperObj = id => ((run && run.papers) || []).find(x => x.id === id) || { id, title: "" };
-function askTexts(n, id) {       // [{entity, paper, text | source, label}] node n would read about one item on its input now; null while waiting
+const paperObj = id => ((PAPERS || [])).find(x => x.id === id) || { id, title: "" };
+function askTexts(n, id) {       // [{entity, text | source, label}] node n would read about one item on its input now; null while waiting
   const s = askInput(n), I = sets().inOf(n.id), isPaper = !!paperNum(id), r = rowOf(I.type, id);
-  if (r) { const text = itemAskText(n, r); return text ? [{ entity: id, paper: null, text, label: `${rowName(r)} (${(nodeById(r.sid) || {}).code || "item"})` }] : []; }
-  if (s.kind === "paper") return isPaper ? [{ entity: id, paper: id, source: s.source, label: s.source }] : [];
-  if (s.kind === "concat") { const t = concatAskText(s.m, id); return t ? [{ entity: id, paper: isPaper ? id : null, text: t, label: `concatenated ${s.m.code || s.m.id}` }] : []; }
+  if (r) { const text = itemAskText(n, r); return text ? [{ entity: id, text, label: `${rowName(r)} (${(nodeById(r.sid) || {}).code || "item"})` }] : []; }
+  if (s.kind === "paper") return isPaper ? [{ entity: id, source: s.source, label: s.source }] : [];   // a paper's own text: the papers library has it for papers only
+  if (s.kind === "concat") { const t = concatAskText(s.m, id); return t ? [{ entity: id, text: t, label: `concatenated ${s.m.code || s.m.id}` }] : []; }
   if (s.kind === "attr") { const v = attrValsFor(s.m, id); if (v == null) return null;
-    return v.length ? [{ entity: id, paper: isPaper ? id : null, text: v.join("\n"), label: `${attrLabel(s.m)} (${s.m.code || ""})` }] : []; }
+    return v.length ? [{ entity: id, text: v.join("\n"), label: `${attrLabel(s.m)} (${s.m.code || ""})` }] : []; }
   if (s.kind === "attritems") { const w = attrItemWire(s.m), ex = attrItemSrc(s.m) || {}, W = w && sets().out(thru(w)), b = W && biggerOf(W.type, id);
     if (!b || !W.ids.has(id) || /:#\d+$/.test(id)) return [];
     const v = attrValsOf(s.m, id); if (v == null) return null;
-    return [{ entity: id, paper: b, text: `Paper: ${paperObj(b).title}\nOne ${ex.target || "answer"} this paper reports: ${(itemOf(id) || {}).text}\n${attrLabel(s.m)}: ${v.join("; ") || "none"}`,
+    return [{ entity: id, text: `Paper: ${paperObj(b).title}\nOne ${ex.target || "answer"} this paper reports: ${(itemOf(id) || {}).text}\n${attrLabel(s.m)}: ${v.join("; ") || "none"}`,
       label: `${attrLabel(s.m)} (${s.m.code || ""}) of each answer of ${ex.code || ""}` }]; }
   if (s.kind === "items" || s.kind === "olditems") { const W = sets().out(thru(s.e)), b = biggerOf(W.type, id), it = itemOf(id);
     if (!b || !it || !W.ids.has(id) || /:#\d+$/.test(id)) return [];
-    return [{ entity: id, paper: b, text: itemState(s.m, it, paperObj(b)), label: `${s.kind === "items" ? "each answer" : "each old answer"} of ${s.m.code || s.m.id}` }]; }
+    return [{ entity: id, text: itemState(s.m, it, paperObj(b)), label: `${s.kind === "items" ? "each answer" : "each old answer"} of ${s.m.code || s.m.id}` }]; }
   if (s.kind === "fill") { const f = fillOf(s.m).get(id); if (!f) return [];   // once per pair: its filled-in text
-    return [{ entity: id, paper: f.first, text: f.text, label: `${s.m.code || s.m.id} filled in for each pair of ${(fillPairs(s.m) || {}).code || "?"}` }]; }
+    return [{ entity: id, text: f.text, label: `${s.m.code || s.m.id} filled in for each pair of ${(fillPairs(s.m) || {}).code || "?"}` }]; }
   return null;
 }
 function answeredWith(n, entity) {   // the digests of n's current call's answers about entity ([] if none; null: one from before digests)
@@ -2239,14 +2251,8 @@ function itemAskText(n, r) {     // an item (a Sheet row, a component's item) as
   if (w) return String(sheetOut(S, { cells }, w.port) || "").trim();
   const lines = rowLines(S, cells); return (lines.length ? lines : [rowName(r)]).join("\n").trim();
 }
-function embedPapers(n) {        // the papers an Embed node's similarities are kept by: those on its input, or whose parts or pairs are
-  const I = sets().inOf(n.id), on = new Set();
-  I.ids.forEach(x => { const b = biggerOf(I.type, x), it = itemOf(x); on.add(b || (it && it.first) || x); });
-  return ((run && run.papers) || []).filter(p => on.has(p.id));
-}
-function askRound(plan) {        // this round's asks: [{node, entity, paper, source | text, label, rider}], new to this run
+function askRound(plan) {        // this round's asks: [{node, entity, source | text, label, rider}], new to this run
   nckMemo = new Map();
-  embedReach = new Map((flow.nodes || []).filter(n => n.kind === "embed").map(n => [n.id, embedPapers(n).map(q => q.id)]));   // its similarities cover the whole flow
   if (plan.papers !== "all") { narrowTo = new Set(plan.papers); setsStale(); }   // a run narrowed at its source: the sets as if it sent only these
   try { return askRoundOf(plan); } finally { nckMemo = null; if (narrowTo) { narrowTo = null; setsStale(); } }
 }
@@ -2276,12 +2282,10 @@ function askRoundOf(plan) {      // each Ask, each item on its input: what it wo
   const held = new Set(), hold = id => { held.add(id); below(id).forEach(x => held.add(x)); };
   for (const n of sn.filter(n => n.kind === "embed")) {
     if (blocked.has(n.id) || held.has(n.id) || sent.has(`embed|${n.id}`)) continue;
-    const reaching = embedPapers(n), units = {}; let wait = false;
-    if (!reaching.length) continue;      // nothing reaches it: leave its stored similarities alone
-    for (const p of reaching.filter(p => !narrowTo || narrowTo.has(p.id))) { const u = embedUnits(n, p); if (!u) { wait = true; break; } units[p.id] = u.units; units.label = units.label || u.label; }
-    if (wait) continue;
-    const label = units.label; delete units.label; sent.add(`embed|${n.id}`); hold(n.id);
-    derive.push({ kind: "embed", node: n.id, label, units, reaching: embedReach.get(n.id) || reaching.map(p => p.id) });
+    const units = embedTexts(n);
+    if (!units || !units.length) continue;      // loading, or nothing reaches it
+    sent.add(`embed|${n.id}`); hold(n.id);
+    derive.push({ kind: "embed", node: n.id, label: embedLabel(n), units });   // the server embeds what it hasn't yet
   }
   for (const c of cand) {
     const { n, s, t, d } = c; let on = c.on;
@@ -2291,7 +2295,7 @@ function askRoundOf(plan) {      // each Ask, each item on its input: what it wo
       on = false;
     }
     const key = `${n.id}|${t.entity}|${d || t.source}`; if (sent.has(key)) continue; sent.add(key);
-    out.push({ node: n.id, entity: t.entity, paper: t.paper ?? null, ...(t.text != null ? { text: t.text } : { source: t.source }), label: t.label, ...(on ? {} : { rider: true }) });
+    out.push({ node: n.id, entity: t.entity, ...(t.text != null ? { text: t.text } : { source: t.source }), label: t.label, ...(on ? {} : { rider: true }) });
   }
   plan.sent = [...sent];
   return { asks: out, derive };
@@ -2317,9 +2321,7 @@ async function planNext(plan) {  // plan and queue the next round, or finish the
   if (planBusy) return; planBusy = true;
   const tm = { round: plan.round + 1, lastDone: runStatus && runStatus.finishedAt, seen: Date.now() }; planTimes.push(tm);
   try {
-    try { const d = await (await fetch("/api/doc?path=" + encodeURIComponent(RUN_DOC), { cache: "no-store" })).json();   // the round's Pairs,
-      if (d.exists) runRaw = d.data; } catch (e) {}                                                               // Fill and Embed results
-    await loadStatements(); reproject(); remerge(); tm.loaded = Date.now();
+    await Promise.all([loadStatements(), loadPapers()]); reproject(); remerge(); tm.loaded = Date.now();
     await attrsReady(askScope(plan.nodes));
     const { asks, derive } = plan.round < ROUNDS ? askRound(plan) : { asks: [], derive: [] };
     tm.planned = Date.now();
@@ -2525,9 +2527,9 @@ function linkFrom(id) {          // the old items a Link node joined to this cur
   }
   return linkMemo.m.get(id) || [];
 }
-let narrowTo = null, embedReach = new Map();   // narrowTo: a run on some papers sends only them from its source (askRound)
+let narrowTo = null;   // narrowTo: a run on some papers sends only them from its source (askRound)
 function sourceIds(n) {          // what the Papers node sends: the project's papers (only the run's, while one is narrowed)
-  return ((run && run.papers) || []).map(p => p.id).filter(id => !narrowTo || narrowTo.has(id));
+  return ((PAPERS || [])).map(p => p.id).filter(id => !narrowTo || narrowTo.has(id));
 }
 // ---------------- Sets: what each wire carries (docs/design/edge-grammar.md) ----------------
 // Worked out once for the whole flow, set by set, and kept until the next render, change or new answers (setsStale).
@@ -2671,12 +2673,12 @@ const limitKeep = n => sets().limitOf(n);     // {grain, items (in order), keep:
 // didn't reach it, shown inactive. A gate lists what came in and marks what passed. Nothing lists "every paper".
 let numMemo = null;
 function paperNum(id) {          // P1, P2…: the paper's place in the project
-  if (!numMemo || numMemo.papers !== (run && run.papers)) numMemo = { papers: run && run.papers, m: new Map(((run && run.papers) || []).map((p, i) => [p.id, i + 1])) };
+  if (!numMemo || numMemo.papers !== (PAPERS)) numMemo = { papers: PAPERS, m: new Map(((PAPERS || [])).map((p, i) => [p.id, i + 1])) };
   return numMemo.m.get(id) || 0;
 }
 function knownIds() {            // every item on any wire or node of the flow, and the project's papers
   const S = sets(); if (S.known && S.done) return S.known;
-  const k = new Set(((run && run.papers) || []).map(p => p.id));
+  const k = new Set(((PAPERS || [])).map(p => p.id));
   flow.nodes.forEach(n => S.inOf(n.id).ids.forEach(id => k.add(id))); wires().forEach(e => S.out(e).ids.forEach(id => k.add(id)));
   if (S.done) S.known = k; return k;
 }
@@ -2689,7 +2691,7 @@ function itemTag(id, t) {        // P3, R2, P3→P7, P3.2 (the second part of P3
   return "•";
 }
 function itemTitle(id, t) {
-  const p = ((run && run.papers) || []).find(x => x.id === id); if (p) return p.title;
+  const p = ((PAPERS || [])).find(x => x.id === id); if (p) return p.title;
   const r = rowOf(t, id); if (r) return rowName(r);
   const it = itemOf(id); if (it) return String(it.theName || it.text || stItemName(id)).slice(0, 300);
   return stmts ? stItemName(id) : id;
@@ -2791,7 +2793,7 @@ let MODELS = { jev: "typesafe/jev-1.14", extract: "deepseek/deepseek-v4.1-flash"
 const modelOf = n => String(n.model || "").trim() || (n.kind === "extract" ? MODELS.extract : n.kind === "embed" ? MODELS.embed : MODELS.jev);   // as config.model_of
 function nodeSig(n) { const ks = ASKED_WITH[n.kind]; if (!ks) return null; const o = {}; ks.forEach(k => o[k] = k === "model" ? modelOf(n) : n[k] === undefined ? null : n[k]); return sha1hex(pyDumps(o)).slice(0, 12); }
 function staleAnswers(n) {       // how many papers show answers asked with other text than the node has now
-  if (!run || !ASKED_WITH[n.kind]) return 0;
+  if (!PAPERS || !ASKED_WITH[n.kind]) return 0;
   const cur = nodeSig(n); let k = 0;
   for (const a of (AN.get(n.id) || NOANS).values()) if (a && a.sig && a.sig !== cur) k++;
   return k;
@@ -2972,7 +2974,7 @@ const VALUE_PORTS = ["answered", "text", "papers", "value", "old", "items", "pai
 const isValuePort = port => VALUE_PORTS.includes(port) || String(port || "").startsWith("col:") || String(port || "").startsWith("oa:");     // col:<id>: a Sheet column      // wires that carry a value, not just yes/no or an option
 const openViewers = new Set();
 function edgeValue(e, src, pid) {   // {ok, head, lines}: what a wire carries for one item (for a bigger item whose parts it carries: all of them)
-  const W = sets().out(thru(e)), p = (run.papers || []).find(x => x.id === pid);
+  const W = sets().out(thru(e)), p = (PAPERS || []).find(x => x.id === pid);
   const a0 = answerHere(src, pid), res = a0 ? { [src.id]: a0 } : {};
   if (src.kind === "source") return { ok: true, head: p ? p.title : itemTitle(pid, W.type), lines: p && p.abstract ? [p.abstract] : [] };
   const here = W.ids.has(pid), parts = here ? [] : [...W.ids].filter(x => biggerOf(W.type, x) === pid);
@@ -3028,7 +3030,7 @@ function viewerHtml(e, src) {     // what the wire carries: each unit, with the 
   const grain = edgeGrain(e), cap = `<div class="vcap">${esc(typeText(wireType(e)))}</div>`, rs = rowsOn(e);
   if (rs) { const ok = rs.filter(r => r.ok).length;
     return cap + `<div class="vh">${ok} of ${rs.length} ${grain[1] === "pair" ? (rs.length === 1 ? "pair" : "pairs") : grainName((t => t.c && t.c !== "row" ? t.c : "row")(wireType(e)), rs.length)}</div><ul class="per">${rs.map(r => `<li class="${r.ok ? "" : "muted"}"><b>${r.tag}</b> ${esc(r.text)}</li>`).join("")}</ul>`; }
-  if (!run || !run.papers) return cap + `<div class="vh muted">no results yet</div>`;
+  if (!PAPERS) return cap + `<div class="vh muted">no results yet</div>`;
   const li = xs => xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   if (focusPaper) { const v = edgeValue(e, src, focusPaper); return cap + `<div class="vh${v.ok ? "" : " muted"}">${esc(v.head)}</div>${li(v.lines)}`; }
   const W = sets().out(thru(e)), us = [...W.ids].filter(id => !rowOf(W.type, id)).sort(itemOrder(W.type)), fin = grain[grain.length - 1];
@@ -3101,7 +3103,7 @@ function detailFor(n, pid) {
 function ta(key, val, ph) { return `<textarea data-k="${key}" rows="1" placeholder="${esc(ph || "")}">${esc(val)}</textarea>`; }
 function focusHtml(n) {
   if (n.kind === "extract" || n.kind === "concat") return "";        // their values show in the wire viewers
-  if (!focusPaper || !run) return "";
+  if (!focusPaper || !PAPERS) return "";
   const f = focusFor(n, focusPaper);
   if (f.list && f.list.length) {                     // multi-answer: one line per answer, as many as fit
     const max = 6, shown = f.list.slice(0, max);
@@ -3133,7 +3135,7 @@ const paperLinks = p => { const d = (p.doi || "").replace(/^https?:\/\/(dx\.)?do
     p.arxiv ? `<a href="https://arxiv.org/abs/${esc(p.arxiv)}" target="_blank" rel="noopener" title="This paper on arXiv">arXiv ↗</a>` : ""].filter(Boolean).join(" · "); };
 const pdfLink = (p, label) => `<a class="pdfl" href="${esc(pdfHref(p.pdf))}" target="_blank" rel="noopener" title="The uploaded PDF">${label || "PDF ↗"}</a>`;
 function sourceBody(n) {
-  const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [];
+  const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
   const opts = `<option value="">All papers (${papers.length})</option>` + papers.map((p, i) => `<option value="${p.id}"${p.id === focusPaper ? " selected" : ""}>P${i + 1} · ${esc(p.id.slice(0, 8))} · ${esc(p.title)}</option>`).join("");
   const cur = papers.find(p => p.id === focusPaper);
   return `<label class="src-pick"><span>Selected</span><select data-src="pick">${opts}</select></label>
@@ -3147,7 +3149,7 @@ function announceRun(st) {
   if (k === runSeen) return; runSeen = k; if (!st) return;
   if (st.state === "running") setStatus(`Running ${runWhat(st)}…`);
   else if (st.state === "failed") setStatus("Run failed: " + ((st.log || []).filter(Boolean).join(" ").slice(-300) || "no reason given") + " (tap to dismiss)", true, true);
-  else if (st.state === "done") setStatus(`Run finished: ${runWhat(st)}${run && run.lastCalls != null ? ` · ${run.lastCalls} calls · $${(run.lastCost || 0).toFixed(4)}` : ""}`);
+  else if (st.state === "done") setStatus(`Run finished: ${runWhat(st)}${runLog.lastCalls != null ? ` · ${runLog.lastCalls} calls · $${(runLog.lastCost || 0).toFixed(4)}` : ""}`);
 }
 function runProgress() {                       // {done, total, ...} of the run going on now, or null
   return window.LOCAL_MODE && runStatus && runStatus.state === "running" ? (runStatus.progress || { done: 0, total: 0 }) : null;
@@ -3222,12 +3224,12 @@ function joinHtml(n) {
   const ro = canWrite ? "" : " disabled";
   const sl = slotsOf(n);
   let h = `${n.kind === "source" || n.kind === "search" || n.kind === "citelist" ? "" : sl ? sl.map(([k, l], i) => `<div class="in-port slot" data-slot="${k}" style="left:${(i + 1) * 100 / (sl.length + 1)}%" title="Drop an arrow here: ${esc(l)}"></div><span class="slot-lab" style="left:${(i + 1) * 100 / (sl.length + 1)}%">${esc(l)}</span>`).join("") : `<div class="in-port"></div>`}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span>${kindHtml(n)}${n.kind === "concat" || n.kind === "embed" || n.kind === "limit" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
-    ${(n.kind === "and" || n.kind === "join") && run && downstreamQuestions(n.id).length ? (k => `<button class="run" data-act="runDown"${ro}${k ? "" : " disabled"} title="Run every question below this node (${esc(downstreamQuestions(n.id).map(id => nodeById(id).code).join(", "))}) on the ${k} item${k === 1 ? "" : "s"} passing here now">${runLabel(n, `▶ Run the ${k} below`)}</button>`)(passingItems(n).length) : ""}
+    ${(n.kind === "and" || n.kind === "join") && PAPERS && downstreamQuestions(n.id).length ? (k => `<button class="run" data-act="runDown"${ro}${k ? "" : " disabled"} title="Run every question below this node (${esc(downstreamQuestions(n.id).map(id => nodeById(id).code).join(", "))}) on the ${k} item${k === 1 ? "" : "s"} passing here now">${runLabel(n, `▶ Run the ${k} below`)}</button>`)(passingItems(n).length) : ""}
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: not run, hidden unless shown. Tap to reactivate" : "Make inactive: not run, and hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Label" data-ph="Label">${esc(n.title)}</div>
     ${n.kind === "source" ? sourceBody(n) : focusHtml(n)}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "cites" ? citesBody(n) : ""}${n.kind === "search" ? searchBody(n) : ""}${n.kind === "citelist" ? citelistBody(n) : ""}${n.kind === "pairs" ? pairsBody(n) : ""}${n.kind === "fill" ? fillBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "oadata" ? oadataBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "follow" ? followBody(n) : ""}${n.kind === "items" ? itemsBody(n) : ""}${n.kind === "item" ? itemBody(n) : ""}${n.kind === "set" ? setBody(n) : ""}${n.kind === "rjoin" ? joinBody(n) : ""}${n.kind === "source" ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${n.kind === "concat" ? `<label class="gb">Group by <select data-k="groupBy"${ro}><option value="paper" selected>paper: one text per paper</option></select></label>` : ""}${n.kind === "sketch" || n.kind === "source" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist" || n.kind === "embed" || n.kind === "dendro" || n.kind === "oadata" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" || n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" ? "" : `<div class="bd" style="flex:1"></div>`}`;
-  if (run && run.papers && !(n.kind === "filter" && filterRowWire(n)) && n.kind !== "follow" && n.kind !== "set" && n.kind !== "rjoin" && !isItemSrc(n) && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "oadata" && n.kind !== "plot") {
+  if (PAPERS && !(n.kind === "filter" && filterRowWire(n)) && n.kind !== "follow" && n.kind !== "set" && n.kind !== "rjoin" && !isItemSrc(n) && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "oadata" && n.kind !== "plot") {
     if (openChip[n.id]) h += detailFor(n, openChip[n.id]);
     h += `<div class="res">${chipsHtml(n)}</div>`;
   }
@@ -3244,7 +3246,7 @@ function wireState(e, pid) {     // fires / doesn't / not run yet / stopped earl
 }
 const WS_ORDER = ["fires", "passes", "doesn't", "stops", "not run yet", "stopped earlier"];
 function andTable(n) {
-  const ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)), papers = (run && run.papers) || [];
+  const ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)), papers = (PAPERS || []);
   if (!ins.length || !papers.length) return "";
   const lab = e => { const s = nodeById(e.from); return `${nodeName(s)}${GATE(s.kind) ? "" : ` → <i>${esc(e.port)}</i>`}`; };
   const st = papers.map(p => ({ p, i: papers.indexOf(p) + 1, k: ins.map(e => wireState(e, p.id)) }));
@@ -3383,7 +3385,7 @@ function clHighlight(n) {                                     // the pasted text
   return h + esc(t.slice(at));
 }
 function citelistBody(n) {
-  const ro = canWrite ? "" : " disabled", t = n.text || "", rd = clRead[t], papers = (run && run.papers) || [], b = clBusy[n.id];
+  const ro = canWrite ? "" : " disabled", t = n.text || "", rd = clRead[t], papers = (PAPERS || []), b = clBusy[n.id];
   const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
   if (t.trim() && rd === undefined) {                         // already read? (cached on the server; no call)
     clRead[t] = null;
@@ -3420,7 +3422,7 @@ function citelistBody(n) {
 }
 function citesBody(n) {
   const fw = (n.direction || "backward") === "backward" ? 0 : 1; loadCites(fw); const citeData = citeDataBy[fw];
-  const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [];
+  const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
   if (!citeData) return `<div class="lc muted">Reading references${fw ? " and citing works (OpenAlex)" : ""}…</div>`;
   if (citeData.failed) return `<div class="lc warn">Couldn't read the references.</div>`;
   const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
@@ -3446,7 +3448,7 @@ GATE_NOTE.search = "A title-and-abstract query (words, \"phrases\", AND, OR, NOT
 const searchChk = {}, searchRes = {}, searchBusy = {}, searchAdded = {};
 const searchKey = n => JSON.stringify([(n.query || "").trim(), n.sort || "relevance", +(n.topN || 25)]);
 function searchChkHtml(n) {
-  const q = (n.query || "").trim(), papers = (run && run.papers) || [], k = q + "|" + papers.length;
+  const q = (n.query || "").trim(), papers = (PAPERS || []), k = q + "|" + papers.length;
   if (!q) return `<span class="muted">Type a query to check it against this project's ${nPapers(papers.length)}.</span>`;
   const c = searchChk[k];
   if (c === undefined) { searchChk[k] = null; fetch("/api/search/check?q=" + encodeURIComponent(q)).then(r => r.json()).then(d => { searchChk[k] = d; const el = document.querySelector(`.node[data-id="${n.id}"] .qchk`); if (el) el.innerHTML = searchChkHtml(n); }).catch(() => { delete searchChk[k]; }); }
@@ -3456,7 +3458,7 @@ function searchChkHtml(n) {
   return `Hits <b>${c.hit.length} of ${papers.length}</b> papers in this project${miss.length ? `; misses ${miss.map(p => `<span title="${esc(p.title)}">P${num[p.id]}</span>`).join(", ")}` : ""}.`;
 }
 function searchBody(n) {
-  const ro = canWrite ? "" : " disabled", key = searchKey(n), r = searchRes[key], top = +(n.topN || 25), papers = (run && run.papers) || [];
+  const ro = canWrite ? "" : " disabled", key = searchKey(n), r = searchRes[key], top = +(n.topN || 25), papers = (PAPERS || []);
   const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
   if (r === undefined && (n.query || "").trim() && !searchBusy[key]) {           // a search already made with these settings (cached; no call)
     searchBusy[key] = "cache"; fetch("/api/search/run?cached=1&q=" + encodeURIComponent(n.query.trim()) + "&sort=" + (n.sort || "relevance") + "&n=" + top)
@@ -3475,7 +3477,7 @@ function searchBody(n) {
 }
 const MANUAL_KINDS = ["yes/no", "choice", "text", "full text"];
 function manualQueue(n) {        // papers that reach this Manual node: waiting (no answer yet) and answered
-  const papers = (run && run.papers) || [], got = p => ansOf(n.id, p.id), mine = manualAns[n.id] || {};
+  const papers = (PAPERS || []), got = p => ansOf(n.id, p.id), mine = manualAns[n.id] || {};
   const pending = p => { const a = got(p); return !a || a.status === "converting" || a.status === "failed" || (mine[p.id] && mine[p.id].status === "converting"); };
   const k = orderOf(n), sc = {}, I = sets().inOf(n.id), byId = new Map(papers.map(p => [p.id, p]));
   const here = [...I.ids].filter(id => !rowOf(I.type, id)).sort(itemOrder(I.type)).map(id => byId.get(id) || { id, title: itemTitle(id, I.type) });   // what reaches it
@@ -3529,7 +3531,7 @@ async function fetchArxiv(n, pids) {
 // abstract and authors, plus the page text: pdf_match.py); sure matches are picked for you, the rest wait for a pick.
 const BATCH = {};      // node id -> [{name, token, candidates, sure, pick, state, problem}]
 function batchHtml(n, q, num) {
-  const ro = canWrite ? "" : " disabled", rows = BATCH[n.id] || [], papers = (run && run.papers) || [];
+  const ro = canWrite ? "" : " disabled", rows = BATCH[n.id] || [], papers = (PAPERS || []);
   const waiting = new Set(q.waiting.map(p => p.id)), byId = Object.fromEntries(papers.map(p => [p.id, p]));
   const picked = rows.filter(r => r.pick && !r.state).map(r => r.pick), dup = new Set(picked.filter((x, i) => picked.indexOf(x) !== i));
   const opt = (p, sel) => `<option value="${p.id}"${p.id === sel ? " selected" : ""}>P${num(p.id)} ${esc(p.title.slice(0, 70))}${waiting.has(p.id) ? "" : p.fullText ? " (full text on file)" : " (not waiting here)"}</option>`;
@@ -3548,7 +3550,7 @@ function batchHtml(n, q, num) {
     ${rows.length ? `<div class="mrow">${go ? `<button class="mbtn yes" data-bgo${ro}${dup.size || matching ? " disabled" : ""}>Upload ${go} as picked</button>` : ""}<button class="mini" data-bclear>Clear list</button></div>` : ""}</div>`;
 }
 function manualHtml(n) {
-  const ro = canWrite ? "" : " disabled", k = mkind(n), q = manualQueue(n), papers = (run && run.papers) || [], ft = n.kind === "fulltext";
+  const ro = canWrite ? "" : " disabled", k = mkind(n), q = manualQueue(n), papers = (PAPERS || []), ft = n.kind === "fulltext";
   const num = pid => papers.findIndex(p => p.id === pid) + 1, board = n.view === "board" && canBoard(n);
   const iw = !ft && itemWire(n), U = iw ? boardCards(n).units : [], left = U.filter(u => !(cardAnswer(n, u) || {}).value).length;   // one card per item
   let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${ft ? "Full text" : "Manual"}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
@@ -3567,7 +3569,7 @@ function manualHtml(n) {
     ${itemWire(n) && !ft ? `<p class="warn full">One ${esc(nodeById(itemWire(n).from).target || "item")} at a time comes in here, not one paper: ${canBoard(n) ? "switch to the board (▦) to sort them" : "answer with yes/no or a choice and use the board (▦) to sort them"}. The queue below still lists papers.</p>` : ""}
     <div class="mq full">${ft ? arxivAllHtml(q) + batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
     ${q.waiting.map(p => `<div class="mitem${p.id === focusPaper ? " picked" : ""}"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}${paperLinks(p) ? ` <span class="plinks">${paperLinks(p)}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
-      ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!((run && run.papers) || []).length ? "This project has no papers yet." : wires().some(e => e.to === n.id && !isOrderWire(e)) ? "No paper is waiting here. Papers arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every paper comes here, and each has an answer." : "No paper is waiting here."}</p>`}
+      ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!((PAPERS || [])).length ? "This project has no papers yet." : wires().some(e => e.to === n.id && !isOrderWire(e)) ? "No paper is waiting here. Papers arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every paper comes here, and each has an answer." : "No paper is waiting here."}</p>`}
     ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = ansOf(n.id, p.id) || {};
       return `<div class="mitem done"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}</div><div class="mrow"><b>${esc(a.onFile ? "full text on file" : a.value === "got" ? "full text uploaded" : a.value === "cannot" ? "can't get it" : a.value)}</b>${a.note ? ` · ${esc(a.note)}` : ""}<span class="sp"></span>${a.onFile ? "" : `<button class="mini" data-mundo="${p.id}"${ro}>Undo</button>`}</div></div>`; }).join("")}</details>` : ""}
     </div>
@@ -3634,7 +3636,7 @@ function itemsOn(e, b) {          // the parts of b this wire carries (through i
   const W = sets().out(thru(e)); return [...W.ids].filter(x => biggerOf(W.type, x) === b).map(x => ({ ...(itemOf(x) || {}), id: x, from: linkFrom(x) }));
 }
 function boardCards(n) {     // the board's cards: papers, or one per item (id = the item's id in the store)
-  const papers = (run && run.papers) || [], mine = manualAns[n.id] || {}, e = itemWire(n);
+  const papers = (PAPERS || []), mine = manualAns[n.id] || {}, e = itemWire(n);
   const ss = e && nodeById(e.from);
   const rws = e && rowsOnWire(e);
   if (rws) {                  // a Sheet's own rows (straight in, or through Filters): a card per row, named by the wired column (else the first); answers kept under the Sheet's id
@@ -3916,9 +3918,8 @@ async function saveManual(quiet) {     // nodes with terms: as statements (syncA
 }
 function remerge() {             // results = the run's answers, plus yours from Manual nodes
   setsStale();
-  if (!runRaw) { run = null; return; }
-  const { results, ...rest } = runRaw; run = rest;     // answers are read per item: ansOf(), resOf()
-  AN = buildAnswers(); ANBY = null;
+  if (!flow) return;
+  AN = buildAnswers(); ANBY = null;     // answers are read per item: ansOf(), resOf()
 }
 function bindManual(el, n) {
   const mv = el.querySelector("[data-mview]");
@@ -3937,7 +3938,7 @@ function bindManual(el, n) {
   const put = (pid, entry) => {
     manualAns[n.id] = manualAns[n.id] || {}; const before = manualAns[n.id][pid];
     manualAns[n.id][pid] = { ...entry, at: now(), by: window.FLOWM_USER || "me" }; remerge(); render(); saveManual(true);
-    const left = manualQueue(n).waiting.length, num = ((run && run.papers) || []).findIndex(p => p.id === pid) + 1;
+    const left = manualQueue(n).waiting.length, num = ((PAPERS || [])).findIndex(p => p.id === pid) + 1;
     const v = String(entry.value || ""); const shown = v.length > 40 ? v.slice(0, 40) + "…" : v;
     setStatusAct(`P${num} → ${shown} at ${n.code || "Manual"} · ${left ? left + " left" : "none left"} · tap to undo`, () => {
       const cur = manualAns[n.id] || {}; if (before) cur[pid] = before; else delete cur[pid]; manualAns[n.id] = cur;
@@ -3994,7 +3995,7 @@ function bindManual(el, n) {
 const sheetOwn = n => !!n && n.kind === "sheet" && !wires().some(e => e.to === n.id && !isOrderWire(e));   // nothing wired in: rows you make, not papers
 function rowFeed(n) { return wires().find(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e) && edgeGrain(e)[0] === "sheet") || null; }   // rows or pairs wired in
 const sheetRows = n => rowFeed(n) ? ((feedOn(rowFeed(n)) || {}).units || []).map((u, i) => ({ key: u.key, tag: `R${i + 1}`, title: u.name, u })) : sheetOwn(n) ? (n.rows || []).map((r, i) => ({ key: r.id, tag: `R${i + 1}`, title: "" }))
-  : ((run && run.papers) || []).map((p, i) => ({ key: p.id, tag: `P${i + 1}`, title: p.title, pid: p.id })).filter(r => reachedFor(r.key).has(n.id));
+  : ((PAPERS || [])).map((p, i) => ({ key: p.id, tag: `P${i + 1}`, title: p.title, pid: p.id })).filter(r => reachedFor(r.key).has(n.id));
 function sheetHtml(n) {
   const ro = canWrite ? "" : " disabled", cols = n.columns || [], ans = manualAns[n.id] || {}, rows = sheetRows(n);
   const wired = wires().some(e => e.to === n.id && !isOrderWire(e));
@@ -4014,7 +4015,7 @@ function sheetHtml(n) {
     <div class="shnote">${rows.length} ${rows.length === 1 ? "row" : "rows"} (${fed ? `the ${fed.of === "pair" ? "pairs" : "rows"} wired in from ${esc((nodeById(feed.from) || {}).code || "")}` : wired ? "the papers that reach it" : "yours: nothing is wired in, so it lists no papers"}) · ${cols.length} ${cols.length === 1 ? "column" : "columns"}, each a port${cols.length ? ", plus rows (whole rows)" : ""}${ins.length ? ` · ${ins.length} wired in (read-only)` : ""}</div>
     ${hidden.length ? `<div class="shhid"><span class="muted">Hidden:</span> ${hidden.map(([k, l]) => `<button class="mini" data-colunhide="${esc(k)}"${ro} title="Show this column again">${esc(l)} ↺</button>`).join("")}${hidden.length > 1 ? `<button class="mini" data-colunhide=""${ro} title="Show every hidden column">show all</button>` : ""}</div>` : ""}
     <div class="bd shbd">`;
-  if (wired && !fed && (!run || !run.papers || !run.papers.length)) h += `<div class="shempty">No papers yet.</div>`;
+  if (wired && !fed && (!PAPERS || !PAPERS.length)) h += `<div class="shempty">No papers yet.</div>`;
   else {
     const ks = ["pp", ...ins.map(x => "in:" + wireKey(x.e)), ...srcCols.map(l => "src:" + l), ...cols.map(c => c.id)], cw = k => colWidth(n, k);
     const rz = k => `<span class="colrz" data-colrz="${esc(k)}" title="Drag to resize this column; double-click for its usual width"></span>`;
@@ -4210,7 +4211,7 @@ function matchSave(n, pid, L) {
   remerge(); saveManual(true); render();
 }
 function matchHtml(n) {
-  const ro = canWrite ? "" : " disabled", src = matchSource(n), w = matchWires(n), papers = (run && run.papers) || [];
+  const ro = canWrite ? "" : " disabled", src = matchSource(n), w = matchWires(n), papers = (PAPERS || []);
   let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS.match}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
     <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
@@ -4322,9 +4323,9 @@ function nodeHtml(n) {
   h += `<label class="f full${(n.open || "").trim() ? " open" : ""}"><span>Open question</span>${ta("open", n.open, "none")}</label>`;
   h += `<label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label>`;
   const shown = openChip[n.id] === undefined ? focusPaper : openChip[n.id];   // zoomed in, the selected paper's detail opens
-  if (run && run.papers && shown) h += detailFor(n, shown);
+  if (PAPERS && shown) h += detailFor(n, shown);
   h += `</div>`;
-  if (run && run.papers) { const cu = chipItems(n); h += `<div class="res"><span class="lbl">Test run · ${cu.list.length} ${cu.list.length === 1 ? "item" : "items"}</span>${cu.list.map(([id, ok]) => chipFor(n, id, ok, cu.t)).join("")}</div>`; }
+  if (PAPERS) { const cu = chipItems(n); h += `<div class="res"><span class="lbl">Test run · ${cu.list.length} ${cu.list.length === 1 ? "item" : "items"}</span>${cu.list.map(([id, ok]) => chipFor(n, id, ok, cu.t)).join("")}</div>`; }
   h += `<div class="ports">${portsOf(n).map(p => `<span class="port ${p.cls}${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="${p.any ? "Fires if any answer is " + esc(p.label) + ". " : ""}Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("") || `<span class="muted">add options to get ports</span>`}</div>`;
   return h;
 }
@@ -4332,7 +4333,7 @@ function render() {
   setsStale();
   const SCROLL_KEEP = ".node .bd, .node .lim-list, .node .mq, .node textarea";
   if (!flow) return;
-  if (runRaw) remerge();
+  remerge();
   const af = document.activeElement, keepNode = af && af.closest && af.closest(".node.sheet");
   const keep = keepNode && (af.dataset.cell || af.dataset.colname) ? { node: keepNode.dataset.id, sel: af.dataset.cell ? `[data-cell="${af.dataset.cell}"]` : `[data-colname="${af.dataset.colname}"]`,
     v: af.value, a: af.selectionStart, b: af.selectionEnd, cell: af.dataset.cell } : null;
@@ -4340,14 +4341,14 @@ function render() {
   document.querySelectorAll(SCROLL_KEEP).forEach(x => { if (x.scrollTop || x.scrollLeft) { const nd = x.closest(".node[data-id]"); if (nd) scrolls.push({ id: nd.dataset.id, i: [...nd.querySelectorAll(SCROLL_KEEP)].indexOf(x), t: x.scrollTop, l: x.scrollLeft }); } });
   const box = $("items"); box.innerHTML = "";
   $("empty").hidden = !!flow.nodes.length; if (!flow.nodes.length) $("empty").firstElementChild.textContent = "No questions yet. Add one with the buttons above.";
-  const papers = (run && run.papers) || [];
-  if (focusPaper && run && run.papers && !papers.some(p => p.id === focusPaper)) focusPaper = "";   // only once results are in
+  const papers = (PAPERS || []);
+  if (focusPaper && PAPERS && !papers.some(p => p.id === focusPaper)) focusPaper = "";   // only once results are in
   cv.classList.toggle("focusing", !!focusPaper);
   const focusReached = focusPaper ? reachedFor(focusPaper) : null;
   for (const n of flow.nodes) {
     if (hiddenNode(n)) continue;
     const el = document.createElement("div");
-    const edited = ASKED_WITH[n.kind] ? staleAnswers(n) > 0 : run && n.editedAt && run.ranAt && tms(n.editedAt) > tms(run.ranAt);
+    const edited = ASKED_WITH[n.kind] ? staleAnswers(n) > 0 : n.editedAt && runLog.ranAt && tms(n.editedAt) > tms(runLog.ranAt);
     if (focusReached && !focusReached.has(n.id)) el.classList.add("dim");
     el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "route" ? "route" : n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : n.kind === "embed" ? " embed" : n.kind === "dendro" ? " dendro" : n.kind === "oadata" ? " oadata" : n.kind === "plot" ? " plot" : n.kind === "limit" ? " limit" : n.kind === "filter" ? " limit filter" : n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" || isItemSrc(n) ? " limit sets" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
     el.dataset.id = n.id; el.style.left = n.x + "px"; el.style.top = n.y + "px";
@@ -4661,21 +4662,21 @@ function planHtml() {             // what a run asks, in how many calls, and its
 }
 function runPanel() {              // the HUD's Runs panel: the papers (pick one to show on the cards, run one), runs, cost
   const el = $("runPanel");
-  const ranAt = pid => (run && run.paperRanAt && run.paperRanAt[pid]) || (run && run.ranAt) || "";
+  const ranAt = pid => (runLog.itemRanAt || {})[pid] || runLog.ranAt || "";
   const queuedFor = pid => window.LOCAL_MODE ? runQueue().some(r => r.papers === "all" || (r.papers || []).includes(pid))
     : request && tms(request.at) > tms(ranAt(pid)) && (request.papers === "all" || (request.papers || []).includes(pid));
   const lastEdit = flow.nodes.reduce((m, n) => Math.max(m, tms(n.editedAt)), 0);
   const t = s => s ? new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never";
-  const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [];
+  const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
   el.innerHTML = `<div class="rp-hd"><h3>Papers and runs</h3><span class="sp"></span><button class="mini primary" data-run="all"${ro}${papers.length ? "" : " disabled"}>Run all</button><button class="mini" data-rpclose aria-label="Close">✕</button></div>
     ${papers.length ? `<ol>${papers.map(p => `<li data-pick="${p.id}" class="${p.id === focusPaper ? "picked" : ""}" title="Show this paper's results on the cards"><div class="row" style="justify-content:space-between"><span style="min-width:0">${esc(p.title)} <span class="muted">· ${p.fullText ? "full text" : "abstract only"}</span></span>
         <button class="mini" data-run="${p.id}"${ro}>${queuedFor(p.id) ? "Queued" : "Run"}</button></div>
         <span class="num muted">run ${t(ranAt(p.id))}${lastEdit > tms(ranAt(p.id)) ? ` · <span style="color: var(--warn)">edited since its run</span>` : ""}</span></li>`).join("")}</ol>
-      ${run.ranAt ? `<p class="num muted">Last run ${t(run.ranAt)} · ${run.lastCalls ?? run.calls} calls · $${(run.lastCost ?? run.cost).toFixed(4)}</p>` : `<p class="muted">No test run yet.</p>`}` : `<p class="muted">No papers yet.</p>`}
+      ${runLog.ranAt ? `<p class="num muted">Last run ${t(runLog.ranAt)} · ${runLog.lastCalls ?? runLog.calls} calls · $${(runLog.lastCost ?? runLog.cost ?? 0).toFixed(4)}</p>` : `<p class="muted">No test run yet.</p>`}` : `<p class="muted">No papers yet.</p>`}
     ${window.LOCAL_MODE && runStatus && runStatus.state === "running" ? `<p><b>Running on this machine</b> (${runStatus.papers === "all" ? "all papers" : nPapers((runStatus.papers || []).length)}), started ${t(runStatus.startedAt)}. Results appear on the cards as each paper finishes.</p>`
       : window.LOCAL_MODE && runStatus && runStatus.state === "failed" ? `<p style="color: var(--warn)"><b>The last run failed:</b> ${esc((runStatus.log || []).join(" "))}</p>`
       : window.LOCAL_MODE && runQueue().length ? `<p><b>Queued:</b> ${runQueue().map(r => esc(runWhat(r))).join("; ")}${runStatus.runningElsewhere ? ` <span class="muted">(after the run going in ${esc(runStatus.runningElsewhere)})</span>` : ""}</p>`
-      : !window.LOCAL_MODE && request && run && tms(request.at) > tms(run.ranAt) ? `<p><b>Run queued</b> (${request.papers === "all" ? "all papers" : nPapers((request.papers || []).length)}) at ${t(request.at)}. ${window.LOCAL_MODE ? "Starting on this machine…" : "Tell Claude “run” in the chat; results appear on the nodes."}</p>` : ""}
+      : !window.LOCAL_MODE && request && runLog.ranAt && tms(request.at) > tms(runLog.ranAt) ? `<p><b>Run queued</b> (${request.papers === "all" ? "all papers" : nPapers((request.papers || []).length)}) at ${t(request.at)}. ${window.LOCAL_MODE ? "Starting on this machine…" : "Tell Claude “run” in the chat; results appear on the nodes."}</p>` : ""}
     ${planHtml()}
     <p class="muted">Tap a result chip on any node to see the answer and its passages. Dashed chips: a gate before that node failed for that paper. Rewiring and thresholds apply to the stored answers at once; a run only asks questions whose wording changed or that were never asked.</p>`;
   el.querySelector("[data-rpclose]").onclick = () => showRuns(false);
@@ -4683,7 +4684,7 @@ function runPanel() {              // the HUD's Runs panel: the papers (pick one
   el.querySelectorAll("[data-run]").forEach(b => b.onclick = async () => {
     if (dirty) await save();
     const pid = b.dataset.run;
-    const pending = !window.LOCAL_MODE && request && run && tms(request.at) > tms(run.ranAt) && request.papers !== "all" ? (request.papers || []) : [];   // here each Run is its own queued run
+    const pending = !window.LOCAL_MODE && request && runLog.ranAt && tms(request.at) > tms(runLog.ranAt) && request.papers !== "all" ? (request.papers || []) : [];   // here each Run is its own queued run
     if (window.LOCAL_MODE && await startPlan(pid === "all" ? "all" : [pid], null)) return;
     request = { at: now(), flowUpdated: flow.updated, papers: pid === "all" ? "all" : [...new Set([...pending, pid])] }; render();
     try { await refs.req.set(request); setStatus("Run queued"); } catch (e) { setStatus("Couldn't queue the run (" + (e && e.code) + ")", true); }
@@ -4910,7 +4911,7 @@ const ansPick = e => e ? { value: e.value ?? null, status: e.status ?? null } : 
 function answerDiffs(n, P, t) {                // their Manual answers, for papers both projects have, that differ from ours
   if (!isManual(n)) return [];
   const mine = manualAns[n.id] || {}, th = P.answers[t.id] || {};
-  return ((run && run.papers) || []).filter(p => P.papers.has(p.id) && th[p.id] && stable(ansPick(th[p.id])) !== stable(ansPick(mine[p.id])))
+  return ((PAPERS || [])).filter(p => P.papers.has(p.id) && th[p.id] && stable(ansPick(th[p.id])) !== stable(ansPick(mine[p.id])))
     .map(p => ({ pid: p.id, here: mine[p.id], there: th[p.id] }));
 }
 function linkState(n) {
@@ -4957,7 +4958,7 @@ function openLink(id) {
   else if (ls.s === "loading") b = `<p class="muted">Loading the other projects…</p>`;
   else if (ls.s === "ok") {
     const mine = settingsOf(n), base = settingsOf(n.link.base);
-    const pn = pid => { const i = run.papers.findIndex(p => p.id === pid); return "P" + (i + 1) + " " + (run.papers[i].title || "").slice(0, 60); };
+    const pn = pid => { const i = PAPERS.findIndex(p => p.id === pid); return "P" + (i + 1) + " " + (PAPERS[i].title || "").slice(0, 60); };
     b += ls.peers.map((x, i) => {
       const th = settingsOf(x.t), code = x.t.code || x.t.id, both = x.set === "both", kept = !x.dot && (x.set === "theirs" || both);
       let h = `<div class="lpeer"><p><b>${esc(code)}</b> in <b>${esc(x.p)}</b>: ${x.set === "same" ? "same settings" : x.set === "theirs" ? (kept ? "changed there (you kept yours)" : "changed there") : x.set === "mine" ? "you changed this copy; it sees a dot" : x.set === "behind" ? "has an older version (it hasn't taken the latest change yet)" : (kept ? "changed in both (you kept yours)" : "changed here and there")}.</p>`;
@@ -5089,7 +5090,7 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
 (async () => {
   db = await window.claude?.use?.("db");
   if (!db) { $("empty").firstElementChild.textContent = "Can't reach the FlowM server."; setStatus("Not connected", true); return; }
-  refs.flow = db.doc(FLOW_DOC); refs.run = db.doc(RUN_DOC); refs.req = db.doc(REQ_DOC);
+  refs.flow = db.doc(FLOW_DOC); refs.log = db.doc(LOG_DOC); refs.changed = db.doc(CHANGED_DOC); refs.req = db.doc(REQ_DOC);
   const timer = setTimeout(() => setStatus(flow ? "May be out of date: the store isn't answering" : "Can't reach the saved flow yet", true), 10000);
   let first = true;
   window.onFlowSnap = s => {
@@ -5105,12 +5106,14 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     if (s.metadata.fromCache) setStatus("Loaded from this device; checking for newer changes…");
     else setStatus(d ? "Last saved " + new Date(d.updated || Date.now()).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Nothing saved yet");
     if (window.LOCAL_MODE && !syncing && !answerChanges().length) { reproject(); remerge(); }   // terms may have come with it
-    render(); loadPeers(); loadStatements();
+    loadPapers(); loadStatements(); render(); loadPeers();
     if (first) { first = false; requestAnimationFrame(fit); }
     if (pendingAdds) { const a = pendingAdds; pendingAdds = null; window.applyAdditions(a); }
   };
   refs.flow.onSnapshot(s => onFlowSnap(s), e => { clearTimeout(timer); setStatus("Lost the connection (" + e.code + "); reload to reconnect", true); });
-  refs.run.onSnapshot(s => { const again = runRaw !== null; runRaw = s.exists ? s.data() : null; if (again) { storeFresh(); loadStatements(); } remerge(); if (flow) render(); }, () => {});
+  refs.log.onSnapshot(s => { runLog = (s.exists && s.data()) || {}; if (flow && !busy) render(); }, () => {});   // when the last run was, what it cost
+  let changedSeen = null;          // store/changed: a run, an upload or another device wrote to the store; read it again
+  refs.changed.onSnapshot(s => { const at = s.exists ? (s.data() || {}).at : ""; if (changedSeen !== null && at !== changedSeen) { storeFresh(); loadStatements(); loadPapers(); } changedSeen = at; }, () => {});
   refs.man = db.doc("manual/answers");
   refs.man.onSnapshot(s => { manualJson = (s.exists && s.data()) || {}; if (window.LOCAL_MODE) reproject(); else manualAns = manualJson; remerge(); if (flow && !busy) render(); }, () => {});
   refs.req.onSnapshot(s => { request = s.exists ? s.data() : null; if (flow) render(); }, () => {});

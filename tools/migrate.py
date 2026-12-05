@@ -23,6 +23,9 @@ The flow gets each node's Trunky ids in `terms` (a field linked copies don't com
 columns: {column id: attr}, component, rows: {row key: item}}. A key that is already a UUID is the item itself.
 Full text answers (PDFs on file) stay in manual/answers until the papers library moves (step 7).
 
+`run-log` starts each project's runs/log from runs/latest (when the last run was, its calls and cost, when each paper
+was last asked), so the totals carry on; runs/latest itself is left in place, unread.
+
 `name-calls` gives every call that has no theName one, as calls.py names new calls ("aCoPresenceMeasure N17.3":
 multiplicity, what the values are, node code.call number in the order the node's calls were made). A call several
 nodes share is named after the first of them.
@@ -255,7 +258,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -275,6 +278,8 @@ def main():
         return check_results(a, store, vocab)
     if a.cmd == "name-calls":
         return name_calls(a, store, vocab)
+    if a.cmd == "run-log":
+        return run_log(a, store)
     if a.write:
         out, said = vocab.plan()
         if out:
@@ -311,6 +316,24 @@ def main():
                 if isinstance(n.get("link"), dict) and isinstance(n["link"].get("base"), dict):
                     n["link"]["base"]["terms"] = terms[n["id"]]     # agreed with its copies: they have the same terms
         tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(raw, indent=1)); os.replace(tmp, f)
+
+
+def run_log(a, store):
+    """runs/log from runs/latest, for projects that don't have one yet (see the module notes)."""
+    from flowm import config
+    for p in store.projects():
+        if a.project and p["name"] != a.project:
+            continue
+        pdir = config.PROJECTS / p["name"]
+        if (pdir / "docs" / "runs__log.json").exists():
+            print(f"{p['name']}: has a run log"); continue
+        lat = doc(pdir, "runs/latest") or {}
+        log = {k: lat[k] for k in ("ranAt", "lastCalls", "lastCost", "calls", "cost") if k in lat}
+        log["itemRanAt"] = dict(lat.get("paperRanAt") or {})
+        print(f"{p['name']}: {log.get('calls', 0)} calls, ${log.get('cost', 0)}, {len(log['itemRanAt'])} items")
+        if a.write:
+            f = pdir / "docs" / "runs__log.json"; tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps(log, indent=1)); os.replace(tmp, f)   # as flowm/execute.py writes it
 
 
 def name_calls(a, store, vocab):

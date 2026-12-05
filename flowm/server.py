@@ -8,7 +8,9 @@ began life as a claude.ai artifact). Documents are JSON files in data/projects/<
     manual/answers    your answers at Manual nodes: {node: {paper: {...}}}  (written by the page)
     runs/request      a run request; starts a run                       (written by the page)
     runs/status       the current or last run and the queue             (written by the server)
-    runs/latest       papers, Pairs/Fill/Embed results, cost             (written by flowm/execute.py)
+    runs/log          when the last run was, its calls and cost; when each item was last asked  (written by flowm/execute.py)
+    store/changed     a signal: statements or a paper's files changed, read them again  (written by the server)
+The papers (GET /api/papers) and everything said about them (GET /api/statements) are read from the store, not a doc.
 Every request names its project with ?project=<name> (the page adds it); the plain address opens the project opened last (data/last-project), else the default; an unknown name gets a "No project" page.
 Runs go one round at a time across all projects (flowm/execute.py as a subprocess): the page plans each round. API keys
 stay on the server.
@@ -26,7 +28,8 @@ if __package__ in (None, ""):
 from . import answers, arxiv, config, fulltext, routes, store  # noqa: E402
 
 FLOW = "flows/flow"
-ALLOWED = {FLOW, "flows/additions", "runs/latest", "runs/request", "runs/status", "runs/plan", "manual/answers"}
+ALLOWED = {FLOW, "flows/additions", "runs/request", "runs/status", "runs/plan", "runs/log", "store/changed", "manual/answers"}
+SERVER_ONLY = ("runs/status", "runs/log", "store/changed")   # written by the server and the executor only
 LOCK = threading.Lock()
 RUNS = queue.Queue()
 PENDING = []          # requested runs not started yet, oldest first (shown on the page; removable while waiting)
@@ -63,20 +66,39 @@ def write_doc(path, data, project):
 
 
 def paper_entry(p):
-    """A paper as the page's paper list shows it (runs/latest "papers")."""
+    """A paper as the papers library shows it (GET /api/papers): what the store says, and which files it has."""
     pdf = config.PDFS / f"{p['id']}.pdf"
     return {"id": p["id"], "title": p["title"], "abstract": p.get("abstract", ""), "pdf": f"/pdf/{p['id']}" if pdf.exists() else None,
             "fullText": fulltext.has(p["id"]), "doi": p.get("doi", ""), "openalex": (p.get("openalex") or [""])[0],
             "arxiv": arxiv.arxiv_id(p)}
 
 
-def refresh_papers(project):
-    """Rewrite runs/latest's paper list from the store (after papers are added, a PDF uploaded, text converted).
-    Call with LOCK held."""
-    cur = read_doc("runs/latest", project)
-    d = cur["data"] if cur["exists"] else {"results": {}, "reached": {}, "paperRanAt": {}}
-    d["papers"] = [paper_entry(p) for p in store.project_papers(project)]
-    write_doc("runs/latest", d, project)
+def store_changed(project):
+    """Tell open pages that statements or a paper's files changed (store/changed): they read statements and the paper
+    list again. A signal only: what changed is in the store and on disk. Call with LOCK held."""
+    write_doc("store/changed", {"at": now(), "version": store.version()}, project)
+
+
+def embed_sim(project, body):
+    """An Embed node's similarity doc for the items it reads now ({node, units: [{id, text | source}]}): each text's
+    vector from the cache (flowm/embed.py, by model and text); a text not embedded yet is left out (a run embeds it).
+    Nothing is stored."""
+    from . import embed as E, runner as R
+    fl = read_doc(FLOW, project)["data"] or {}
+    n = next((x for x in fl.get("nodes", []) if x["id"] == body.get("node") and x["kind"] == "embed"), None)
+    if not n:
+        return {"error": "No such Embed node."}
+    model, papers, units, label = config.model_of(n), {p["id"]: p for p in store.project_papers(project)}, [], body.get("label")
+    for u in body.get("units") or []:
+        if u.get("source"):
+            p = papers.get(u.get("id"))
+            t = R.text_of(p, u["source"])[0] if p else ""
+        else:
+            t = str(u.get("text") or "")
+        if t.strip():
+            units.append({"id": u.get("id"), "h": E.key(t), **({"label": u["label"]} if u.get("label") else {})})
+    doc = E.similarity(model, units, label)
+    return {**doc, "node": n["id"], "asked": len(body.get("units") or [])}
 
 
 def publish_status(project=None, **fields):
@@ -178,6 +200,7 @@ def runner():
         except Exception:
             state, tail = "failed", traceback.format_exc().splitlines()[-3:]
         with LOCK:
+            store_changed(pr)                          # the round wrote answers: pages read the store again
             publish_status(pr, state=state, papers=papers, nodes=only, startedAt=started, requestedAt=req.get("at"), finishedAt=now(), log=tail,
                            **rnd, **({"done": done} if done else {}))
 
@@ -207,7 +230,7 @@ def convert(pdf, node, paper, project, by="upload"):
     except Exception as e:
         ok, msg = False, [str(e)]
     with LOCK:
-        refresh_papers(project)
+        store_changed(project)
     set_manual(node, paper, {"value": "got", "status": "ready" if ok else "failed", "file": pdf.name, "at": now(), "by": by,
                              **({} if ok else {"problem": msg[0][:300]})}, project)
 
@@ -337,8 +360,6 @@ class Handler(BaseHTTPRequestHandler):
             if not path:
                 return self.send(404, '{"error": "unknown document"}')
             with LOCK:
-                if path == "runs/latest" and not doc_file(path, pr).exists():
-                    refresh_papers(pr)                 # a new project: its paper list, before any run
                 return self.send(200, json.dumps(read_doc(path, pr)))
         if u.path == "/api/statements":                # the statements the page reads (store.project_statements)
             v = store.version()
@@ -346,34 +367,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps({"same": True, "version": v}))
             meta = store.project(pr) or {}
             return self.send(200, json.dumps({"version": v, "set": meta.get("set"), "statements": store.project_statements(pr)}))
-        if u.path == "/api/embeddings":                # an Embed node's similarity doc, written by the runner
-            nid = self.arg("node")
-            f = project_dir(pr) / "docs" / f"embeddings__{nid}.json"
-            if not re.fullmatch(r"[A-Za-z0-9_-]+", nid or "") or not f.exists():
-                return self.send(404, '{"error": "no embeddings for that node yet"}')
-            return self.send(200, f.read_text())
+        if u.path == "/api/papers":                    # the papers library: the project's papers and their files
+            return self.send(200, json.dumps([paper_entry(p) for p in store.project_papers(pr)]))
         if u.path == "/api/oadata":                    # an OpenAlex data node's values, as last fetched
             nid = self.arg("node")
             f = project_dir(pr) / "docs" / f"oadata__{nid}.json"
             if not re.fullmatch(r"[A-Za-z0-9_-]+", nid or "") or not f.exists():
                 return self.send(200, '{"papers": null}')
             return self.send(200, f.read_text())
-        if u.path == "/api/dendro":                    # a Dendrogram node's tree, from the Embed node wired into it
-            from . import dendro
-            nid, fl = self.arg("node"), read_doc(FLOW, pr)["data"] or {}
-            kinds = {n["id"]: n["kind"] for n in fl.get("nodes", [])}
-            src = next((e["from"] for e in routes.through(fl.get("nodes", []), fl.get("edges", [])) if e["to"] == nid and kinds.get(e["from"]) == "embed"), None)
-            if not src:
-                return self.send(200, '{"error": "Wire an Embed node into it."}')
-            f = project_dir(pr) / "docs" / f"embeddings__{src}.json"
-            if not f.exists():
-                return self.send(200, json.dumps({"embed": src, "error": "The Embed node hasn't run yet."}))
-            doc = json.loads(f.read_text())
-            try:
-                t = dendro.tree(doc, self.arg("method") or "average", self.arg("cut") or "none", self.arg("v"))
-            except ImportError:
-                t = {"error": "Drawing a tree needs scipy (pip install scipy)."}
-            return self.send(200, json.dumps({"embed": src, "units": doc.get("units", []), **t}))
         if u.path in ("/api/search/check", "/api/search/run"):    # OpenAlex Search node (Q#)
             from . import search_oa
             q = self.arg("q")
@@ -397,14 +398,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps({"project": other, "flow": {"nodes": (f["data"] or {}).get("nodes", [])},
                                               "answers": answers.project(f["data"], a["data"] or {}, store.current(), papers={x["id"] for x in store.project_papers(other)}),
                                               "papers": [x["id"] for x in store.project_papers(other)]}))
-        if u.path in ("/api/attrs", "/api/attr"):       # the papers' attributes in the store (Attribute node)
-            from . import attrs
-            if self.arg("src"):                        # wired from a multi-answer extraction: its items' attributes
-                ids = attrs.item_ids((read_doc("runs/latest", pr)["data"] or {}).get("results"), self.arg("src"), self.arg("port"))
-                al, values = attrs.load_items(ids)
-            else:
-                al, values = attrs.load(pr)
-            return self.send(200, json.dumps(al if u.path == "/api/attrs" else values.get(self.arg("id"), {})))
         if u.path == "/api/citers":                    # how many works cite one work (OpenAlex, paged; cached for the Citations node)
             wid = self.arg("id")
             if not (wid.startswith("W") and wid[1:].isdigit()):
@@ -456,6 +449,7 @@ class Handler(BaseHTTPRequestHandler):
         POST /api/upload?paper=&node=[&token=]   file a PDF under a paper (body, or a kept one by token); text it
         POST /api/oadata/fetch?node=         OpenAlex data node: every paper's citation count and dates, fetched fresh
         POST /api/arxiv?node= {papers: [ids]}  fetch those papers' PDFs from arXiv and text them (Full text node)
+        POST /api/embed/sim {node, units}, /api/dendro {node, units, method, cut, v}   Embed similarities, Dendrogram tree
         POST /api/attrs/of {ids}, /api/attr/of {ids, id}   Attribute node: the attributes of the items on its wire, one's values
         POST /api/statements {statements: [[attribute, entity, value, value_type] or [handle, ...]], note}   append to the
                                              project's set (one ProvenanceInfo for the batch); returns the handles"""
@@ -467,6 +461,20 @@ class Handler(BaseHTTPRequestHandler):
         pr = self.project()
         if not pr:
             return self.send(404, '{"error": "no such project"}')
+        if u.path in ("/api/embed/sim", "/api/dendro"):   # Embed: similarities of the items it reads, from the vector cache
+            try:                                       # {node, units: [{id, text | source}]} (+ method, cut, v: Dendrogram)
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except ValueError:
+                return self.send(400, '{"error": "send JSON"}')
+            doc = embed_sim(pr, body)
+            if u.path == "/api/embed/sim" or doc.get("error"):
+                return self.send(200, json.dumps(doc))
+            from . import dendro
+            try:
+                t = dendro.tree(doc, body.get("method") or "average", body.get("cut") or "none", body.get("v"))
+            except ImportError:
+                t = {"error": "Drawing a tree needs scipy (pip install scipy)."}
+            return self.send(200, json.dumps({"embed": body.get("node"), "units": doc.get("units", []), **t}))
         if u.path in ("/api/attrs/of", "/api/attr/of"):   # Attribute node: {ids} -> its list; {ids, id} -> one attribute's values
             from . import attrs
             try:
@@ -507,7 +515,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.send(502, json.dumps({"error": str(e)[:300]}))
             with LOCK:
-                refresh_papers(pr)
+                store_changed(pr)
             ps = store.project_papers(pr)
             pid = got["id"]
             p = next(x for x in ps if x["id"] == pid)
@@ -650,7 +658,7 @@ class Handler(BaseHTTPRequestHandler):
                                   {"id": "search1", "kind": "search", "code": "Q1", "title": "Find papers", "question": "", "query": "",
                                    "sort": "relevance", "topN": 25, "x": 0, "y": 260, "editedAt": stamp}]}
             write_doc("flows/flow", flow, name)
-            refresh_papers(name)
+            store_changed(name)
         return self.send(200, json.dumps({"ok": True, "project": name, "title": meta["title"]}))
 
     def write_statements(self, pr):
@@ -674,13 +682,15 @@ class Handler(BaseHTTPRequestHandler):
             rows.append(tuple(st))
         meta = store.project(pr) or {}
         handles = store.write(meta.get("set") or f"{pr}.csv", rows, note[:500])
+        with LOCK:
+            store_changed(pr)                          # other devices read the store again
         return self.send(200, json.dumps({"handles": handles, "version": store.version()}))
 
     def do_PUT(self):
         path, pr = self.doc_path(), self.project()
         if not pr:
             return self.send(404, '{"error": "no such project"}')
-        if not path or path in ("runs/latest", "runs/status"):     # results and status are written by the server only
+        if not path or path in SERVER_ONLY:            # status, the run log and the change signal: the server's own
             return self.send(403, '{"error": "read-only document"}')
         try:
             data = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -724,9 +734,6 @@ def main():
     a = ap.parse_args()
     if not store.projects():
         raise SystemExit(f"no projects in {config.PROJECTS}: see README (Projects)")
-    for name in project_names():               # paper lists as the store has them now (fields may have been added)
-        with LOCK:
-            refresh_papers(name)
     threading.Thread(target=runner, daemon=True).start()
     print(f"FlowM on http://{a.host}:{a.port}/  (data: {config.DATA})", flush=True)
     ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()

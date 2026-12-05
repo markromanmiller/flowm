@@ -74,6 +74,6 @@ rough, from OpenRouter's reported prices in late 2026.
 A node and a call are two things. A call is one exact way of asking: an extraction's instructions, model, input, item
 component, quote policy and item fields. When a run answers with text no earlier call of the node had, that's a new
 call; text an earlier call had reuses that call. Each fresh extraction answer is written to the project's set as
-Trunky statements (`flowm/calls.py`; see docs/data.md), and each item gets its own id, kept on the item in runs/latest.
+Trunky statements (`flowm/calls.py`; see docs/data.md), and each item gets its own id (a Trunky item).
 When a new call answers a paper, the earlier call's answer moves to the node's **old results** port. A question node
 whose answers were asked with other text than it has now says "answers from earlier text" until it's run again.

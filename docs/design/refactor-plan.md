@@ -326,6 +326,17 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   except the header line, which names the Attribute (V3) instead of N17. Snapshot: only Attribute menus and counts
   (now out of the items on their wire); planned runs make the same calls (0, 2, 9). Migration item:
   `tools/migrations/rollup-c3-path.json`.
+- **Stage 5a–5c: runs/latest goes.** The papers come from GET `/api/papers` (the store's papers and their files) into
+  `PAPERS`; the run log is `runs/log` (written by the executor: when, calls, cost, `itemRanAt` by item); `store/changed`
+  is the signal to read statements and papers again (after a round, an upload, a paper added, statements posted).
+  Answers come only from statements and Manual answers (runs/latest's results aren't read). Embed: a run's derive is
+  `{node, units: [{id, text | source}]}`, which only fills the vector cache; the card and Dendrogram ask
+  `/api/embed/sim` and `/api/dendro` with the items they read now, so nothing is stored and nothing is keyed by paper.
+  Asks lose `paper`; a paper's own text ("title + abstract", "full text") is read for the ask's entity. Pairs and
+  Fill derives are gone from the executor; the old `/api/attrs`, `/api/attr`, `/api/embeddings` are gone.
+  `migrate.py run-log` starts runs/log from runs/latest (left on disk, unread). Snapshot: only Embed and Dendrogram
+  cards (human-duplex: same similarities, now labeled by item, P14.4; ismar E1: nothing wired in, so nothing).
+  Planned runs make the same calls (0, 2, 9, and human-duplex 0; its Embed's 20 texts are all cached).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:

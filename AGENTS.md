@@ -38,7 +38,11 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
     PUT it; the server merges each item once (ids in `flow.applied`), so deleted nodes stay deleted.
   - `manual/answers`: `{node id: {paper id: {value, at, by, ...}}}`. Written by the page (and by uploads).
   - `runs/request`: writing it queues a run (`{at, papers: "all" | [ids], nodes?: [ids]}`).
-  - `runs/status`, `runs/latest`: written by the server/runner only (results, reached nodes, paper list, cost).
+  - `runs/status`, `runs/log`, `store/changed`: written by the server and executor only (the run and the queue; when
+    the last run was, its calls and cost, when each item was last asked; a signal that statements or a paper's files
+    changed, so pages read them again). Answers are statements (GET `/api/statements`); the papers come from GET
+    `/api/papers` (the store, plus which files each has). Embed similarities are worked out on request
+    (POST `/api/embed/sim`, `/api/dendro`) from the vector cache; nothing else about them is kept.
 - Every `/api/...` call carries `?project=<name>` (the page's fetch shim adds it).
 - Code paths under `!window.LOCAL_MODE` in flow.html are leftovers from the artifact version (no server; runs were
   requested in a chat). FlowM never takes them; they can be removed.

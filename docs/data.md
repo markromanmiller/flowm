@@ -74,5 +74,5 @@ call's answers in place. A field or item component with a name the store doesn't
 ## Project documents
 
 See AGENTS.md ("How the pieces talk") for `flows/flow`, `flows/additions`, `manual/answers`, `runs/request`,
-`runs/status` and `runs/latest`. A flow node is a JSON object with at least `id`, `kind`, `code`, `title`, `x`, `y`;
+`runs/status`, `runs/log` and `store/changed`. A flow node is a JSON object with at least `id`, `kind`, `code`, `title`, `x`, `y`;
 the other fields depend on the kind (look at the example flow, or `addNode()` in web/flow.html).

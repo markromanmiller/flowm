@@ -42,28 +42,6 @@ def listing(values, with_ids=False):
                   key=lambda x: (-x["papers"], x["name"].lower()))
 
 
-def load(project):
-    """(attrs, values) for the project's papers: values = {attr id: {paper id: [values]}}."""
-    values = values_of(p["id"] for p in store.project_papers(project))
-    return listing(values), values
-
-
-def item_ids(results, node, port):
-    """The ids of one extraction's items in a run's results: its current answers ("answered") or earlier calls' ("old")."""
-    out = []
-    for res in (results or {}).values():
-        a = (res or {}).get(node) or {}
-        its = a.get("items") or [] if port != "old" else [it for o in a.get("old") or [] for it in o.get("items") or []]
-        out += [it["id"] for it in its if it.get("id")]
-    return out
-
-
-def load_items(ids):
-    """(attrs, values) for items: values = {attr id: {item id: [values]}}."""
-    values = values_of(ids)
-    return listing(values, with_ids=True), values
-
-
 def of_items(ids):
     """The Attribute node's view of the items on its input wire (any items: papers, parts, rows): [{id, name, papers,
     items?}] most-covered first, "items" marking an attribute whose values are items."""

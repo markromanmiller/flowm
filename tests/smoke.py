@@ -35,11 +35,13 @@ def main():
         pr = get("/api/projects")
         check("projects listed", pr["projects"], pr)
         name = pr["default"]
-        run = get(f"/api/doc?path=runs/latest&project={name}")
-        check("paper list", run["data"] and run["data"]["papers"], run)
+        papers = get(f"/api/papers?project={name}")
+        check("paper list", papers, papers)
         flow = get(f"/api/doc?path=flows/flow&project={name}")["data"]
         check("flow has nodes", flow and flow["nodes"])
-        check("attributes", isinstance(get(f"/api/attrs?project={name}"), list))
+        post = lambda p, body: json.load(urllib.request.urlopen(urllib.request.Request(base + p, data=json.dumps(body).encode(),
+                                                                               headers={"Content-Type": "application/json"}, method="POST"), timeout=20))
+        check("attributes", isinstance(post(f"/api/attrs/of?project={name}", {"ids": [p["id"] for p in papers[:5]]}), list))
         check("citations (backward)", "refs" in get(f"/api/cites?forward=0&project={name}"))
         c = get(f"/api/search/check?project={name}&q=" + urllib.parse.quote('"augmented reality" OR AR'))
         check("search check", c.get("ok"), c)

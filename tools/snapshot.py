@@ -32,12 +32,12 @@ PROBE = r"""
 <script>
 (function () {
   const RULES = "@RULES@", t0 = Date.now();
-  const ready = () => typeof flow !== "undefined" && flow && flow.nodes && typeof run !== "undefined" && run && run.papers;
+  const ready = () => typeof flow !== "undefined" && flow && flow.nodes && typeof PAPERS !== "undefined" && PAPERS && (typeof stmts === "undefined" || stmts);
   const key = e => `${e.from}.${e.port || ""}>${e.to}${e.slot ? "#" + e.slot : ""}`;
   function go() {
     let out;
     try {
-      const papers = run.papers.map(p => p.id), nodes = {}, ws = {}, W = wires();
+      const papers = PAPERS.map(p => p.id), nodes = {}, ws = {}, W = wires();
       for (const n of flow.nodes) nodes[n.id] = { kind: n.kind, code: n.code || "", inactive: !!n.inactive, reached: [] };
       for (const e of W) {
         const k = key(e); ws[k] = { from: e.from, port: e.port || "", to: e.to, slot: e.slot || "", order: !!isOrderWire(e), fires: [] };
