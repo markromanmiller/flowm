@@ -488,6 +488,13 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
 
 ## After step 7 (not done yet)
 
+**What stays outside Trunky** (Mark, 2026-12-05): only (a) state that changes a lot and whose history isn't wanted
+(board card positions, layout, transient status like "converting"; may be tracked later), and (b) single very large
+blobs (PDFs, embeddings, GROBID text) kept elsewhere behind a bridge statement (`thePDFLocation`, a full-text location).
+Everything else, the papers library's data included, is statements. So the paper list (/api/papers), the Full text
+answers and the OpenAlex data node's doc move into Trunky. The Citation list's reading cache fits neither out: it stays
+for now (Mark didn't plan to change that code) but belongs in the optional entry below eventually.
+
 - **Optional, not planned: the Citation list's reading in Trunky** (Mark, 2026-12-05: not required; the reading cache is
   the library's own storage, `flowm/citelist.py` + `cache/citelist`, and Trunky is written only when a work is added). If
   it is ever wanted: the pasted text an item (`FlowMPastedText`, `thePastedText`; edits replace that statement, so old
