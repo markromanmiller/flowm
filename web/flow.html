@@ -706,10 +706,8 @@ function attrValsOf(n, id) {                     // values of n's attribute for 
   if (!attrVals[k] || (!(id in attrVals[k]) && attrAsked[k] === "pending")) return null;     // a new paper: loading until read again
   return attrVals[k][id] || [];
 }
-function attrValsFor(n, pid) {                   // values for one paper: its own, or one line per item it sends; null while loading
-  const w = attrItemWire(n); if (!w) return attrValsOf(n, pid);
-  const vs = itemsOn(w, pid).map(it => attrValsOf(n, it.id)); if (vs.some(v => v == null)) return null;
-  return vs.map(v => v.join(" · ") || "none");
+function attrValsFor(n, id) {     // an item's own values; null while loading (no roll-up: Follow up a ▹ carries parts' values)
+  return attrValsOf(n, id);
 }
 function attrBody(n) {
   const got = loadAttrs(n), w = attrItemWire(n), of = w ? attrItemSrc(n) : null;
@@ -1410,10 +1408,12 @@ function plotBody(n) {
   let h = `<div class="pl"><div class="pl-ctl"><label>x ${sel("px", xv && xv.id)}</label><label>y ${sel("py", yv && yv.id)}</label><label>color ${sel("pc", cv && cv.id, "none")}</label></div>
     <div class="pl-ctl"><label>Draw <select data-pk="geom"${ro}>${[["point", "points"], ["line", "points and lines"]].map(([k, l]) => `<option value="${k}"${(n.geom || "point") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
     <label>Labels <select data-pk="label"${ro}>${[["none", "none"], ["number", "number"], ["title", "short title"]].map(([k, l]) => `<option value="${k}"${(n.label || "none") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-    <label><input type="checkbox" data-pk="logX"${n.logX ? " checked" : ""}${ro}> log x</label><label><input type="checkbox" data-pk="logY"${n.logY ? " checked" : ""}${ro}> log y</label></div>`;
+    ${combineHtml(n, ro, "wire")}<label><input type="checkbox" data-pk="logX"${n.logX ? " checked" : ""}${ro}> log x</label><label><input type="checkbox" data-pk="logY"${n.logY ? " checked" : ""}${ro}> log y</label></div>`;
   if (V.length < 2) return h + `<div class="muted">Wire in at least two values (e.g. an OpenAlex data node's “first on arXiv” and “citations”).</div></div>`;
   const val = (v, p) => { if (!v) return null; const r = itemValue(v.e, v.src, p.id); return r.ok ? String(r.head).trim() : null; };
-  const PI = sets().inOf(n.id), rows = [...PI.ids].filter(id => !rowOf(PI.type, id)).sort(itemOrder(PI.type)).map(id => ({ id, tag: itemTag(id, PI.type), title: itemTitle(id, PI.type) }))     // each item on its input
+  const PI = sets().inOf(n.id), pwIds = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => sets().out(e).ids);
+  const pids = n.combine === "both" ? [...PI.ids].filter(id => pwIds.every(E => E.has(id))) : [...PI.ids];   // any wire's items, or every wire's
+  const rows = pids.filter(id => !rowOf(PI.type, id)).sort(itemOrder(PI.type)).map(id => ({ id, tag: itemTag(id, PI.type), title: itemTitle(id, PI.type) }))     // each item on its input
     .map(p => ({ p, x: val(xv, p), y: val(yv, p), c: cv ? val(cv, p) || "(none)" : "" })).filter(r => r.x != null && r.y != null && r.x !== "" && r.y !== "");
   if (!rows.length) return h + `<div class="muted">Nothing here has both ${esc(xv.name)} and ${esc(yv.name)} yet.</div></div>`;
   const W = 560, H = 340, L = 48, B = 34, T = 10, R = 14, pw = W - L - R, ph = H - T - B;
@@ -2132,9 +2132,10 @@ function embedUnits(n, p) {      // runner.py embed_units: {label, units: [{key,
     const body = it => String(it.text || "") + Object.entries(it).filter(([k, v]) => !["text", "quotes", "id", "call"].includes(k) && v != null && v !== "").map(([k, v]) => `\n${k}: ${v}`).join("");
     return { label: `${old ? "each old answer" : "each answer"} of ${src.code || src.id}`, units: itemsOn(e, p.id).map((it, i) => ({ key: it.id || `${p.id}:${i}`, label: String(it.text || "").slice(0, 300), text: body(it) })) }; }
   const a = ins.find(x => x.m.kind === "attr");
-  if (a) { const w = attrItemWire(a.m), v = attrValsFor(a.m, p.id); if (v == null) return null;
-    if (w) { const ex2 = attrItemSrc(a.m) || {};
-      return { label: `${attrLabel(a.m)} (${a.m.code || ""}) of each answer of ${ex2.code || ""}`, units: itemsOn(w, p.id).map((it, i) => ({ key: it.id || `${p.id}:${i}`, label: String(it.text || "").slice(0, 300), text: v[i] || "" })) }; }
+  if (a) { const w = attrItemWire(a.m);
+    if (w) { const ex2 = attrItemSrc(a.m) || {}, its = itemsOn(w, p.id), vs = its.map(it => attrValsOf(a.m, it.id)); if (vs.some(x => x == null)) return null;
+      return { label: `${attrLabel(a.m)} (${a.m.code || ""}) of each answer of ${ex2.code || ""}`, units: its.map((it, i) => ({ key: it.id || `${p.id}:${i}`, label: String(it.text || "").slice(0, 300), text: vs[i].join(" · ") || "none" })) }; }
+    const v = attrValsFor(a.m, p.id); if (v == null) return null;
     return { label: `${attrLabel(a.m)} (${a.m.code || ""})`, units: [{ key: p.id, text: v.join("\n") }] }; }
   const c = ins.find(x => x.m.kind === "concat");
   if (c) return { label: `concatenated ${c.m.code || c.m.id}`, units: [{ key: p.id, text: concatAskText(c.m, p.id) }] };
@@ -2144,7 +2145,7 @@ function askInput(n) {           // runner.py source_of: what a question reads
   const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m), jev = n.kind !== "extract";
   const c = ins.find(x => x.m.kind === "concat"); if (c) return { kind: "concat", m: c.m };
   const f = jev && ins.find(x => x.m.kind === "fill"); if (f) return { kind: "fill", m: f.m, e: f.e };
-  const a = ins.find(x => x.m.kind === "attr"); if (a) return jev && attrItemWire(a.m) ? { kind: "attritems", m: a.m } : { kind: "attr", m: a.m };
+  const a = ins.find(x => x.m.kind === "attr"); if (a) return attrItemWire(a.m) ? { kind: "attritems", m: a.m } : { kind: "attr", m: a.m };   // over parts: each part
   const it = jev && ins.find(x => x.m.kind === "extract" && x.m.multi && ["answered", "old"].includes(x.e.port));
   if (it) return { kind: it.e.port === "answered" ? "items" : "olditems", m: it.m, e: it.e };
   const mm = jev && ins.find(x => x.m.kind === "match" && matchSource(x.m));
@@ -2292,7 +2293,7 @@ let planDoc = null, planBusy = false;
 async function attrsReady(ids) { // Attribute values load as they're first asked for: wait for them (a few seconds at most)
   const as = ids.map(nodeById).filter(n => n && n.kind === "attr" && n.attribute);
   for (let i = 0; i < 50 && as.length; i++) {
-    let wait = false; for (const n of as) { loadAttrs(n); for (const p of (run && run.papers) || []) if (attrValsFor(n, p.id) == null) wait = true; }
+    let wait = false; for (const n of as) { loadAttrs(n); for (const id of sets().inOf(n.id).ids) if (attrValsOf(n, id) == null) wait = true; }
     if (!wait) return; await new Promise(r => setTimeout(r, 200));
   }
 }
@@ -2982,8 +2983,10 @@ function edgeValue(e, src, pid) {   // {ok, head, lines}: what a wire carries fo
     return { ok: true, head: String(it.theName || it.text || "item"), lines: f };
   }
   if (src.kind === "map") { const v = mapValuesFor(src, pid); return { ok: v.length > 0, head: v.join(", ") || "no match", lines: [] }; }
+  if (src.kind === "attr" && attrItemWire(src)) {   // a paper whose parts this wire carries: each part's value (a view, nothing rolls up)
+    const vs = itemsOn(e, pid).map(it => attrValsOf(src, it.id)); if (vs.some(v => v == null)) return { ok: false, head: "loading…", lines: [] };
+    const g = edgeGrain(e), ls = vs.map(v => v.join(" · ") || "none"); return { ok: ls.length > 0, head: ls.length ? `${ls.length} ${grainName(g[g.length - 1], ls.length)}` : "none", lines: ls }; }
   if (src.kind === "attr") { const v = attrValsFor(src, pid); if (v == null) return { ok: false, head: "loading…", lines: [] };
-    if (attrItemWire(src)) { const g = edgeGrain(e); return { ok: v.length > 0, head: v.length ? `${v.length} ${grainName(g[g.length - 1], v.length)}` : "none", lines: v }; }   // one value per item
     return { ok: v.length > 0, head: v.length ? v[0] : "none", lines: v.slice(1) }; }
   if (src.kind === "follow" && followUp(src)) { const vs = followVals(src, pid), g = typeGrain(wireType(followUp(src)));
     return { ok: vs.length > 0, head: vs.length ? `${vs.length} ${grainName(g[g.length - 1], vs.length)}` : "none", lines: vs }; }
@@ -3291,14 +3294,17 @@ function sortVals(src, vals) {
   const rank = v => [DIM_LATE.includes(v) ? 2 : v !== base(v) ? 1 : 0, ["Yes", "passes", ...ports].indexOf(base(v)) < 0 ? 99 : ["Yes", "passes", ...ports].indexOf(base(v)), v.toLowerCase()];
   return [...vals].sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0); });
 }
+function combineHtml(n, ro, what) {   // Cluster, Plot: the items of any input (union) or of every input (intersection)
+  return `<label class="combine">Items <select data-combine${ro}>${[["union", `in any ${what} (union)`], ["both", `in every ${what} (intersection)`]].map(([v, l]) => `<option value="${v}"${(n.combine || "union") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
+}
 function clusterBody(n) {
-  const ro = canWrite ? "" : " disabled", ds = clusterDims(n), U = new Map();
-  const T = typeOr(ds.map(d => sets().inOf(d.id).type));
-  ds.forEach(d => sets().inOf(d.id).ids.forEach(id => { if (!rowOf(T, id)) U.set(id, true); }));   // its items: everything its dimensions see
+  const ro = canWrite ? "" : " disabled", ds = clusterDims(n), U = new Map(), both = n.combine === "both";
+  const T = typeOr(ds.map(d => sets().inOf(d.id).type)), dsets = ds.map(d => sets().inOf(d.id).ids);
+  dsets.forEach(D => D.forEach(id => { if (!rowOf(T, id) && (!both || dsets.every(E => E.has(id)))) U.set(id, true); }));   // its items: what any dimension sees (or every one)
   const papers = [...U.keys()].sort(itemOrder(T)).map(id => ({ id, part: !!biggerOf(T, id), title: itemTitle(id, T), tag: itemTag(id, T) }));
   const cfg = ds.length ? `<div class="xcfg">${ds.map((d, i) => `<div class="xdim"><span class="xn">${nodeName(nodeById(d.id))}</span>
       <select data-xrole="${d.id}"${ro}>${[["row", "rows"], ["col", "columns"], ["facet", "facets"]].map(([v, l]) => `<option value="${v}"${d.role === v ? " selected" : ""}>${l}</option>`).join("")}</select>
-      <button class="mini" data-xup="${d.id}"${ro}${i ? "" : " disabled"} title="Earlier in the nesting">↑</button></div>`).join("")}</div>` : `<div class="muted xempty">Wire any nodes in (any port). Each becomes a row, column or facet.</div>`;
+      <button class="mini" data-xup="${d.id}"${ro}${i ? "" : " disabled"} title="Earlier in the nesting">↑</button></div>`).join("")}${combineHtml(n, ro, "dimension")}</div>` : `<div class="muted xempty">Wire any nodes in (any port). Each becomes a row, column or facet.</div>`;
   if (!ds.length || !papers.length) return `<div class="xc">${cfg}</div>`;
   const nums = Object.fromEntries(papers.map(p => [p.id, p.tag]));
   const val = Object.fromEntries(papers.map(p => [p.id, Object.fromEntries(ds.map(d => [d.id, dimValue(nodeById(d.id), p.id, p.part)]))]));
@@ -4535,6 +4541,7 @@ function bindNode(el, n) {
   }
   if (n.kind === "cluster") {
     el.querySelectorAll(".xc select, .xc button").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+    el.querySelectorAll("[data-combine]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("change", () => change(() => { n.combine = x.value; })); });
     el.querySelectorAll("[data-xrole]").forEach(x => x.addEventListener("change", () => change(() => { const ds = clusterDims(n); ds.find(d => d.id === x.dataset.xrole).role = x.value; n.dims = ds; n.editedAt = now(); })));
     el.querySelectorAll("[data-xup]").forEach(b => b.onclick = () => change(() => { const ds = clusterDims(n), i = ds.findIndex(d => d.id === b.dataset.xup); if (i > 0) [ds[i - 1], ds[i]] = [ds[i], ds[i - 1]]; n.dims = ds; n.editedAt = now(); }));
     el.querySelectorAll("[data-xcell]").forEach(b => b.onclick = () => { clusterOpen[n.id] = clusterOpen[n.id] === b.dataset.xcell ? null : b.dataset.xcell; render(); });

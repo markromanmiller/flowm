@@ -109,7 +109,7 @@ def source_of(nodes, edges, n):
     for kind in ("concat", "fill", "attr"):
         e = next((e for e, m in ins if m["kind"] == kind), None)
         if e and (kind != "fill" or jev):
-            return ("attritems" if kind == "attr" and jev and attr_items(e["from"]) else kind, e["from"])
+            return ("attritems" if kind == "attr" and attr_items(e["from"]) else kind, e["from"])   # over parts: each part (any question)
     e = next((e for e, m in ins if jev and multi(m, e)), None)
     if e:
         return ("items" if e["port"] == "answered" else "olditems", e["from"])
