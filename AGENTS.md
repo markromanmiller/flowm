@@ -43,7 +43,7 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
   - `flows/flow`: the flow (nodes, edges, panels). Written by the page. The server refuses a save whose `base` isn't
     the stored `updated` (409: another device saved since); every replaced version goes to `history/`.
   - `flows/additions`: nodes, edges and field patches proposed from outside. **This is how an agent changes a flow
-    that someone may have open**: append an item `{id, label, nodes, edges, patches: [{node, set}], removeEdges}` and
+    that someone may have open**: append an item `{id, label, nodes, edges, patches: [{node, set}], removeEdges, removeNodes}` and
     PUT it; the server merges each item once (ids in `flow.applied`), so deleted nodes stay deleted.
   - `manual/answers`: `{node id: {item: {value, at, by, ...}}}` (an item's id, a Sheet row's key, or `a~b` for a pair;
     a Link's by group: `{links}`). The page's editing copy of what people entered: it is rebuilt from the statements,

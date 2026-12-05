@@ -5571,6 +5571,7 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
       for (const a of todo) {
         for (const n of a.nodes || []) if (!ids.has(n.id)) { flow.nodes.push(n); ids.add(n.id); }
         for (const pt of a.patches || []) { const m = nodeById(pt.node); if (m) Object.assign(m, pt.set || {}); }
+        if ((a.removeNodes || []).length) { const out = new Set(a.removeNodes); dropRoutes(out); flow.nodes = flow.nodes.filter(m => !out.has(m.id)); flow.edges = flow.edges.filter(e => !out.has(e.from) && !out.has(e.to)); }
         if ((a.removeEdges || []).length) { const gone = new Set(a.removeEdges); flow.edges = flow.edges.filter(e => !gone.has(e.id)); }
         for (const e of a.edges || []) if (!eids.has(e.id)) { flow.edges.push(e); eids.add(e.id); }
         applied.add(a.id);

@@ -124,8 +124,12 @@ def apply_additions(flow, additions):
             node = next((n for n in flow["nodes"] if n["id"] == pt.get("node")), None)
             if node:
                 node.update(pt.get("set", {}))
+        out = set(a.get("removeNodes", []))             # nodes taken out (by id), with their arrows: e.g. moved to another project
+        if out & ids:                                   # a page that hasn't seen this must not save them back: its base goes stale
+            flow["nodes"] = [n for n in flow["nodes"] if n["id"] not in out]
+            flow["updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         gone = set(a.get("removeEdges", []))            # arrows taken out (by id), e.g. when re-gating a node
-        flow["edges"] = [e for e in flow.get("edges", []) if e["id"] not in gone]
+        flow["edges"] = [e for e in flow.get("edges", []) if e["id"] not in gone and e["from"] not in out and e["to"] not in out]
         flow.setdefault("edges", []).extend(e for e in a.get("edges", []) if e["id"] not in eids)
         ids |= {n["id"] for n in a.get("nodes", [])}; eids |= {e["id"] for e in a.get("edges", [])}
         applied.add(a.get("id"))
