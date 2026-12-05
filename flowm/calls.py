@@ -123,8 +123,8 @@ def input_desc(src, nodes, project):
     """A call's theInputText: what its question reads. The same in every project where the text is (a paper's text, an
     attribute, each answer of an extraction); tied to the node that builds it where the text depends on the flow (a
     Concatenate or Fill node), so two projects never share a call that reads different text. inputDesc() in flow.html."""
-    kind, key = src
-    return {"paper": lambda: key, "attr": lambda: f"the attribute {nodes[key].get('attribute')}",
+    kind, key = src   # ("paper", "attr:<id>"): an attribute picked on the card, read as an Attribute node wired in would be
+    return {"paper": lambda: f"the attribute {key[5:]}" if str(key).startswith("attr:") else key, "attr": lambda: f"the attribute {nodes[key].get('attribute')}",
             "attritems": lambda: f"the attribute {nodes[key].get('attribute')} of each answer", "items": lambda: "each answer",
             "olditems": lambda: "each old answer", "concat": lambda: f"concatenated at {project}/{key}",
             "fill": lambda: f"filled in at {project}/{key}"}[kind]()

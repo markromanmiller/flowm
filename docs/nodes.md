@@ -11,6 +11,11 @@ rough, from OpenRouter's reported prices in late 2026.
 | **Jev choice** (`choice`) | same | one per option, plus `answer` (any option) | same call |
 | **Extraction** (`extract`) | full text by default (falls back to title + abstract), or what's wired in | `answered`; with **multi**, one item per answer and a port per value of an option field; **old results** (bottom right): the answers of the node's earlier calls (paper × call × item) | one call per paper and text, about $0.001 on a full text |
 
+- **Reads**, when nothing wired in says what to read: a paper's title + abstract or its full text (the papers
+  library's texts; full text is a file made from the PDF, `data/fulltext/`, not a stored attribute), **everything it
+  has** (any other item: each of its attributes, "name: value"), or **one attribute** the items have, from the same
+  list an Attribute node on that wire offers (it loads when you open the list). Picking an attribute here is the same
+  call as wiring in an Attribute node for it: the same text, so stored answers carry over. Embed's list is the same.
 - Each question is asked with the model in its **Model** field (an OpenRouter model id; Jev questions need a Jev model).
   A new node starts with your default model, and an empty field uses it: Menu → Settings → Default models, kept in
   `.env` as `FLOWM_EXTRACT_MODEL` and `FLOWM_JEV_MODEL`. Changing a node's model changes its call, so it's asked again.

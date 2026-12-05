@@ -376,6 +376,15 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   paper with items): ismar H1 now shows 1 paper with old results, not 3; the other two have old results from N16 but
   don't reach N16 now (their links are kept). Linked nodes compare answers about any item both projects have, not only
   papers (checked on a copy with a planted difference: old and new find the same ones).
+- **Stage 5i: Ask reads a picked attribute** (Mark, 2026-12-05: "Ask should list attributes if not provided one").
+  With nothing wired in that says what to read, an Ask's Reads list (and Embed's) offers the papers' two texts (when
+  papers come in), "everything it has" (when other items come in) and every attribute the Attribute node would list
+  for the same wire (loaded when the list is opened, so cards don't each ask the server on load). A picked attribute
+  is read as that Attribute node would read it, and its call's input is `the attribute <id>` (page and calls.py), so
+  it is the same call: on a copy, three-body's N18 rewired from P1 with theAbstract picked, instead of through V1,
+  has the same call key and the same text for all 52 papers. Full text is not a Trunky attribute: it is a file made
+  from the PDF (`thePDFLocation` is the statement), a cache the papers library reads. Snapshot: only the Reads lists;
+  planned calls 0/2/9/0.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
@@ -393,9 +402,6 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
       text by entity, no `paper` on asks, no pairs/fill derives (5c); `/api/attrs` and `/api/attr` gone (5c);
       `calls.pair_ids` only mints a pair when an answer about it is written (already so).
     - Open, for Mark:
-      - Ask inputs: "title + abstract" and "full text" are still built-in input kinds for papers (`askInput` kind
-        "paper"); any other item reads its Sheet row's columns or its attributes. Making them ResearchPaper's virtual
-        mappings means the input picker lists attributes like the Attribute node does: a UI decision.
       - One Join kind for Pairs and Join: Pairs would be Join of a set with itself, every pair (no attribute to agree
         on). Needs a kind rename in stored flows (a live migration through flows/additions) and a UI choice.
       - The text an Ask reads about a part starts "Paper: <title>" (and "One X this paper reports"). Changing the

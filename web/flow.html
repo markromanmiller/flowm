@@ -955,7 +955,7 @@ function embedBody(n) {
   const ro = canWrite ? "" : " disabled", d = embDoc[n.id], wired = embWired(n), f2 = v => (+v).toFixed(2), inp = n.input || "title + abstract";
   let h = `<div class="em"><div class="em-top"><label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model || "")}" placeholder="${esc(MODELS.embed)}"${ro}></label>
       <button class="run" data-act="runRank"${ro} title="Embed what reaches it, for every paper (texts already embedded with this model aren't sent again), then compare them">${runLabel(n, "▶ Run")}</button></div>
-    <div class="muted">Embeds ${wired || `each paper's <select data-k="input"${ro}>${["title + abstract", "full text"].map(o => `<option${o === inp ? " selected" : ""}>${o}</option>`).join("")}</select>`}</div>`;
+    <div class="muted">Embeds ${wired || `each item's ${inputPicker(n, sets().inOf(n.id).ids, "title + abstract", ro)}`}</div>`;
   if (d && d.error) h += `<div class="warnt">Embedding failed: ${esc(d.error)}</div>`;
   if (!d || !d.n) return h + `<div class="muted">${!d ? "Loading…" : d.asked ? `None of the ${d.asked} texts has been embedded yet: ▶ Run embeds them.` : "Nothing has reached it yet."}</div></div>`;
   if (d.asked > d.n) h += `<div class="muted">${d.asked - d.n} of ${d.asked} texts not embedded yet: ▶ Run embeds them.</div>`;
@@ -1481,7 +1481,25 @@ function setFocus(pid) {
   focusItem = pid || ""; try { localStorage.setItem("flowm-focus-item", focusItem); } catch {}
   openChip = {}; render();
 }
-const INPUTS = ["title + abstract", "full text"];
+const INPUTS = ["title + abstract", "full text"];   // a paper's own texts (the papers library: full text is a file made from its PDF)
+const EVERYTHING = "everything it has";               // any item: each of its attributes, "name: value"
+const pickedKey = inp => String(inp || "").startsWith("attr:") ? String(inp).slice(5) : null;
+const pickedAttr = n => { const k = pickedKey(n.input); return k ? { id: n.id, attribute: k, attrName: attrNameOfKey(n, k) } : null; };   // read as an Attribute node on the same wire
+function attrNameOfKey(n, key) {  // a picked attribute's name, from the Attribute list of the items coming in
+  if (key.startsWith(ATTR_BY)) { const m = nodeById(key.slice(ATTR_BY.length)); return `whole by ${(m && m.code) || "?"}`; }
+  const a = (loadAttrs(n) || []).find(a => a.id === key); return a ? a.name : String((stmts && oneValue(key, TID.name)) || key.slice(0, 8));
+}
+const inputLabel = (n, dflt) => { const k = pickedKey(n.input); return k ? attrNameOfKey(n, k) : n.input || dflt; };
+function inputPicker(n, ids, dflt, ro) {   // the Reads list: a paper's text, everything an item has, or one of the attributes the Attribute node would list
+  let papers = !ids.size, other = false; for (const id of ids) { if (paperNum(id)) papers = true; else other = true; if (papers && other) break; }
+  const lazy = !pickedKey(n.input) && !attrLists[idsKey(ids)], list = lazy ? null : loadAttrs(n);   // asked for when the list is opened
+  const opts = [...(papers ? INPUTS.map(x => [x, x]) : []), ...(other ? [[EVERYTHING, EVERYTHING]] : []),
+    ...(list || []).map(a => ["attr:" + a.id, `${a.name} · ${a.papers}`])];
+  let cur = n.input || dflt; if (!papers && INPUTS.includes(cur)) cur = EVERYTHING;   // a paper's text, asked of other items: what they have
+  if (!opts.some(o => o[0] === cur)) opts.push([cur, pickedKey(cur) ? attrNameOfKey(n, pickedKey(cur)) + (list ? " (none of these items has it)" : "") : cur]);
+  if (!list) opts.push(["", lazy ? "attributes…" : "attributes: loading…"]);
+  return `<select data-k="input"${lazy ? ' data-lazy="1"' : ""}${ro} title="What it reads about each item: a paper's text, everything the item has, or one of its attributes">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}${v === "" ? " disabled" : ""}>${esc(l)}</option>`).join("")}</select>`;
+}
 const PRICE = { jevPerM: 0.05, tokAbstract: 350, tokFull: 12000, tokQuestion: 45, extractPerPaper: 0.0025 };
 let manualAns = {};   // answers you give at Manual nodes (manual/answers), merged into the results
 let flow = null, PAPERS = null, runLog = {}, request = null, runStatus = null, db = null, refs = {}, canWrite = true;
@@ -2000,7 +2018,7 @@ const UNNAMED_COMPONENT = "(a component of its own, unnamed)";
 const trimS = v => String(v ?? "").trim();
 function inputDesc(n) {          // calls.py input_desc: what a call reads, in its definition
   const s = askInput(n);
-  return s.kind === "paper" ? s.source : s.kind === "attr" ? `the attribute ${s.m.attribute}` : s.kind === "attritems" ? `the attribute ${s.m.attribute} of each answer`
+  return s.kind === "paper" ? s.source : s.kind === "pick" ? `the attribute ${s.key}` : s.kind === "attr" ? `the attribute ${s.m.attribute}` : s.kind === "attritems" ? `the attribute ${s.m.attribute} of each answer`
     : s.kind === "items" ? "each answer" : s.kind === "olditems" ? "each old answer" : `${s.kind === "concat" ? "concatenated" : "filled in"} at ${SAVE_CUR}/${s.m.id}`;
 }
 let nckMemo = null;               // node id -> its call key, while a round is planned
@@ -2171,12 +2189,14 @@ function embedText(n, id) {      // what an Embed node reads about one item on i
     return attrItemWire(a.m) ? { id, label: String((itemOf(id) || {}).text || "").slice(0, 300), text: v.join(" · ") || "none" } : { id, text: v.join("\n") }; }
   const c = ins.find(x => x.m.kind === "concat");
   if (c) return { id, text: concatAskText(c.m, id) };
+  const pm = pickedAttr(n); if (pm) { const v = attrValsFor(pm, id); return v == null ? null : v.length ? { id, text: v.join("\n") } : undefined; }
+  if (!paperNum(id) || n.input === EVERYTHING) { const t = itemAskText(n, id); return t ? { id, text: t } : undefined; }
   return { id, source: n.input || "title + abstract" };   // a paper's own text (the papers library); the server reads it, for papers only
 }
 function embedLabel(n) {          // what an Embed node reads, as the run log and the card name it
   const ins = wires().filter(e => e.to === n.id).map(e => nodeById(e.from)).filter(Boolean), k = kind => ins.find(m => m.kind === kind);
   const m = k("fill") || k("extract") || k("match") || k("attr") || k("concat");
-  return m ? `${m.code || m.id} (${KINDS[m.kind] || m.kind}) for each item` : n.input || "title + abstract";
+  return m ? `${m.code || m.id} (${KINDS[m.kind] || m.kind}) for each item` : inputLabel(n, "title + abstract");
 }
 function embedTexts(n) {          // [{id, text | source, label?}] for every item on its input; null while something is loading
   const out = [];
@@ -2192,6 +2212,7 @@ function askInput(n) {           // runner.py source_of: what a question reads
   if (it) return { kind: it.e.port === "answered" ? "items" : "olditems", m: it.m, e: it.e };
   const mm = jev && ins.find(x => x.m.kind === "match" && matchSource(x.m));
   if (mm) return { kind: "items", m: matchSource(mm.m), e: mm.e };
+  const k = pickedKey(n.input); if (k) return { kind: "pick", key: k };   // an attribute picked on the card: as an Attribute node wired in
   return { kind: "paper", source: n.input || (n.kind === "extract" ? "full text" : "title + abstract") };
 }
 const attrLabel = n => ((loadAttrs(n) || []).find(a => a.id === n.attribute) || {}).name || n.attrName || "attribute";
@@ -2238,7 +2259,9 @@ function itemState(src, it, p) { // runner.py item_state: what Jev reads for one
 const paperObj = id => ((PAPERS || [])).find(x => x.id === id) || { id, title: "" };
 function askTexts(n, id) {       // [{entity, text | source, label}] node n would read about one item on its input now; null while waiting
   const s = askInput(n), isPaper = !!paperNum(id);
-  if (s.kind === "paper" && !isPaper) { const text = itemAskText(n, id), S = sheetOfRow(id);   // an item of anything else: what it has
+  if (s.kind === "pick") { const m = pickedAttr(n), v = attrValsFor(m, id); if (v == null) return null;
+    return v.length ? [{ entity: id, text: v.join("\n"), label: m.attrName }] : []; }
+  if (s.kind === "paper" && (!isPaper || s.source === EVERYTHING)) { const text = itemAskText(n, id), S = sheetOfRow(id);   // an item of anything else: what it has
     return text ? [{ entity: id, text, label: `${itemTitle(id)}${S ? ` (${S.code || "item"})` : ""}` }] : []; }
   if (s.kind === "paper") return [{ entity: id, source: s.source, label: s.source }];   // a paper's own text: the papers library has it
   if (s.kind === "concat") { const t = concatAskText(s.m, id); return t ? [{ entity: id, text: t, label: `concatenated ${s.m.code || s.m.id}` }] : []; }
@@ -4352,7 +4375,7 @@ function nodeHtml(n) {
   else if (!cat && isrc) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer), with the paper's title and the answer's passages</span></label></div>`;
   else if (cat) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">the joined answers of ${esc(cat.code || "the concatenation")} (wired in), not the paper</span></label>
     <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}" placeholder="${esc(modelOf({ kind: n.kind }))}" title="The model this question is asked with; empty: your default (Menu → Settings)"${ro}></label></div>`;
-  else h += `<div class="row full"><label class="f"><span>Reads</span><select data-k="input"${ro}>${INPUTS.map(x => `<option${(n.input || (n.kind === "extract" ? "full text" : "title + abstract")) === x ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+  else h += `<div class="row full"><label class="f"><span>Reads</span>${inputPicker(n, sets().inOf(n.id).ids, n.kind === "extract" ? "full text" : "title + abstract", ro)}</label>
     <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}" placeholder="${esc(modelOf({ kind: n.kind }))}" title="The model this question is asked with; empty: your default (Menu → Settings)"${ro}></label></div>`;
   h += `<label class="f full${(n.open || "").trim() ? " open" : ""}"><span>Open question</span>${ta("open", n.open, "none")}</label>`;
   h += `<label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label>`;
@@ -4484,6 +4507,7 @@ function bindNode(el, n) {
   const edit = (fn, structural) => { if (!canWrite) return; fn(); n.editedAt = now(); flow.updated = now(); queueSave(); if (structural) render(); };
   el.querySelectorAll("[data-k]").forEach(x => {
     x.addEventListener("focus", pushHistory, { once: true });
+    if (x.dataset.lazy) ["pointerdown", "focus"].forEach(ev => x.addEventListener(ev, () => loadAttrs(n), { once: true }));   // the Reads list's attributes
     x.addEventListener("input", () => { if (x.tagName === "TEXTAREA") grow(x); edit(() => { n[x.dataset.k] = x.value; });
       if (x.dataset.k === "question" && canWrite) { const b = el.querySelector('.hd [data-act="run"]'); if (b) b.disabled = !x.value.trim(); }
       const go = x.dataset.k === "query" ? el.querySelector("[data-qrun]") : x.dataset.k === "text" && n.kind === "citelist" ? el.querySelector("[data-bread]") : null;
@@ -4669,7 +4693,7 @@ function bindNode(el, n) {
 
 // ---------------- execution plan ----------------
 function plan() {
-  const src = n => { const c = concatSource(n), it = itemSource(n); return c ? "joined answers of " + (c.code || "C") : it ? "each answer of " + (it.code || "?") + " (one call each)" : (n.input || (n.kind === "extract" ? "full text" : "title + abstract")); };
+  const src = n => { const c = concatSource(n), it = itemSource(n); return c ? "joined answers of " + (c.code || "C") : it ? "each answer of " + (it.code || "?") + " (one call each)" : inputLabel(n, n.kind === "extract" ? "full text" : "title + abstract"); };
   const live = flow.nodes.filter(n => !n.inactive), jev = live.filter(n => n.kind === "noul" || n.kind === "choice"), ext = live.filter(n => n.kind === "extract");
   const rounds = [];
   const add = (kind, ns, later) => {
