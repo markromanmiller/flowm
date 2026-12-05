@@ -2251,12 +2251,6 @@ function concatAskText(c, pid) { // runner.py text_for(("concat", key))
     });
   return parts.join("\n\n");
 }
-function itemState(src, it, p) { // runner.py item_state: what Jev reads for one answer
-  const fields = Object.entries(it).filter(([k, v]) => !["text", "quotes", "id", "call"].includes(k) && v != null && v !== "").map(([k, v]) => `\n${k}: ${v}`).join("");
-  const qs = (it.quotes || []).filter(q => q && q.quote).map(q => `- "${q.quote}"`).join("\n");
-  return `Paper: ${p.title}\nOne ${src.target || "answer"} this paper reports: ${it.text}${fields}` + (qs ? `\nPassages from the paper:\n${qs}` : "");
-}
-const paperObj = id => ((PAPERS || [])).find(x => x.id === id) || { id, title: "" };
 function askTexts(n, id) {       // [{entity, text | source, label}] node n would read about one item on its input now; null while waiting
   const s = askInput(n), isPaper = !!paperNum(id);
   if (s.kind === "pick") { const m = pickedAttr(n), v = attrValsFor(m, id); if (v == null) return null;
@@ -2268,13 +2262,14 @@ function askTexts(n, id) {       // [{entity, text | source, label}] node n woul
   if (s.kind === "attr") { const v = attrValsFor(s.m, id); if (v == null) return null;
     return v.length ? [{ entity: id, text: v.join("\n"), label: `${attrLabel(s.m)} (${s.m.code || ""})` }] : []; }
   if (s.kind === "attritems") { const w = attrItemWire(s.m), ex = attrItemSrc(s.m) || {}, W = w && sets().out(thru(w)), b = W && biggerOf(W.type, id);
-    if (!b || !W.ids.has(id) || /:#\d+$/.test(id)) return [];
-    const v = attrValsOf(s.m, id); if (v == null) return null;
-    return [{ entity: id, text: `Paper: ${paperObj(b).title}\nOne ${ex.target || "answer"} this paper reports: ${(itemOf(id) || {}).text}\n${attrLabel(s.m)}: ${v.join("; ") || "none"}`,
+    if (!W || !W.ids.has(id) || /:#\d+$/.test(id)) return [];
+    const v = attrValsOf(s.m, id); if (v == null) return null; if (!v.length) return [];
+    return [{ entity: id, text: v.join("\n"),
       label: `${attrLabel(s.m)} (${s.m.code || ""}) of each answer of ${ex.code || ""}` }]; }
-  if (s.kind === "items" || s.kind === "olditems") { const W = sets().out(thru(s.e)), b = biggerOf(W.type, id), it = itemOf(id);
-    if (!b || !it || !W.ids.has(id) || /:#\d+$/.test(id)) return [];
-    return [{ entity: id, text: itemState(s.m, it, paperObj(b)), label: `${s.kind === "items" ? "each answer" : "each old answer"} of ${s.m.code || s.m.id}` }]; }
+  if (s.kind === "items" || s.kind === "olditems") { const W = sets().out(thru(s.e));   // each answer: the item it is, like any item
+    if (!W.ids.has(id) || /:#\d+$/.test(id)) return [];
+    const text = itemAskText(n, id); if (!text) return [];
+    return [{ entity: id, text, label: `${s.kind === "items" ? "each answer" : "each old answer"} of ${s.m.code || s.m.id}` }]; }
   if (s.kind === "fill") { const f = fillOf(s.m).get(id); if (!f) return [];   // once per pair: its filled-in text
     return [{ entity: id, text: f.text, label: `${s.m.code || s.m.id} filled in for each pair of ${(fillPairs(s.m) || {}).code || "?"}` }]; }
   return null;
@@ -2292,10 +2287,19 @@ function askScope(nodes) {       // the question nodes a run may ask: those pick
     while (st.length) { const x = st.pop(); if (ids.has(x) || !live(nodeById(x))) continue; ids.add(x); wires().forEach(e => { if (e.to === x) st.push(e.from); }); } }
   return [...ids];
 }
+let callIdsMemo = null;
+function callIdsAll() {           // every call some node has made (aCall): their answers are attributes of the items they were asked about
+  if (!callIdsMemo || callIdsMemo.v !== stmts) callIdsMemo = { v: stmts, s: new Set(stmtsUnder(TID.aCall).map(r => r[3])) };
+  return callIdsMemo.s;
+}
 function itemAskText(n, id) {    // an item as an Ask reads it: the Sheet column wired in, else everything it has ("name: value" lines)
   const w = wires().find(e => e.to === n.id && String(e.port || "").startsWith("col:") && nodeById(e.from)), S = sheetOfRow(id);
   if (w) { const v = edgeValue(w, nodeById(w.from), id); return v.ok ? [v.head, ...v.lines].join("\n").trim() : ""; }
-  const lines = S ? rowLines(S, rowCellsOf(id)) : itemAttrs(new Set([id])).map(a => { const v = attrValsAt(id, a.key).join("\n"); return v ? `${a.name}: ${v}` : ""; }).filter(Boolean);
+  const calls = callIdsAll(), full = e => { const nm = oneValue(e, TID.name); if (nm) return String(nm);   // an item-valued value: its name, else its whole first text
+    const t = stmtsAbout(e).find(r => r[4] === "str" && String(r[3]).trim()); return t ? String(t[3]).trim() : e.slice(0, 8); };
+  const lines = S ? rowLines(S, rowCellsOf(id)) : itemAttrs(new Set([id])).filter(a => !calls.has(a.key)).map(a => {   // not what Asks answered about it: reading
+    const v = attrRaw(id, a.key).map(([x, it]) => it ? full(x) : String(x).trim()).filter(Boolean);                         // its own answers would change the text each round
+    return !v.length ? "" : v.length === 1 ? `${a.name}: ${v[0]}` : `${a.name}:\n${v.map(x => "- " + x).join("\n")}`; }).filter(Boolean);
   return (lines.length ? lines : [itemTitle(id)]).join("\n").trim();
 }
 function askRound(plan) {        // this round's asks: [{node, entity, source | text, label, rider}], new to this run
@@ -4371,8 +4375,9 @@ function nodeHtml(n) {
   const cat = concatSource(n);
   const isrc = itemSource(n);
   const viaAttr = isrc && wires().map(x => x.to === n.id && nodeById(x.from)).find(m => m && attrItemWire(m));
-  if (!cat && viaAttr) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">${esc(viaAttr.attrName || "the attribute")} (${esc(viaAttr.code || "V")}) of each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer), with the paper's title and the answer</span></label></div>`;
-  else if (!cat && isrc) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer), with the paper's title and the answer's passages</span></label></div>`;
+  if (!cat && viaAttr) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">${esc(viaAttr.attrName || "the attribute")} (${esc(viaAttr.code || "V")}) of each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer)</span></label></div>`;
+  else if (!cat && isrc && isrc.kind === "fill") h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">the text ${esc(isrc.code || "the StringFormat")} fills in for each pair, in turn (one Jev call per pair)</span></label></div>`;
+  else if (!cat && isrc) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer): what it has (its text, fields and passages), not its paper. For the paper's title too, put a StringFormat in front</span></label></div>`;
   else if (cat) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">the joined answers of ${esc(cat.code || "the concatenation")} (wired in), not the paper</span></label>
     <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}" placeholder="${esc(modelOf({ kind: n.kind }))}" title="The model this question is asked with; empty: your default (Menu → Settings)"${ro}></label></div>`;
   else h += `<div class="row full"><label class="f"><span>Reads</span>${inputPicker(n, sets().inOf(n.id).ids, n.kind === "extract" ? "full text" : "title + abstract", ro)}</label>

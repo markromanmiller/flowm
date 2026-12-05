@@ -23,7 +23,10 @@ rough, from OpenRouter's reported prices in late 2026.
 - Extraction answers must quote the passages they rely on; each quote gets a fuzzy-match score against the text
   (100 = exact). With **multi**, the answer is a list of items, each with optional fields (free text, or one of a
   fixed list of options).
-- A question wired from a multi-answer extraction's "each answer" port is asked once per item.
+- A question wired from a multi-answer extraction's "each answer" port is asked once per item, and reads the item as
+  it reads any item: what it has ("theAnswerText: …", its fields, its supporting passages), not its paper. Answers
+  Asks gave about an item are never part of what it has (they'd change the text every round). For the paper's title
+  as well, put a StringFormat in front.
 - A stored answer is reused while the question's wording, options, input and model and the input text are unchanged.
 
 ## You answer

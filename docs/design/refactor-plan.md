@@ -385,6 +385,12 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   has the same call key and the same text for all 52 papers. Full text is not a Trunky attribute: it is a file made
   from the PDF (`thePDFLocation` is the statement), a cache the papers library reads. Snapshot: only the Reads lists;
   planned calls 0/2/9/0.
+- **Stage 5j: no "Paper:" text** (Mark, 2026-12-05: "Do the rest"). An Ask fed an extraction's answers reads each
+  as it reads any item (`itemAskText`): its own attributes, item-valued ones by their whole text (a quote in full),
+  one value as "name: value", several as a list; never an Ask's answers about it (`callIdsAll()`), which would change
+  the text each round. An Attribute over parts gives its values alone. `itemState()` is gone (migrate.py keeps its
+  copy for the old digests). Only N16 in three-body and triads read the old text (inactive; one shared call, 37
+  answers): turned on again, it asks them again, about $0.0005. Snapshot: card notes only; planned calls 0/2/9/0.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
@@ -404,8 +410,6 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     - Open, for Mark:
       - One Join kind for Pairs and Join: Pairs would be Join of a set with itself, every pair (no attribute to agree
         on). Needs a kind rename in stored flows (a live migration through flows/additions) and a UI choice.
-      - The text an Ask reads about a part starts "Paper: <title>" (and "One X this paper reports"). Changing the
-        wording changes the text's digest, so every stored answer about parts would be asked again.
       - The FlowMPair term's description in the store says "two different papers"; correcting it is a new statement.
       - Tag letters (P, N, O, E, K…) are my choice: see 5e step 3.
   - At deploy: `tools/migrate.py name-calls`, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up).
