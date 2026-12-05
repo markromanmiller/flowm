@@ -1790,6 +1790,9 @@ const sheetOut = (n, r, port) => port === "rows" ? rowLines(n, (r || {}).cells).
 const sheetCol = (n, port) => port === "rows" ? { name: "rows" } : sheetCols(n).find(c => "col:" + c.id === port) || {};
 // Given that src is reached: does the arrow out of this port fire for these answers? A Map's values and a Filter's
 // verdict come in as pick, since they depend on what reaches the node (worked out by evalSets()).
+function makesParts(src, e) {   // nodes whose wire carries new parts of what came in (a many-answer extraction's items, Link's)
+  return src.kind === "match" || src.kind === "pairs" || src.kind === "fill" || (src.kind === "attr" && !!attrItemWire(src)) || (src.kind === "extract" && (e.port === "old" ? true : !!src.multi && (e.port === "answered" || String(e.port || "").includes("="))));
+}
 function portTest(e, src, res, pick) {
   if (src.kind === "map") { const v = pick.map || []; return e.port === "value" ? v.length > 0 : v.includes(e.port); }   // fires when an arrow into the map fires on a port that maps to this one
   if (src.kind === "filter") return e.port === "fail" ? !pick.filter : !!pick.filter;
@@ -2449,7 +2452,13 @@ function setAdd(S, id, u) {
   if (u.row) S.rows = true;
   return S;
 }
-function setUnion(sets) { const o = newSet(); for (const S of sets) S.units.forEach((u, id) => setAdd(o, id, u)); return o; }
+function setUnion(sets) {        // the same unit from two wires is one: what each knew about it is kept (e.g. Link's "came from")
+  const o = newSet();
+  for (const S of sets) S.units.forEach((u, id) => { const v = o.units.get(id);
+    if (v && v.item && u.item && v.item !== u.item) { const from = [...new Set([...(v.item.from || []), ...(u.item.from || [])])]; o.units.set(id, { ...v, item: { ...u.item, ...v.item, ...(from.length ? { from } : {}) } }); }
+    else if (!v) setAdd(o, id, u); });
+  return o;
+}
 function setMeet(A, B) {        // both: the same unit in each, or a part whose whole is in the other (a Paper ▹ item meets a Paper)
   const o = newSet(), papersOf = S => new Set([...S.units].filter(([id, u]) => u.pid === id).map(([id]) => id));
   const pa = papersOf(A), pb = papersOf(B);
@@ -2471,7 +2480,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
   const ctx = setsMemo = { nodeIn, wire, inOf: id => inOf(id), out: e => out(e), mapAt, filterAt, limitOf, reached: new Map(), done: false };
   function mapAt(n, pid) {      // the value(s) a Map node gives one paper: from its wires in that carry the paper
     let m = mapV.get(n.id); if (!m) mapV.set(n.id, m = new Map());
-    if (!m.has(pid)) m.set(pid, mapPick(n, W.filter(f => f.to === n.id && nodeById(f.from) && !isOrderWire(f) && f.from !== n.id && out(f).pids.has(pid))));
+    if (!m.has(pid)) m.set(pid, mapPick(n, W.filter(f => f.to === n.id && nodeById(f.from) && !isOrderWire(f) && f.from !== n.id && (out(f).units.has(pid) || out(f).pids.has(pid)))));
     return m.get(pid);
   }
   function filterAt(n, pid) {   // does this paper pass a Filter node: its value on the tested wire
@@ -2510,15 +2519,21 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     wOnPath.add(id);
     const src = nodeById(e.from), S = newSet(); S.type = wireType(e);
     const rows = rowsAt(e);
-    if (rows) { S.rows = true; rows.forEach(r => setAdd(S, rowId(r), { row: r })); }
+    if (rows) { S.rows = true; rows.forEach(r => setAdd(S, rowItemOf(r.sid, r.key), { row: r })); }   // a row is its item
     else if (src) {
-      const I = inOf(src.id), g = typeGrain(S.type), items = g.length > 1 && g[0] === "paper";
-      for (const pid of I.pids) {    // each paper the source is reached by (itself, or through its items)
-        const res = R[pid] || {};
+      const I = inOf(src.id);
+      if (makesParts(src, e)) for (const pid of I.pids) {    // a node that makes parts: each whole's parts, as the node made them
         const pick = src.kind === "map" ? { map: mapAt(src, pid) } : src.kind === "filter" ? { filter: filterAt(src, pid) } : {};
-        if (!portTest(e, src, res, pick)) continue;
-        if (items) itemsAt(e, pid).forEach((it, i) => setAdd(S, it.id || `${pid}:#${i}`, { pid, item: it }));
-        else setAdd(S, pid, { pid });
+        if (!portTest(e, src, R[pid] || {}, pick)) continue;
+        itemsAt(e, pid).forEach((it, i) => setAdd(S, it.id || `${pid}:#${i}`, { pid, item: it }));
+      }
+      else if (src.kind === "concat") I.units.forEach((u, id) => { const w = u.pid || id; if (!S.units.has(w)) setAdd(S, w, u.pid ? { pid: w } : u); });   // one text per paper: the wholes, once each
+      else for (const [id, u] of I.units) {                 // everything else passes on what came in, each unit tested on its own answer
+        if (u.row) continue;
+        const a = ansOf(src.id, id) ?? (u.pid && u.pid !== id ? ansOf(src.id, u.pid) : null);   // a question asked of the whole: its answer
+        const pick = src.kind === "map" ? { map: mapAt(src, id) } : src.kind === "filter" ? { filter: filterAt(src, u.pid || id) } : {};
+        if (!portTest(e, src, a ? { [src.id]: a } : {}, pick)) continue;
+        setAdd(S, id, u);
       }
     }
     wOnPath.delete(id); wire.set(id, S); return S;
@@ -2767,15 +2782,30 @@ function wireType(e) {          // what one unit on this wire is
   if (sheetOwn(src)) return T_ROW;                            // a Sheet's own rows: not papers
   if (src && src.kind === "extract" && e.port === "old") return src.multi ? tPart(tPart(T_PAPER, tC("call")), tC(src.target || "item")) : tPart(T_PAPER, tC("call"));
   if (src && src.kind === "extract" && src.multi && e.port === "answered") return tPart(T_PAPER, tC(src.target || "item"));
-  return T_PAPER;
+  if (src && src.kind === "extract" && src.multi && String(e.port || "").includes("=")) return tPart(T_PAPER, tC(src.target || "item"));
+  if (src && src.kind === "concat") { const t = passType(src), w = x => x.part ? w(x.part[0]) : x.or ? { or: x.or.map(w) } : x; return w(t); }   // grouped by paper: the whole
+  return src ? passType(src) : T_PAPER;
+}
+let passMemo = null;
+function passType(n, seen = []) {   // what passes through a node: the type of what comes in (several: T or T); no input: papers
+  if (!passMemo || passMemo.edges !== flow.edges) passMemo = { edges: flow.edges, m: new Map() };
+  if (passMemo.m.has(n.id)) return passMemo.m.get(n.id);
+  if (seen.includes(n.id) || ["source", "search", "citelist", "cites", "cluster", "dendro"].includes(n.kind)) return T_PAPER;
+  passMemo.m.set(n.id, T_PAPER);                          // a loop sees papers
+  const ts = [], keys = new Set();
+  for (const w of wires().filter(w => w.to === n.id && nodeById(w.from) && !isOrderWire(w))) { const t = wireType(w), k = typeText(t); if (!keys.has(k)) { keys.add(k); ts.push(t); } }
+  const t = !ts.length ? T_PAPER : ts.length === 1 ? ts[0] : { or: ts };
+  passMemo.m.set(n.id, t); return t;
 }
 function typeText(t, inner) {   // as written: ▹ binds tighter than ×
   if (t.c) return t.c;
   if (t.part) return typeText(t.part[0], "▹") + " ▹ " + typeText(t.part[1], "▹");
+  if (t.or || t.and) { const s = (t.or || t.and).map(x => typeText(x, t.or ? "or" : "and")).join(t.or ? " or " : " and "); return inner && inner !== "or" ? `(${s})` : s; }
   const s = typeText(t.pair[0], "×") + " × " + typeText(t.pair[1], "×"); return inner === "▹" ? `(${s})` : s;
 }
 function typeGrain(t) {         // the type as the grain list the wires are drawn from: paper ▹ X is ["paper", X]
   if (t.c) return t.sheet ? ["sheet", "row"] : [t.c];
+  if (t.or || t.and) return typeGrain((t.or || t.and)[0]);   // drawing and the row/item checks follow the first
   if (t.pair) return t.pair[0].sheet ? ["sheet", "pair"] : [typeGrain(t.pair[0])[0], "pair"];
   return [...typeGrain(t.part[0]), ...typeGrain(t.part[1])];
 }

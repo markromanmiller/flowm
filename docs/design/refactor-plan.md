@@ -240,6 +240,17 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   - Accepted difference: what "reaches" a Set node is its result, as for And and Or (paug-meta ST1: 2 rows, not the 8
     coming in); the wire out is unchanged.
 
+- **Step 6e, stage 2**: a wire's set is worked out unit by unit. A node passes on the units that came in, each tested on
+  its own answer (`ansOf`; a question asked of the whole answers for its parts), so items keep going through Or, And,
+  Recode, Filter, Manual and questions; only nodes that make parts (a many-answer extraction, Link, Pairs, Fill, an
+  Attribute over items) turn a unit into its parts (`makesParts()`). Concatenate groups by paper, so it passes on the
+  wholes. A pass-through node's wire has the type of what comes in (`passType()`; several: `T or T`). A Sheet row on a
+  wire is its item. The union of two wires keeps what each knew about a unit (Link's "came from").
+  - Accepted differences (the papers each wire fires for are unchanged): option-field ports carry the items and the Or
+    and Recode nodes below them pass them on (three-body and triads: s_output's ports, R nodes, T1); ismar's N17 (asked
+    per pair) passes the pairs on its yes port; human-duplex's similarity wire carries the embedded items; M3 in
+    three-body and triads now gets output devices, not papers (it has no answers).
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same
