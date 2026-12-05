@@ -7,7 +7,9 @@ asks them and writes the answers as statements (flowm/calls.py). It decides noth
 The file is a run request whose "asks" list says exactly what to ask: [{node, entity, paper, source | text, label,
 rider}], where
   - node: a Jev (noul, choice) or extraction node of the project's flow; its definition is read from the saved flow;
-  - entity: the item asked about (a paper, an extraction's item, a pair); paper: the paper it belongs to;
+  - entity: the item asked about (a paper, an extraction's item, a pair); paper: the paper it belongs to. A pair the
+    page made but nothing has been said about yet is "first~next": its FlowMPair item is found or minted when its first
+    answer is written (calls.pair_ids);
   - source: "title + abstract" or "full text", read here from the paper; or text: the exact text the page assembled
     (a Concatenate node's joined answers, an item's state, a Fill node's text), with label naming it;
   - rider: asked only if it can share a call that is being made anyway (Jev bills the text once).
@@ -163,6 +165,15 @@ def main():
         print("  " + x, flush=True)
     total, errors = len(groups), 0
     print("@progress " + json.dumps({"done": 0, "total": total, "skipped": skipped}), flush=True)
+    minted = {}
+
+    def item_of(entity):                                      # a virtual pair: its item, found or minted now
+        if "~" not in entity:
+            return entity
+        if entity not in minted:
+            a, b = entity.split("~", 1)
+            minted[entity] = C.pair_ids(project, [(a, b)])[0]
+        return minted[entity]
     for i, ((fam, _model, entity, digest), g) in enumerate(groups.items()):
         asked = g["nodes"] + g["riders"]
         try:
@@ -177,10 +188,11 @@ def main():
             if a.get("error"):
                 errors += 1; print(f"  {n.get('code')}: {a['error']}", flush=True); continue
             try:
+                e = item_of(entity)
                 if fam == "jev":
-                    C.record_jev(project, n, call_of(n), [(entity, a)], digests={entity: digest})
+                    C.record_jev(project, n, call_of(n), [(e, a)], digests={e: digest})
                 else:
-                    C.record(project, n, call_of(n), entity, a, digest=digest)
+                    C.record(project, n, call_of(n), e, a, digest=digest)
             except Exception as ex:                            # the call was paid for: say so loudly
                 errors += 1; print(f"  couldn't write {n.get('code')}'s answer: {ex}", flush=True)
         print(f"{fam} {', '.join(n.get('code') or n['id'] for n in asked)} on {entity[:8]} ({g['label']})", flush=True)

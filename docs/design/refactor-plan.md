@@ -263,6 +263,13 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
 - **Step 6e, stage 3c**: a Manual lists the units on its input set (`boardUnits`, `manualQueue`), not papers that reach
   it; a queue fed items lists their papers, as before. The editing buffer (`manualAns`) keeps its shape: it is
   page-local, and the writer already turns it into statements about items. Same snapshot.
+- **Step 6e, stage 4a**: pairs are virtual. The page makes them (`pairsOf()`: every ordered pair of the papers reaching
+  a Pairs node, none with itself; its id is the existing FlowMPair item, else `first~next`), fills a Fill node's template
+  from the statements (`fillOf()`, `fillSlot()`: the server's rules, names and values), and sends no Pairs or Fill work
+  to the server. The executor finds or mints a pair's item when it writes the first answer about it. Checked on ismar:
+  all 272 pair ids and texts and all 272 filled texts are identical to what the server made; a planned whole run still
+  makes no calls there (three-body: 2, triads: N19 and one new paper, as before).
+  - Not quite the grammar: the pair's definition is written just before the answer, in its own batch, not the same one.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
   - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
     - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it
