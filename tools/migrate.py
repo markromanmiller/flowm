@@ -810,6 +810,7 @@ def check(a, store, vocab):
             return out
         col_ids = {n["id"]: {c["id"] for c in n.get("columns") or []} for n in nodes.values()}
         mine = set(store.project_items(p["name"]))
+        ours = mine | {r["value"] for r in rows if r["value_type"] == "uuid" and r["entity"] in mine}   # and their parts (answers.project's whole)
         proj = answers.project(flow, man, rows, included=mine)
         pdiff = 0
         for nid in [i for i in man if (nodes.get(i) or {}).get("terms")]:
@@ -820,7 +821,7 @@ def check(a, store, vocab):
                 for m in qf.get("nodes", []):
                     if q["name"] != p["name"] and (m.get("link") or {}).get("group") == group:
                         for k, v in flat(qm.get(m["id"]) or {}).items():
-                            if k in mine and k not in want:
+                            if k in ours and k not in want:
                                 want[k] = v
             want = {k: v for k, v in want.items() if v.get("value") or v.get("cells") or v.get("links")}
             got = proj.get(nid, {})
