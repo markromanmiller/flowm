@@ -260,6 +260,9 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
 - **Step 6e, stage 3b**: wire viewers list the units a wire carries, each with the value riding on it, headed by the
   wire's type and its count ("23 Human Subjects Data Sources; 2 papers"); `edgeValue(e, src, id)` takes any item (an item
   on a wire of parts: its own value; a paper there: all its parts, as before), so its ten callers work for items too.
+- **Step 6e, stage 3c**: a Manual lists the units on its input set (`boardUnits`, `manualQueue`), not papers that reach
+  it; a queue fed items lists their papers, as before. The editing buffer (`manualAns`) keeps its shape: it is
+  page-local, and the writer already turns it into statements about items. Same snapshot.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
   - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
     - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it

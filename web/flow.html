@@ -3394,13 +3394,15 @@ function searchBody(n) {
 }
 const MANUAL_KINDS = ["yes/no", "choice", "text", "full text"];
 function manualQueue(n) {        // papers that reach this Manual node: waiting (no answer yet) and answered
-  const papers = (run && run.papers) || [], got = p => ((run.results || {})[p.id] || {})[n.id], mine = manualAns[n.id] || {};
+  const papers = (run && run.papers) || [], got = p => ansOf(n.id, p.id), mine = manualAns[n.id] || {};
   const pending = p => { const a = got(p); return !a || a.status === "converting" || a.status === "failed" || (mine[p.id] && mine[p.id].status === "converting"); };
-  const k = orderOf(n), sc = {};
-  const waiting = papers.filter(p => pending(p) && reachedFor(p.id).has(n.id));
+  const k = orderOf(n), sc = {}, I = sets().inOf(n.id), byId = new Map(papers.map(p => [p.id, p]));
+  const ids = new Map(); [...I.units].filter(([, u]) => !u.row).sort(unitOrder).forEach(([id, u]) => { const w = u.pid && u.pid !== id ? u.pid : id; if (!ids.has(w)) ids.set(w, u.pid && u.pid !== id ? { pid: w } : u); });
+  const here = [...ids].map(([id, u]) => byId.get(id) || { id, title: unitTitle(id, u) });   // what reaches it (items: their papers; a board has the items themselves)
+  const waiting = here.filter(p => pending(p));
   if (k) { waiting.forEach(p => sc[p.id] = rankScore(k, p.id).score); waiting.sort((a, b) => (sc[b.id] ?? -1) - (sc[a.id] ?? -1)); }   // stable: unscored keep paper order
   return { node: n.id, waiting, rankedBy: k, score: sc,
-           answered: papers.filter(p => !pending(p) && (n.kind !== "fulltext" || reachedFor(p.id).has(n.id) || mine[p.id])) };
+           answered: [...here, ...papers.filter(p => !I.units.has(p.id) && (n.kind !== "fulltext" || mine[p.id]))].filter(p => !pending(p)) };
 }
 function whyHtml(n, pid) {        // what came in on each wire, so you can see why this paper is here
   return wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => {
@@ -3559,14 +3561,11 @@ function boardUnits(n) {     // the board's cards: papers, or one per item (id =
       cols.forEach(k => { const v = cellOut(S, k.id, c[k.id]); if (k.id !== col && v) item[k.name || "column"] = v; });
       return { id: r.key, pid: r.sid, paper: {}, num: r.num, tag: "R", title: name, item }; }) };
   }
-  if (!e) return { units: papers.filter(p => reachedFor(p.id).has(n.id))     // only papers that reach it: your answers for others are kept, not shown
-                     .map(p => ({ id: p.id, pid: p.id, paper: p, title: p.title, num: papers.indexOf(p) + 1 })) };
+  const I = sets().inOf(n.id), us = [...I.units].filter(([, u]) => !u.row).sort(unitOrder), byId = new Map(papers.map(p => [p.id, p]));
+  if (!e) return { units: us.map(([id, u]) => ({ id, pid: u.pid || id, paper: byId.get(id) || { id, title: unitTitle(id, u) }, title: unitTitle(id, u), num: paperNum(id) })) };   // only what reaches it: your answers for others are kept, not shown
   const units = []; let noId = 0;
-  papers.forEach((p, i) => {
-    if (!reachedFor(p.id).has(n.id)) return;           // a paper that no longer reaches it: its items' answers are kept, not shown
-    itemsOn(e, p.id).forEach(it => { if (!it.id) { noId++; return; }
-      units.push({ id: it.id, pid: p.id, paper: p, num: i + 1, title: it.theName || it.text || "item", item: it }); });
-  });
+  for (const [id, u] of us) { if (!u.item || /:#\d+$/.test(id)) { noId++; continue; }
+    units.push({ id, pid: u.pid, paper: byId.get(u.pid) || { id: u.pid, title: unitTitle(u.pid) }, num: paperNum(u.pid), title: u.item.theName || u.item.text || "item", item: u.item }); }
   return { units, noId, of: edgeGrain(e).slice(-1)[0] };
 }
 function unitAns(n, u) {      // an item's own answer, else (wired through a Match node) the answer of an old item linked to it
