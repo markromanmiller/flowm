@@ -3,6 +3,8 @@ serve itself; each returns False when the path isn't one of these). S is the ser
 write_doc, store_changed, now.
 
     GET  /pdf/<paper id>                  an uploaded PDF (data/pdfs/)
+    GET  /pdfpage/<paper id>/<page>.png   one page of it as an image (PDF node; flowm/pdf_view.py)
+    POST /api/pdfview {paper, quotes}     its page sizes, and where each quote is on them (PDF node)
     GET  /api/search/check|run            OpenAlex Search node (Q#)
     GET  /api/citers?id=W…                how many works cite it (after + add, so the Citations node has them cached)
     GET  /api/cites?forward=0|1, /api/works?ids=   Citations node: references (store) and citing works (OpenAlex)
@@ -99,6 +101,19 @@ def local_pdf(h, name):
 def get(h, u, pr, S):
     if u.path.startswith("/pdf/"):
         return local_pdf(h, u.path[5:])
+    m = re.fullmatch(r"/pdfpage/([0-9a-f-]{36})/(\d+)\.png", u.path)
+    if m:                                                      # PDF node: a page, rendered once and kept
+        from . import pdf_view
+        b = pdf_view.page_png(m.group(1), int(m.group(2)))
+        if not b:
+            return h.send(404, '{"error": "no such page"}')
+        h.send_response(200)
+        h.send_header("Content-Type", "image/png")
+        h.send_header("Cache-Control", "private, max-age=86400")
+        h.send_header("Content-Length", str(len(b)))
+        h.end_headers()
+        h.wfile.write(b)
+        return
     if u.path in ("/api/search/check", "/api/search/run"):    # OpenAlex Search node (Q#)
         from . import search_oa
         q = h.arg("q")
@@ -135,6 +150,11 @@ def get(h, u, pr, S):
 
 
 def post(h, u, pr, S):
+    if u.path == "/api/pdfview":                               # PDF node: page sizes and where the quotes are
+        from . import pdf_view
+        body = json.loads(h.rfile.read(int(h.headers.get("Content-Length") or 0)) or b"{}")
+        v = pdf_view.view(str(body.get("paper") or ""), [str(q) for q in (body.get("quotes") or [])][:20])
+        return h.send(200, json.dumps(v or {"pages": None}))
     if u.path in ("/api/citelist/read", "/api/citelist/match"):      # Citation list node (B#)
         from . import citelist
         try:

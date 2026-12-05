@@ -438,6 +438,13 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .gbar .gchip { min-height: 36px; padding: 4px 12px; border-radius: 18px; border: 2px solid var(--gc); background: var(--panel); color: var(--fg); font: 600 14px var(--sans); cursor: pointer; }
 .node.manual details summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 4px 0; }
 
+/* Fullscreen (any kind that opts in: FULL_KINDS, or a library kind's full): the card sits in a layer over the canvas */
+#fsbox { position: fixed; inset: 0; z-index: 50; background: var(--canvas); }
+#fsbox > .node { position: absolute; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; transform: none; }
+#fsbox > .node > .hd { padding-right: 52px; cursor: default; }
+#fsbox > .node > .hd [data-act="del"], #fsbox > .node > .hd [data-act="inactive"], #fsbox > .node > .hd [data-act="collapse"] { display: none; }   /* only the × beside it */
+#fsbox > .node .bd { flex: 1; min-height: 0; overflow: auto; }
+#fsbox .fsx { position: absolute; top: 5px; right: 8px; z-index: 3; width: 36px; height: 30px; font-size: 18px; line-height: 1; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: inherit; cursor: pointer; }
 .hd { display: flex; align-items: center; gap: 6px; padding: 7px 10px 6px; cursor: grab; touch-action: none; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
 .hd .code { font: 600 12px var(--mono); }
 .hd .kind { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
@@ -608,6 +615,7 @@ const SHAPES = { noul: "ask", choice: "ask", extract: "ask", and: "set", join: "
 //   noInput: nothing wires into it    cls: CSS classes on its card    bind(el, n): its controls' handlers
 //   typed(x, el, n): a text field of its card was typed in    add(n): a new node's settings
 //   answers(put): answers it knows without anyone writing them (put(node id, item, answer))    skipFind: other projects' copies aren't listed by Find
+//   full: its card has the ⛶ button (fullscreen; core kinds opt in through FULL_KINDS)
 //   with answered, its answer kind's: bindAnswer, ownAnswers (kept as its statements, not in manual/answers), answerPorts(n),
 //   answerFires(e, a), answerText(r) (a chip), answeredText(a), noUndo(a), listAnswer(a) (listed though it no longer
 //   reaches the node), controls(n, item, ro), cardNote, manualNote, queueTop(n, q)
@@ -4204,9 +4212,28 @@ function nodeHtml(n) {
   h += `<div class="ports">${portsOf(n).map(p => `<span class="port ${p.cls}${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="${p.any ? "Fires if any answer is " + esc(p.label) + ". " : ""}Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("") || `<span class="muted">add options to get ports</span>`}</div>`;
   return h;
 }
+// Fullscreen: one card at a time fills the window, drawn in #fsbox (outside the zoomed canvas) with an × at the top right.
+// A kind opts in through FULL_KINDS, or a library kind through LIBK full; its ⛶ button is added to the card's header.
+const FULL_KINDS = new Set(["sheet", "manual"]);
+let fullNode = null;
+const canFull = n => !!n && !n.collapsed && n.kind !== "route" && (FULL_KINDS.has(n.kind) || !!(libk(n.kind) && libk(n.kind).full));
+function setFull(id) {
+  fullNode = id || null;
+  let fs = $("fsbox"); if (!fs) { document.body.insertAdjacentHTML("beforeend", `<div id="fsbox" hidden></div>`); fs = $("fsbox"); }
+  fs.hidden = !fullNode; render();
+}
+function fullscreenCard(el, n) {   // in render(): the ⛶ button, and the card itself moved into the layer when it is the one
+  const hd = el.querySelector(".hd"); if (!hd || !canFull(n)) return false;
+  const full = fullNode === n.id, at = hd.querySelector('[data-act="collapse"]');
+  if (!full) { const b = document.createElement("button"); b.className = "mini"; b.dataset.act = "full"; b.title = "Fill the screen"; b.setAttribute("aria-label", "Fullscreen"); b.textContent = "⛶";
+    hd.insertBefore(b, at || null); return false; }
+  el.querySelectorAll("[data-drag]").forEach(x => x.removeAttribute("data-drag"));     // no dragging it around the canvas
+  el.insertAdjacentHTML("afterbegin", `<button class="fsx" data-act="unfull" title="Back to the canvas (Esc)" aria-label="Close fullscreen">×</button>`);
+  return true;
+}
 function render() {
   setsStale();
-  const SCROLL_KEEP = ".node .bd, .node .lim-list, .node .mq, .node textarea";
+  const SCROLL_KEEP = ".node .bd, .node .lim-list, .node .mq, .node textarea, .node .pv-pages";
   if (!flow) return;
   remerge();
   const af = document.activeElement, keepNode = af && af.closest && af.closest(".node.sheet");
@@ -4215,6 +4242,8 @@ function render() {
   const scrolls = [];            // a redraw (a save, another device's change) keeps where each card's lists were scrolled to
   document.querySelectorAll(SCROLL_KEEP).forEach(x => { if (x.scrollTop || x.scrollLeft) { const nd = x.closest(".node[data-id]"); if (nd) scrolls.push({ id: nd.dataset.id, i: [...nd.querySelectorAll(SCROLL_KEEP)].indexOf(x), t: x.scrollTop, l: x.scrollLeft }); } });
   const box = $("items"); box.innerHTML = "";
+  if (fullNode && !canFull(nodeById(fullNode))) { fullNode = null; if ($("fsbox")) $("fsbox").hidden = true; }   // deleted, collapsed or hidden
+  const fsBox = $("fsbox"); if (fsBox) fsBox.innerHTML = "";
   $("empty").hidden = !!flow.nodes.length; if (!flow.nodes.length) $("empty").firstElementChild.textContent = "No questions yet. Add one with the buttons above.";
   if (focusItem && libReady() && stmts && !knownIds().has(focusItem)) focusItem = "";   // gone (once the library's list and the store are in)
   cv.classList.toggle("focusing", !!focusItem);
@@ -4229,10 +4258,11 @@ function render() {
     if (n.w && !n.collapsed) el.style.width = n.w + "px";
     if (n.h && !n.collapsed) el.style.height = n.h + "px";
     el.innerHTML = nodeHtml(n);
-    if (canWrite && !n.collapsed && n.kind !== "route") bindResize(el, n);
+    const inFull = fullscreenCard(el, n);
+    if (canWrite && !n.collapsed && n.kind !== "route" && !inFull) bindResize(el, n);
     linkBadge(el, n);
     if (!canWrite) el.querySelectorAll("textarea").forEach(t => t.disabled = true);
-    if (n.kind === "route") bindRoute(el, n); else bindNode(el, n); if (isManual(n)) bindManual(el, n); if (n.kind === "sheet") bindSheet(el, n); if (n.kind === "match") bindMatch(el, n); box.appendChild(el);
+    if (n.kind === "route") bindRoute(el, n); else bindNode(el, n); if (isManual(n)) bindManual(el, n); if (n.kind === "sheet") bindSheet(el, n); if (n.kind === "match") bindMatch(el, n); (inFull ? fsBox : box).appendChild(el);
   }
   if (!$("runPanel").hidden) runPanel();
   const unscroll = () => scrolls.forEach(sc => { const nd = document.querySelector(`.node[data-id="${sc.id}"]`), x = nd && nd.querySelectorAll(SCROLL_KEEP)[sc.i]; if (x) { x.scrollTop = sc.t; x.scrollLeft = sc.l; } });
@@ -4422,6 +4452,8 @@ function bindNode(el, n) {
   el.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
     const a = b.dataset.act;
     if (a === "collapse") { n.collapsed = !n.collapsed; flow.updated = now(); queueSave(); render(); }
+    if (a === "full") setFull(n.id);
+    if (a === "unfull") setFull(null);
     if (a === "run") queueRun([n.id]);
     if (a === "runAll") queueRun(null);
     if (a === "runRank") queueRun([n.id], true);
@@ -4514,6 +4546,21 @@ document.head.insertAdjacentHTML("beforeend", `<style id="lib-papers">
 .node.join.source .src-row { display: flex; align-items: center; gap: 8px; padding: 2px 12px; font-size: 12px; }
 .canvas.lod-low .node.join.source .src-row .muted { display: none; }
 .node.join.oadata { height: auto; width: 420px; }
+.node.join.pdfview { width: 640px; height: auto; }
+.node.join.pdfview .pv { display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 10px; font-size: 12.5px; min-height: 0; }
+#fsbox .node.join.pdfview .pv { flex: 1; }
+.node.join.pdfview .pv-bar { display: flex; gap: 6px; align-items: center; } .node.join.pdfview .pv-bar select { flex: 1; min-width: 0; font: 13px var(--sans); }
+.node.join.pdfview .pv-item { white-space: pre-wrap; line-height: 1.45; max-height: 7.5em; overflow: auto; }
+.node.join.pdfview .pv-qs { display: grid; gap: 4px; }
+.node.join.pdfview .pv-q { all: unset; cursor: pointer; font-style: italic; line-height: 1.4; padding: 3px 6px; border-left: 3px solid #e8b400; border-radius: 3px; }
+.node.join.pdfview .pv-q:hover { background: var(--canvas); } .node.join.pdfview .pv-q.miss { border-left-color: var(--warn); color: var(--muted); }
+.node.join.pdfview .pv-pages { height: 560px; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; display: grid; gap: 8px; padding: 8px; background: #8a8a8a; border-radius: 6px; }
+#fsbox .node.join.pdfview .pv-pages { height: auto; flex: 1; min-height: 0; justify-content: center; grid-template-columns: min(100%, 980px); }
+.node.join.pdfview .pv-page { position: relative; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.node.join.pdfview .pv-page img { width: 100%; height: 100%; display: block; }
+.node.join.pdfview .pv-hl { position: absolute; background: rgba(255, 200, 0, .38); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; }
+.node.join.pdfview .pv-hl.on { background: rgba(255, 170, 0, .55); box-shadow: 0 0 0 2px rgba(230, 120, 0, .8); }
+.node.join.pdfview .pv-pn { position: absolute; right: 6px; bottom: 4px; font: 11px var(--mono); color: #777; }
 .node.join .od { padding: 2px 12px 10px; display: grid; gap: 6px; font-size: 12px; }
 .node.join .od table { border-collapse: collapse; width: 100%; }
 .node.join .od td, .node.join .od th { text-align: left; padding: 1px 6px 1px 0; white-space: nowrap; font-weight: 400; }
@@ -4683,6 +4730,67 @@ function oadataBody(n) {
   h += `<div class="muted">${nPapers(ps.length)}, most cited first</div><table><tr><th></th><th>cited</th><th>published</th><th>on arXiv</th><th>title</th></tr>${rows.slice(0, 12).map(({ p, r }) =>
     `<tr><td>P${num(p.id)}</td><td>${r.citations ?? "–"}</td><td>${esc(r.published || "–")}</td><td>${esc(r.arxiv || "–")}</td><td class="t" title="${esc(p.title)}">${esc(p.title)}</td></tr>`).join("")}</table>${rows.length > 12 ? `<div class="muted">and ${rows.length - 12} more</div>` : ""}`;
   return h + `</div>`;
+}
+// ---------------- PDF node: the PDF an item comes from, its quoted passages highlighted (flowm/pdf_view.py) ----------------
+// For each item reaching it: a paper shows its own PDF; an extraction's answer (a part) shows the paper it is part of,
+// with the passages it quoted (aSupportingQuote) highlighted where the server found them. Pages are images the server
+// renders with poppler, so nothing but the page is needed to show them (and they work on a phone).
+GATE_NOTE.pdfview = "Shows the PDF an item comes from, one item at a time: a paper's own, or, for an extraction's answer, the paper it is part of with the passages it quoted highlighted. Pick the item at the top; tap a quote to go to it. ⛶ fills the screen.";
+const pvPick = {}, pvData = {}, pvAsked = {}, pvScroll = {}, pvWhere = {};
+function paperOf(t, id) {          // the paper an item is, or is (a part of a part of ...) part of
+  let x = id, tt = t;
+  for (let i = 0; i < 5 && x; i++) { if (libRec(x)) return x; const b = biggerOf(tt, x); if (!b) break; x = b; tt = tt && tt.part ? tt.part[0] : null; }
+  return x && libRec(x) ? x : null;
+}
+function pvLoad(key, paper, quotes, nid) {
+  if (pvAsked[key]) return; pvAsked[key] = true;
+  fetch("/api/pdfview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paper, quotes }) })
+    .then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { pvData[key] = d; }, () => { pvData[key] = { failed: true }; delete pvAsked[key]; })
+    .then(() => { pvScroll[nid] = true; if (!busy) render(); });
+}
+function pvState(n) {
+  const I = sets().inOf(n.id), ids = [...I.ids].sort(itemOrder(I.type));
+  const pick = ids.includes(pvPick[n.id]) ? pvPick[n.id] : ids[0];
+  const paper = pick ? paperOf(I.type, pick) : null, quotes = pick && pick !== paper ? quotesOn(pick).map(q => q.quote).filter(Boolean) : [];
+  return { I, ids, pick, paper, quotes, key: paper ? paper + "|" + quotes.join("\u241f") : null };
+}
+function pdfviewBody(n) {
+  const S = pvState(n);
+  if (!S.ids.length) return `<div class="pv"><p class="muted">Wire in papers, or an extraction's answers: each answer shows the paper it is part of, with its quoted passages highlighted.</p></div>`;
+  const d = S.key ? pvData[S.key] : null; if (S.key && !d) pvLoad(S.key, S.paper, S.quotes, n.id);
+  const k = S.ids.indexOf(S.pick), it = ITEM.get(S.pick), tag = id => itemTag(id, S.I.type);
+  let h = `<div class="pv"><div class="pv-bar"><button class="mini" data-pvstep="-1"${k > 0 ? "" : " disabled"} aria-label="Previous item">‹</button>
+    <select data-pvpick>${S.ids.map(id => `<option value="${esc(id)}"${id === S.pick ? " selected" : ""}>${esc(tag(id))} ${esc(String(itemTitle(id, S.I.type) || "").slice(0, 90))}</option>`).join("")}</select>
+    <button class="mini" data-pvstep="1"${k < S.ids.length - 1 ? "" : " disabled"} aria-label="Next item">›</button><span class="muted">${k + 1} of ${S.ids.length}</span></div>`;
+  if (S.paper && S.paper !== S.pick) h += `<div class="pv-src muted">From <b>${esc(tag(S.paper) || "")}</b> ${esc(libTitle(S.paper) || "")}</div>`;
+  if (it && it.text) h += `<div class="pv-item">${esc(it.text)}</div>`;
+  if (S.quotes.length) h += `<div class="pv-qs">${S.quotes.map((q, i) => { const hit = d && d.hits && d.hits[i], miss = hit && !hit.rects.length;
+    return `<button class="pv-q${miss ? " miss" : ""}" data-pvq="${i}"${miss ? ' title="Not found in the PDF\'s text"' : ""}>“${esc(q.length > 220 ? q.slice(0, 220) + "…" : q)}”${miss ? " · not found in the PDF" : ""}</button>`; }).join("")}</div>`;
+  if (!S.paper) return h + `<p class="muted">This item isn't a paper or part of one, so there is no PDF to show.</p></div>`;
+  if (!d) return h + `<p class="muted">Loading the PDF…</p></div>`;
+  if (d.failed) return h + `<p class="warn">Couldn't load the PDF from the server.</p></div>`;
+  if (!d.pages) return h + `<p class="muted">No PDF on file for this paper. Upload one at a Full text node.</p></div>`;
+  const rects = {}; (d.hits || []).forEach((x, qi) => x.rects.forEach(([pg, x0, y0, x1, y1]) => (rects[pg] = rects[pg] || []).push({ qi, x0, y0, x1, y1 })));
+  h += `<div class="pv-pages">${d.pages.map((pg, i) => `<div class="pv-page" style="aspect-ratio: ${pg.w} / ${pg.h}"><img loading="lazy" alt="Page ${i + 1}" src="/pdfpage/${esc(S.paper)}/${i}.png">${(rects[i] || []).map(r =>
+    `<span class="pv-hl" data-pvhl="${r.qi}" style="left:${r.x0 * 100}%;top:${r.y0 * 100}%;width:${(r.x1 - r.x0) * 100}%;height:${(r.y1 - r.y0) * 100}%"></span>`).join("")}<span class="pv-pn">${i + 1}</span></div>`).join("")}</div>`;
+  return h + `</div>`;
+}
+function pvGo(el, qi) {            // scroll the pages to a quote's first highlight (else the first of any)
+  const pane = el.querySelector(".pv-pages"); if (!pane) return;
+  const hl = el.querySelector(qi == null ? ".pv-hl" : `.pv-hl[data-pvhl="${qi}"]`); if (!hl) return;
+  el.querySelectorAll(".pv-hl.on").forEach(x => x.classList.remove("on")); if (qi != null) el.querySelectorAll(`.pv-hl[data-pvhl="${qi}"]`).forEach(x => x.classList.add("on"));
+  pane.scrollTop = Math.max(0, hl.parentElement.offsetTop + hl.offsetTop - pane.offsetTop - 60);
+}
+function pdfviewBind(el, n) {
+  const stop = x => x.addEventListener("pointerdown", e => e.stopPropagation());
+  const pick = id => { pvPick[n.id] = id; pvScroll[n.id] = true; render(); };
+  el.querySelectorAll("[data-pvpick], [data-pvstep], [data-pvq], .pv-pages").forEach(stop);
+  const sel = el.querySelector("[data-pvpick]"); if (sel) sel.addEventListener("change", () => pick(sel.value));
+  el.querySelectorAll("[data-pvstep]").forEach(b => b.onclick = () => { const S = pvState(n), k = S.ids.indexOf(S.pick) + +b.dataset.pvstep; if (S.ids[k]) pick(S.ids[k]); });
+  el.querySelectorAll("[data-pvq]").forEach(b => b.onclick = () => pvGo(el, +b.dataset.pvq));
+  if (pvWhere[n.id] !== (fullNode === n.id)) { pvWhere[n.id] = fullNode === n.id; pvScroll[n.id] = true; }   // in or out of fullscreen: the pages are another size
+  if (pvScroll[n.id] && el.querySelector(".pv-pages")) { delete pvScroll[n.id];   // after render() puts the lists' scroll back
+    requestAnimationFrame(() => requestAnimationFrame(() => pvGo(el, el.querySelector(".pv-hl") ? 0 : null))); }
 }
 // ---------------- Citations node: the works most cited by the papers reaching it, outside this review ----------------
 // References come from the store (aCitedWork statements, written by tools/fetch_openalex.py); references to the
@@ -4987,8 +5095,8 @@ if (bg) bg.onclick = async () => {
 };
 }
 // ---- The library's kinds, as the core asks for them (LIBK, near KINDS, lists the hooks)
-Object.assign(KINDS, { source: "Papers", fulltext: "Full text", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", oadata: "OpenAlex data" });
-Object.assign(GATE_CODE, { source: "P", cites: "L", search: "Q", citelist: "B", oadata: "O" });
+Object.assign(KINDS, { source: "Papers", fulltext: "Full text", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", oadata: "OpenAlex data", pdfview: "PDF" });
+Object.assign(GATE_CODE, { source: "P", cites: "L", search: "Q", citelist: "B", oadata: "O", pdfview: "PDF" });
 GATE_NOTE.source = "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection.";
 function sourceBind(el, n) { el.querySelectorAll("[data-src]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("change", () => setFocus(x.value)); }); }
 function oadataBind(el, n) { const go = el.querySelector("[data-oafetch]"); if (go) { go.addEventListener("pointerdown", e => e.stopPropagation()); go.onclick = () => oaFetchNow(n); } }
@@ -5007,6 +5115,7 @@ Object.assign(LIBK, {
     fresh: () => { for (const f in citeAsked) { citeUpd[f] = true; delete citeAsked[f]; } } },
   oadata: { gate: true, set: "alone", ports: () => OA_FIELDS.map(([k, l]) => ({ key: "oa:" + k, label: l, cls: "" })), body: oadataBody, bind: oadataBind,
     value: (e, src, id, W) => { if (!reachedOrParts(W, id)) return null; const v = oaValue(src, id, e.port); return { ok: v != null, head: v == null ? (src.oaAt ? "none" : "not fetched yet") : String(v), lines: [] }; } },
+  pdfview: { gate: true, set: "alone", full: true, ports: () => [], card: pdfviewBody, bind: pdfviewBind, add: n => Object.assign(n, { title: "" }) },
   fulltext: { answered: "full text", bindAnswer: fullTextBind, ownAnswers: true, controls: ftControls, listAnswer: a => a.value === "cannot",
     answerPorts: () => [{ key: "got", label: "full text", cls: "yes" }, { key: "cannot", label: "can't get", cls: "no" }],
     answerFires: (e, a) => e.port === "got" ? a.value === "got" && a.status === "ready" : a.value === "cannot",
@@ -5020,7 +5129,7 @@ Object.assign(LIBK, {
       const a = ftAnswer(p.id); if (a) put(n.id, p.id, { manual: true, ...a }); } },
     add: n => Object.assign(n, { code: "F" + (flow.nodes.filter(x => x.kind === "fulltext").length + 1), title: "Get the full text" }) },
 });
-MENU_LIBS.push({ name: "Papers library", items: [["source", "Papers", "join", "Where the papers come from; holds the paper picker"], ["search", "OpenAlex search", "join", "A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add"], ["citelist", "Citation list", "join", "Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added"], ["cites", "Citations", "join", "The works the papers reaching it cite most, outside this review (references in the store)"], ["fulltext", "Full text", "manual", "Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had"], ["oadata", "OpenAlex data", "join", "Each paper's citation count and publication dates, from OpenAlex and arXiv"]] });
+MENU_LIBS.push({ name: "Papers library", items: [["source", "Papers", "join", "Where the papers come from; holds the paper picker"], ["search", "OpenAlex search", "join", "A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add"], ["citelist", "Citation list", "join", "Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added"], ["cites", "Citations", "join", "The works the papers reaching it cite most, outside this review (references in the store)"], ["fulltext", "Full text", "manual", "Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had"], ["oadata", "OpenAlex data", "join", "Each paper's citation count and publication dates, from OpenAlex and arXiv"], ["pdfview", "PDF", "join", "The PDF an item comes from: a paper's own, or the paper an answer is part of, its quotes highlighted"]] });
 // ============================== end of the papers library ==============================
 // ---------------- adding ----------------
 function addNode(kind, at, link) {
@@ -5187,6 +5296,7 @@ document.addEventListener("keydown", e => {
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); (e.shiftKey ? $("redo") : $("undo")).click(); }
+  if (e.key === "Escape" && fullNode) { setFull(null); return; }
   if (e.key === "Escape") { closeMenu(); armed = null; selEdge = null; selNodes.clear(); render(); }
 });
 window.addEventListener("resize", () => drawEdges());

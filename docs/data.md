@@ -15,6 +15,7 @@ data/fulltext/<first 8 of id>.txt     full text, from the PDF
 data/cache/openalex/                  OpenAlex responses (works, searches, citing works)
 data/cache/citelist/                  Citation list readings (model) and lookups (Crossref, OpenAlex)
 data/cache/embeddings/                Embed nodes' vectors, by model and text
+data/cache/pdfview/                   PDF node: each PDF's word boxes, and its pages as images
 ```
 
 What's committed in the repo: `data/sets/flowm-vocabulary.csv`, `data/sets/sereno2022-table4.csv` and the example

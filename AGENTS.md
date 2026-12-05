@@ -23,6 +23,7 @@ flowm/attrs.py       Attribute node data       flowm/cites.py      Citations nod
 flowm/search_oa.py   OpenAlex Search node: boolean query parser, local check, search, add a paper
 flowm/citelist.py    Citation list node: model split + span mapping, Crossref/OpenAlex candidates, field scoring
 flowm/pdf_match.py   which paper is this PDF (batch upload)       flowm/fulltext.py   PDF -> text via GROBID
+flowm/pdf_view.py    PDF node: pages as images (pdftoppm), quotes located on them (pdftotext -bbox-layout)
 flowm/quotes.py      fuzzy match of quoted passages               flowm/grobid_sections.py   TEI -> sections
 tools/               fetch_openalex.py (abstracts, references), import_trunky.py, jev_try.py (tune a question),
                      link_projects.py, migrate.py (a data folder from before the generic refactor; migrations/: its flow
@@ -126,6 +127,8 @@ In `web/flow.html`:
 7. `bindNode()`: event handlers for its controls. Stop `pointerdown` propagation on inputs, or dragging starts.
    Use `change(() => { ... })` for edits (undo, save, re-render); text fields with `data-k="field"` bind automatically.
 8. If Cluster should read it: `dimValue()`.
+9. If its card should have the ⛶ fullscreen button: add it to `FULL_KINDS` (a library kind: `full: true` in `LIBK`). The
+   card is then drawn in `#fsbox`, over the canvas, with an × (and Esc) to go back; nothing else is needed.
 
 If it makes a call: teach the page's `askRoundOf()`/`askTexts()` what it asks, and `flowm/execute.py` and
 `flowm/runner.py` (`jev_round`/`extract_round`, `ASKED_WITH` for its signature) how. If it needs data, add a module and an endpoint in
@@ -133,11 +136,11 @@ If it makes a call: teach the page's `askRoundOf()`/`askTexts()` what it asks, a
 
 Then document it in `docs/nodes.md`.
 
-**A kind of the papers library** (Papers, OpenAlex search, Citation list, Citations, Full text, OpenAlex data) lives
+**A kind of the papers library** (Papers, OpenAlex search, Citation list, Citations, Full text, OpenAlex data, PDF) lives
 entirely in flow.html's "Papers library" section: the core never names one. The section adds it to `KINDS`,
 `GATE_CODE`, `GATE_NOTE` and the menu (`MENU_LIBS`), and registers its hooks in `LIBK` (listed where `LIBK` is
 declared, near `KINDS`): `gate`, `ports(n)`, `ids(n)` (a source), `set`, `makes`, `value(e, src, id, W)`,
-`card(n)`/`body(n)`, `bind(el, n)`, `typed`, `add(n)`, `answers(put)`, and `answered` (a Manual-like kind, e.g. Full
+`card(n)`/`body(n)`, `bind(el, n)`, `typed`, `add(n)`, `answers(put)`, `full` (fullscreen), and `answered` (a Manual-like kind, e.g. Full
 text) with its answer kind's hooks: `bindAnswer`, `ownAnswers` (its answers are the library's statements, not the
 editing copy), `answerPorts`, `answerFires`, `answerText`, `answeredText`, `noUndo`, `listAnswer`, `controls`,
 `cardNote`, `manualNote`, `queueTop`. The core reads the papers themselves only through the section's accessors: `libReady`, `libIds`,
