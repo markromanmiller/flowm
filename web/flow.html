@@ -1916,11 +1916,9 @@ function answersFromStatements(json) {
       const name = new Map(Object.entries(t.options || {}).map(([k, v]) => [v, k])), isrc = itemSrcsAbove(n.id);   // a part: kept under its whole
       for (const r of stmtsUnder(t.attr)) {                                                                          // the node they come from
         const e = r[2], v = r[4] === "uuid" ? (name.get(r[3]) ?? r[3]) : r[3];
-        const w = isrc.has(e) || rows.has(e) || incl.has(e) ? null : whole.get(e) || null;      // an item sorted as itself: under itself
-        if (!(w || incl.has(e) || rows.has(e) || isrc.has(e) || isPairItem(e))) continue;   // another project's item (linked copies share attributes)
+        if (!(whole.has(e) || incl.has(e) || rows.has(e) || isrc.has(e) || isPairItem(e))) continue;   // another project's item (linked copies share attributes)
         const note = oneValue(r[0], TID.note);      // a note on the answer: aNote of the statement
-        if (w) at(at(mine, w), "items")[keyOfItem(e, rows)] = { value: v };
-        else { const a = at(mine, keyOfItem(e, rows)); a.value = v; if (note) a.note = note; }
+        const a = at(mine, keyOfItem(e, rows)); a.value = v; if (note) a.note = note;      // a part too: under itself
       }
     } else if (n.kind === "sheet") {
       const refs = new Set((n.columns || []).filter(c => c.type === "ref").map(c => c.id));
@@ -3415,9 +3413,10 @@ function boardCards(n) {     // the board's cards: one per item that reaches it,
   return { units, noId, of: edgeGrain(e).slice(-1)[0] };
 }
 function cardAnswer(n, u) {      // an item's own answer, else (wired through a Match node) the answer of an old item linked to it
-  const a = (manualAns[n.id] || {})[u.pid]; if (!u.item) return a;
-  const own = a && a.items && a.items[u.id]; if (own || !a || !a.items) return own;
-  const f = (u.item.from || []).map(id => a.items[id]).find(x => x && x.value); return f ? { ...f, carried: true } : undefined;
+  const mine = manualAns[n.id] || {}; if (!u.item) return mine[u.pid];
+  const of = id => mine[id] || ((mine[u.pid] || {}).items || {})[id];      // a part's answer is under itself (an older doc: under its whole)
+  const own = of(u.id); if (own) return own;
+  const f = (u.item.from || []).map(of).find(x => x && x.value); return f ? { ...f, carried: true } : undefined;
 }
 function cardText(n, u) {    // a card's text: what came in for the item, or the item's answer and fields
   if (!u.item) return cardInput(n, u.pid);
@@ -3476,9 +3475,8 @@ function boardAnswer(n, keys, value) {        // value = a group name, or null t
   const by = manualAns[n.id] = manualAns[n.id] || {}, who = window.FLOWM_USER || "me", U = new Map(boardCards(n).units.map(u => [u.id, u]));
   for (const key of keys) { const u = U.get(key) || { id: key, pid: key };
     if (!u.item) { if (value) by[u.pid] = { value, at: now(), by: who, via: "board" }; else delete by[u.pid]; continue; }
-    const a = by[u.pid] = by[u.pid] && by[u.pid].items ? by[u.pid] : { items: {} };      // one whole's parts, each sorted on its own
-    if (value) a.items[u.id] = { value, at: now(), by: who, via: "board", label: u.title }; else delete a.items[u.id];
-    if (Object.keys(a.items).length) { a.at = now(); a.by = who; } else delete by[u.pid]; }
+    if (value) by[u.id] = { value, at: now(), by: who, via: "board", label: u.title }; else delete by[u.id];   // a part: under itself
+    const old = by[u.pid] && by[u.pid].items; if (old) { delete old[u.id]; if (!Object.keys(old).length) delete by[u.pid]; } }   // an older doc's nesting
   remerge(); saveManual();
 }
 function pinBoard(n, L) {      // grouped cards with no saved position are drawn under their group's lowest placed card, so they'd

@@ -3,7 +3,7 @@
 A node that has `terms` (tools/migrate.py, or the page when it first writes) keeps its answers as statements; one that
 hasn't (Full text, and nodes no one has answered at yet) still has them in manual/answers. project() gives the two
 together, keyed as manual/answers is:
-  - Manual: {item or key: {value}}; for a node that sorts items, {whole: {items: {item key: {value}}}}
+  - Manual: {item or key: {value}}; a part sorted on a board is an item like any other, under its own key
   - Sheet:  {row key or item: {cells: {column id: value}}} (a reference cell: its row keys, one per line)
   - Match:  {item: {links: [[item, target], ...]}}
 Keys are what the page uses: a row's key (its id in the Sheet), "a~b" for a pair of rows, else the item's own id.
@@ -87,16 +87,12 @@ def project(flow, manual, rows, included=None):
             name, isrc = {v: k for k, v in (t.get("options") or {}).items()}, item_sources_above(flow, n["id"], by_attr)
             for r in by_attr.get(t.get("attr"), ()):
                 e, v = r["entity"], name.get(r["value"], r["value"]) if r["value_type"] == "uuid" else r["value"]
-                w = None if e in isrc or e in row_of or e in included else whole.get(e)   # an item sorted as itself: under itself; a part: its whole
-                if not (w or e in included or e in row_of or e in isrc or is_pair(e)):
+                if not (e in whole or e in included or e in row_of or e in isrc or is_pair(e)):
                     continue                                         # another project's item, or a part of one
-                if w:
-                    mine.setdefault(w, {}).setdefault("items", {})[key(e)] = {"value": v}
-                else:
-                    a = mine.setdefault(key(e), {}); a["value"] = v
-                    note = one(r["handle"], store.NOTE)               # a note on the answer: aNote of the statement
-                    if note:
-                        a["note"] = note
+                a = mine.setdefault(key(e), {}); a["value"] = v      # a part too: under itself
+                note = one(r["handle"], store.NOTE)                  # a note on the answer: aNote of the statement
+                if note:
+                    a["note"] = note
         elif n["kind"] == "sheet":
             refs = {c["id"] for c in n.get("columns") or [] if c.get("type") == "ref"}
             own = {it for it, (sid, _) in row_of.items() if sid == n["id"]} if n.get("rows") else None   # a column can be a shared

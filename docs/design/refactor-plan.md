@@ -546,9 +546,17 @@ for now (Mark didn't plan to change that code) but belongs in the optional entry
   the page's dead "Last finished: <paper>" tooltip is gone (the executor stopped reporting it). No fallback for an old
   `papers` request: one queued across the deploy would run on everything. Round trip on a copy (no key): an agent's
   request waits for a page and is planned with its items; a whole-flow run goes running → done, 4 asks skipped, 0 calls.
-- The board and Link editing buffers are keyed by the bigger item for parts; key them by the part itself.
+- Board buffer by part (done, 8f): a part sorted on a board is under its own id in `manual/answers`, like any item
+  (`boardAnswer`, `cardAnswer`, the page's and `answers.py`'s projection; an older doc's `{whole: {items}}` is still
+  read, and emptied as its cards are moved). Statements unchanged. Checked: snapshot same; on a copy, sorting one part
+  and unsorting another on ismar's M7 writes and removes the right statements and reads back the same; the unsorted one
+  then shows the answer carried from its linked old item, as before. The Link node's buffer stays grouped by whole
+  (`{whole: {links: [[old, new]]}}`, `"*"` when not parts): a link is a pair, matched within one whole, so the whole is
+  its natural key, and its statements are per link already.
 - A Manual board's new options aren't added to an existing attribute it was switched to (6g).
-- `tools/migrate.py check` expects a nested board where human-duplex's is flat (82 "different", values the same).
+- `tools/migrate.py check` compares boards flat (done, 8f): it flattens an older nested doc first, and uses
+  `store.project_items` / `answers.project(included=)` (it still called the names 5/6 removed). All projects: same, 0
+  different (was 82 on human-duplex).
 - Link's grouping by whole (6i) is exercised only with items that aren't parts ("all").
 - Mark, on the testing server: the Route point is much smaller than expected (not refactor work).
 - Then (as planned): `docs/data.md` and AGENTS.md read through once more, linked nodes checked, the deploy list run on

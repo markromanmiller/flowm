@@ -797,24 +797,32 @@ def check(a, store, vocab):
         bad += diff
         # the reader the runner (and, in step, the page) uses must give manual/answers back, minus who/when/how
         from flowm import answers
-        keep = lambda a: {k: v for k, v in a.items() if k in ("value", "cells", "links", "items")}
-        strip = lambda a: {**keep(a), **({"items": {i: keep(x) for i, x in a["items"].items()}} if "items" in a else {}),
-                           **({"cells": {c: v for c, v in a["cells"].items() if str(v or "").strip() and c in col_ids.get(nid, ())}} if "cells" in a else {})}
+        keep = lambda a: {k: v for k, v in a.items() if k in ("value", "cells", "links")}
+        strip = lambda a: {**keep(a), **({"cells": {c: v for c, v in a["cells"].items() if str(v or "").strip() and c in col_ids.get(nid, ())}} if "cells" in a else {})}
+
+        def flat(by):          # a board's parts are under themselves; an older doc nested them under their whole
+            out = {}
+            for k, v in by.items():
+                for ik, x in (v.get("items") or {}).items():
+                    out[ik] = keep(x)
+                if v.get("value") or v.get("cells") or v.get("links"):
+                    out[k] = strip(v)
+            return out
         col_ids = {n["id"]: {c["id"] for c in n.get("columns") or []} for n in nodes.values()}
-        mine = {x["id"] for x in papers.project_papers(p["name"])}
-        proj = answers.project(flow, man, rows, papers=mine)
+        mine = set(store.project_items(p["name"]))
+        proj = answers.project(flow, man, rows, included=mine)
         pdiff = 0
         for nid in [i for i in man if (nodes.get(i) or {}).get("terms")]:
-            want = {k: strip(v) for k, v in man[nid].items()}
+            want = flat(man[nid])
             group = (nodes[nid].get("link") or {}).get("group")
             for q in (store.projects() if group else []):    # a linked copy shares its group's answers about its papers
                 qf, qm = doc(store.config.PROJECTS / q["name"], "flows/flow") or {}, doc(store.config.PROJECTS / q["name"], "manual/answers") or {}
                 for m in qf.get("nodes", []):
                     if q["name"] != p["name"] and (m.get("link") or {}).get("group") == group:
-                        for k, v in (qm.get(m["id"]) or {}).items():
+                        for k, v in flat(qm.get(m["id"]) or {}).items():
                             if k in mine and k not in want:
-                                want[k] = strip(v)
-            want = {k: v for k, v in want.items() if v.get("value") or v.get("items") or v.get("cells") or v.get("links")}
+                                want[k] = v
+            want = {k: v for k, v in want.items() if v.get("value") or v.get("cells") or v.get("links")}
             got = proj.get(nid, {})
             if {k: v for k, v in got.items()} != want:
                 pdiff += 1
