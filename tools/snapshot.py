@@ -41,13 +41,16 @@ PROBE = r"""
       for (const n of flow.nodes) nodes[n.id] = { kind: n.kind, code: n.code || "", inactive: !!n.inactive, reached: [] };
       for (const e of W) {
         const k = key(e); ws[k] = { from: e.from, port: e.port || "", to: e.to, slot: e.slot || "", order: !!isOrderWire(e), fires: [] };
-        try { const r = rowUnits(e); if (r) ws[k].rows = r.map(rowId).sort(); } catch (x) { ws[k].rowError = String(x); }
+        try { const r = rowsOnWire(e); if (r) ws[k].rows = r.map(rowId).sort(); } catch (x) { ws[k].rowError = String(x); }
       }
       if (RULES === "sets") {                          // the set evaluator (refactor step 1)
-        const E = evalSets(), ids = S => [...S.units.keys()].filter(id => S.units.get(id).row);
-        for (const n of flow.nodes) { const S = E.nodeIn.get(n.id); if (!S) continue; nodes[n.id].reached = [...S.pids]; const r = [...S.units.values()].filter(u => u.row).map(u => rowId(u.row)); if (r.length) nodes[n.id].rows = r; }
-        for (const e of W) { const S = E.wire.get(wireId(e)), w = ws[key(e)]; if (!S) continue; w.fires = [...S.pids]; if (S.type) w.type = typeText(S.type);
-          const its = [...S.units].filter(([id, u]) => u.item || (u.pid && u.pid !== id && !u.row)).map(([id]) => id); if (its.length) w.items = its; }
+        const E = evalSets();          // a set is ids and a type: rows, parts (through the type's ▹) and the rest are told apart by lookups
+        const rowsIn = S => [...S.ids].map(id => rowOf(S.type, id)).filter(Boolean).map(rowId);
+        const wholes = S => [...new Set([...S.ids].filter(id => !rowOf(S.type, id)).map(id => biggerOf(S.type, id) || id))];
+        const parts = S => [...S.ids].filter(id => !rowOf(S.type, id) && (biggerOf(S.type, id) || itemOf(id)));
+        for (const n of flow.nodes) { const S = E.nodeIn.get(n.id); if (!S) continue; nodes[n.id].reached = wholes(S); const r = rowsIn(S); if (r.length) nodes[n.id].rows = r; }
+        for (const e of W) { const S = E.wire.get(wireId(e)), w = ws[key(e)]; if (!S) continue; w.fires = wholes(S); if (S.type) w.type = typeText(S.type);
+          const its = parts(S); if (its.length) w.items = its; }
       } else for (const pid of papers) {               // as reachedFor() does
         const res = resOf(pid), memo = {};
         for (const n of flow.nodes) if (reaches(n.id, res, [], memo)) nodes[n.id].reached.push(pid);

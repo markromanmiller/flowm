@@ -126,15 +126,14 @@ The flow is read at about node scale, so the cues only need to work there, not z
 ## Items only, and what a run is (decided 2026-12-04, later)
 
 - **Every node works on items only.** Papers are items of ResearchPaper, a Sheet's rows are items of its component, a
-  pair is a FlowMPair item. No kind of unit is special.
+  pair is a FlowMPair item. No kind of item is special.
 - **No universe.** Each node works from the wires into it; a set starts only at a node that makes one (Items by
   component, Single item, a Sheet's own rows, a search). A node with nothing wired in has no items. (ismar's E1 is the
   only node today relying on "every paper" with nothing wired in: the migration wires it from Papers.)
 - **Answers are statements, as stored.** The page indexes statements by item and by attribute; an Ask's answer about t
   is what its current call (`theCurrentCall of node is call`) says about t. Nothing else organizes them.
-- **A part's whole** is carried on the wire, in memory: each unit of a `Paper ▹ ASC` wire is the pair (ASC, paper),
-  worked out from the node that made the part (`{call} of {paper} is {ASC}` under the node's current call; the item
-  says its own component with aComponent, and the call names it with theItemComponent). Nothing extra is stored.
+- **A part's whole** is found through the wire's type, not carried on it (superseded the same day: see "A wire is ids
+  and a type" below). The item says its own component with aComponent; the call names it with theItemComponent.
 - **A run** is a set of nodes, closed upward (picking N brings in everything above it), optionally narrowed at a
   source (some of an Items by component node's items, e.g. one selected paper). A source is the only place narrowing
   is always well defined, so it's the only place offered.
@@ -152,7 +151,7 @@ The flow is read at about node scale, so the cues only need to work there, not z
 
 ### A wire is ids and a type (decided 2026-12-04, later still)
 
-- **A wire is (a set of item ids, a type).** Nothing else rides on a unit: no parent, no "paper". The evaluator has no
+- **A wire is (a set of item ids, a type).** Nothing else rides on an item: no parent, no "paper". The evaluator has no
   notion of a paper; the word doesn't appear in it.
 - **A ▹ type names how to go from smaller to bigger**: `Paper ▹ OutputDevice (by N13)` means each id is an
   OutputDevice, and N13's current call relates it to a bigger item by `{call} of {bigger} is {smaller}`. Whoever needs

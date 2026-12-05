@@ -288,6 +288,24 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   (`resultsFromStatements`) is removed. Calculate scores the items on its input set: ismar K1, wired from N17's yes
   port, now scores the 2 pairs that pass it, not all 272 answered (same top pair and score). A dendrogram's colors read
   a board's answers per item. Otherwise the same snapshot.
+- **Step 6e, stage 3e: a wire is ids and a type.** A set is `{ids, type, rows}`; nothing rides on an item. The ▹ in a
+  type names its node (`by`), and `biggerOf(type, id)` finds the bigger item through that node's calls; `rowOf(type,
+  id)` finds a row through the Sheet (or Items node) its type names; `itemOf(id)` is what an extraction's item or a
+  pair says. Those are caches of lookups (statements, answers, the Sheet), keyed by id. The evaluator has no notion of
+  a paper (no "paper" in its code): only nodes that make items start a set (a Sheet, an Items node, Follow, the Papers
+  node, whose items come from `sourceIds()`), and a node with nothing wired in has nothing.
+  - The planner goes through each Ask's input items (`askTexts(n, id)`); blocking is per node, not per paper (a
+    question below one still being asked waits a round). Checked offline: a planned whole run makes the same calls as
+    before on ismar (0), three-body (2) and triads (7 N19 full-text calls, and the new paper's two).
+  - A Manual's queue lists its own items (a queue fed devices lists the devices). Pairs no longer pose as their first
+    paper. An option port (`category=HHD`) carries only the parts with that value, not every part of a paper that has
+    one. Part tags follow the extraction's order (P2.1 is P2's first device).
+  - ismar E1 (Embed, nothing wired in) now has no items; the planner won't send it an empty derive. It needs the wire
+    from Papers (stage 5).
+  - Still rolling parts up into their bigger item, to decide: StringFormat (Concatenate) joins a paper's parts into
+    one text per paper; `attrValsFor(n, paper)` gives a paper one line per part (an extraction wired from an Attribute
+    over parts reads that); the embed doc keeps its units by paper (a pair by its first); a board's and a Link's
+    editing buffers are keyed by the bigger item (looked up through the type).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
   - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
     - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it
