@@ -258,7 +258,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items", "paper-files", "fulltext-answers", "oadata"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items", "paper-files", "fulltext-answers", "oadata", "flat-boards"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -280,6 +280,31 @@ def main():
         return name_calls(a, store, vocab)
     if a.cmd == "run-log":
         return run_log(a, store)
+    if a.cmd == "flat-boards":
+        # A board's part answers were nested under their whole ({whole: {items: {part: answer}}}); the page now keeps
+        # each under the part and reads no nesting: move them there. The statements already hold them (plain migration).
+        n = 0
+        for pr in store.projects():
+            f = store.config.PROJECTS / pr["name"] / "docs" / "manual__answers.json"
+            if not f.exists():
+                continue
+            d = json.loads(f.read_text()); man = d.get("data", d)
+            flow = doc(store.config.PROJECTS / pr["name"], "flows/flow") or {}
+            termed = {x["id"] for x in flow.get("nodes", []) if x.get("terms")}
+            for nid, by in man.items():
+                for key in [k for k, v in (by or {}).items() if isinstance(v, dict) and "items" in v]:
+                    if nid not in termed:
+                        sys.exit(f"{pr['name']} {nid}: nested answers but no statements yet; run the plain migration first")
+                    v = by[key]; parts = v.pop("items") or {}; n += 1
+                    if not any(v.get(k) for k in ("value", "cells", "links", "status")):
+                        del by[key]
+                    for part, x in parts.items():                # under the part, who and when kept
+                        if x and part not in by:
+                            by[part] = x
+            if a.write:
+                f.write_text(json.dumps(d))
+        print(f"nested board entries: {n}" + ("" if a.write else " (nothing written; --write to write)"))
+        return
     if a.cmd == "oadata":
         from flowm import oadata
         n, docs_n = 0, 0

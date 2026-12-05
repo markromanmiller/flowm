@@ -484,7 +484,7 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     - Nothing open from the audit (2026-12-05): the Ask's inputs (5i), the "Paper:" text (5j), one Join (5k) and the
       pair terms (5l) are done; the tag letters stay.
   - At deploy: `python3 -m flowm.vocab --write` (the vocabulary, with 5l's intentions), `tools/migrate.py name-calls`
-    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first). Then `tools/migrate.py paper-files --write` (after `FLOWM_DATA=… python3 -m flowm.vocab --write`; test data: 239 full-text locations, 34 arXiv IDs). Then `tools/migrate.py fulltext-answers --write`. Then `tools/migrate.py oadata --write`. Then `tools/migrate.py cited-items --write` (test data: 237 references become items; the Citations node's lists are the same works).
+    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first). Then `tools/migrate.py paper-files --write` (after `FLOWM_DATA=… python3 -m flowm.vocab --write`; test data: 239 full-text locations, 34 arXiv IDs). Then `tools/migrate.py fulltext-answers --write`. Then `tools/migrate.py oadata --write`. Then `tools/migrate.py cited-items --write` (test data: 237 references become items; the Citations node's lists are the same works). Then `tools/migrate.py flat-boards --write`.
 
 ## After step 7 (not done yet)
 
@@ -547,12 +547,16 @@ for now (Mark didn't plan to change that code) but belongs in the optional entry
   `papers` request: one queued across the deploy would run on everything. Round trip on a copy (no key): an agent's
   request waits for a page and is planned with its items; a whole-flow run goes running → done, 4 asks skipped, 0 calls.
 - Board buffer by part (done, 8f): a part sorted on a board is under its own id in `manual/answers`, like any item
-  (`boardAnswer`, `cardAnswer`, the page's and `answers.py`'s projection; an older doc's `{whole: {items}}` is still
-  read, and emptied as its cards are moved). Statements unchanged. Checked: snapshot same; on a copy, sorting one part
+  (`boardAnswer`, `cardAnswer`, the page's and `answers.py`'s projection). Statements unchanged: they were already
+  `<attr> of <part> is <option>`; only the editing copy's shape changed. A hard break (Mark, 2026-12-05): the page reads
+  no nested entries; `tools/migrate.py flat-boards --write` moves them under their parts (who and when kept) at deploy
+  (live copy: 10 entries; check and check-results the same after). Checked: snapshot same; on a copy, sorting one part
   and unsorting another on ismar's M7 writes and removes the right statements and reads back the same; the unsorted one
   then shows the answer carried from its linked old item, as before. The Link node's buffer stays grouped by whole
   (`{whole: {links: [[old, new]]}}`, `"*"` when not parts): a link is a pair, matched within one whole, so the whole is
-  its natural key, and its statements are per link already.
+  its natural key, and its statements are per link already. Generic to any whole-part relation (`biggerOf` through the
+  type) or none (`*`); `answers.py` now places `*` links too (it dropped every link whose items weren't parts of the
+  project's papers, so the runner never saw links between two plain sets), and `docs/nodes.md` says items, not papers.
 - A Manual board's new options aren't added to an existing attribute it was switched to (6g).
 - `tools/migrate.py check` compares boards flat (done, 8f): it flattens an older nested doc first, and uses
   `store.project_items` / `answers.project(included=)` (it still called the names 5/6 removed). All projects: same, 0

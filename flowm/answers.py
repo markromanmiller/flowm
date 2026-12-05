@@ -5,13 +5,14 @@ hasn't (Full text, and nodes no one has answered at yet) still has them in manua
 together, keyed as manual/answers is:
   - Manual: {item or key: {value}}; a part sorted on a board is an item like any other, under its own key
   - Sheet:  {row key or item: {cells: {column id: value}}} (a reference cell: its row keys, one per line)
-  - Match:  {item: {links: [[item, target], ...]}}
+  - Match:  {whole: {links: [[item, target], ...]}}: links are matched within the whole their items are parts of
+            (an extraction's: the item it was asked about), or under "*" when wired from two sets that aren't parts
 Keys are what the page uses: a row's key (its id in the Sheet), "a~b" for a pair of rows, else the item's own id.
 The page does the same in answersFromStatements() (web/flow.html): keep them in step.
 """
 import re
 
-from . import store, vocab
+from . import routes, store, vocab
 
 UID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
@@ -81,6 +82,8 @@ def project(flow, manual, rows, included=None):
             return key(f, d + 1) + "~" + key(x, d + 1)
         return e
 
+    nodes_by = {x["id"]: x for x in (flow or {}).get("nodes", [])}
+    wires = routes.through(list(nodes_by.values()), (flow or {}).get("edges", []))
     for n in nodes:
         t, mine = n["terms"], out.setdefault(n["id"], {})
         if n["kind"] == "manual":
@@ -106,11 +109,13 @@ def project(flow, manual, rows, included=None):
                     else:
                         cells[cid] = r["value"]
         elif n["kind"] == "match":
+            ext = any(e.get("to") == n["id"] and e.get("port") in ("answered", "old") and (nodes_by.get(e.get("from")) or {}).get("kind") == "extract"
+                      and (nodes_by.get(e.get("from")) or {}).get("multi") for e in wires)      # the page's matchWires(): ext
             for r in by_attr.get(t.get("attr"), ()):                 # Added and Deleted: items in the store, words here
                 a = "added" if r["entity"] == vocab.LINK_ADDED else r["entity"]
                 b = "deleted" if r["value"] == vocab.LINK_DELETED else r["value"]
                 it = b if a == "added" else a
-                if it not in whole:
+                if ext and it not in whole:
                     continue                                         # a part of another project's item
-                mine.setdefault(whole[it], {}).setdefault("links", []).append([a, b])
+                mine.setdefault(whole.get(it, "*"), {}).setdefault("links", []).append([a, b])   # not parts: all together
     return out

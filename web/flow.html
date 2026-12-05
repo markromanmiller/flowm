@@ -1813,9 +1813,6 @@ function portTest(e, src, res, pick) {
   const a = res[src.id] || (defaultOf(src) ? { manual: true, value: defaultOf(src), isDefault: true } : null); if (!a) return false;
   if (src.kind === "sheet") return !!sheetCell(a, e.port);
   if (src.kind === "extract" && e.port === "old") return (a.old || []).some(o => src.multi ? (o.items || []).length : !!String(o.answer || "").trim());
-  if (isManual(src) && a.items && typeof a.items === "object") {      // sorted per item: fires if ANY item has it
-    const vs = Object.values(a.items).map(x => String((x || {}).value || "").trim());
-    return e.port === "value" || e.port === "answered" || mkind(src) === "text" ? vs.some(Boolean) : vs.includes(e.port); }
   if (isManual(src)) { const k = mkind(src);
     const L = libAns(src); if (L && L.answerFires) return L.answerFires(e, a);
     if (k === "text") return !!String(a.value || "").trim();
@@ -2106,9 +2103,7 @@ function buildAnswers() {
   }
   for (const [nid, by] of Object.entries(manualAns || {})) for (const [key, a] of Object.entries(by || {})) {
     if (!a || a.status === "converting") continue;
-    const under = nodeById(key);                      // an older board kept items' answers under the node they came from
-    for (const [ik, ia] of Object.entries(a.items || {})) if (ia) put(nid, itemOfAnsKey(ik), { manual: true, ...ia });
-    if (!under && (a.value != null || a.status || a.cells || a.links)) put(nid, itemOfAnsKey(key), { manual: true, ...a });
+    if (a.value != null || a.status || a.cells || a.links) put(nid, itemOfAnsKey(key), { manual: true, ...a });
   }
   for (const L of Object.values(LIBK)) if (L.answers) L.answers(put);
   ITEM = new Map(); for (const m of A.values()) for (const a of m.values())      // an extraction's items, by id (current, then earlier)
@@ -2165,8 +2160,6 @@ const attrLabel = n => ((loadAttrs(n) || []).find(a => a.id === n.attribute) || 
 function askAnswerText(m, a, pid) {   // runner.py answer_text
   if (m.kind === "attr") return attrLines(m, attrValsFor(m, pid));
   if (m.kind === "map") return mapValuesFor(m, pid).join(", ") || "none";
-  if (a.manual && a.items && typeof a.items === "object" && !Array.isArray(a.items))
-    return Object.entries(a.items).map(([k, x]) => `- ${(x || {}).label || k}: ${(x || {}).value}`).join("\n") || "none";
   if (a.manual) return String(a.value);
   const th = parseFloat(m.threshold || 0.5);
   if (a.perItem) return a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? String(it.choice) : ((it.noul || 0) >= th ? "yes" : "no") + ` (P = ${pyNum(it.noul)})`)).join("\n") || "none";
@@ -2449,7 +2442,6 @@ function answerTriples(ans, defs) {     // "attr|entity" -> {multi, vals: Map("t
       if (!a) continue;
       if (n.kind === "manual") {
         if (a.value != null && String(a.value).trim()) put(t.attr, itemOfKey(key, rows, defs), ...val(a.value), false, String(a.note || "").trim());
-        for (const [ik, ia] of Object.entries(a.items || {})) if (ia && ia.value != null) put(t.attr, itemOfKey(ik, rows, defs), ...val(ia.value), false);
       } else if (n.kind === "sheet") {
         const e = itemOfKey(key, rows, defs), cols = new Map((n.columns || []).map(c => [c.id, c]));
         for (const [cid, raw] of Object.entries(a.cells || {})) { const c = cols.get(cid); if (!c || !t.columns[cid]) continue;
@@ -3045,8 +3037,6 @@ function edgeValue(e, src, pid) {   // {ok, head, lines}: what a wire carries fo
     if (!src.multi) { const xs = olds.map(o => String(o.answer || "")).filter(Boolean); return { ok: xs.length > 0, head: xs.length ? `${xs.length} earlier answer${xs.length === 1 ? "" : "s"}` : "no earlier answers", lines: xs }; }
     const its = olds.flatMap(o => o.items || []);
     return { ok: its.length > 0, head: its.length ? `${its.length} item${its.length === 1 ? "" : "s"} from ${olds.length} earlier call${olds.length === 1 ? "" : "s"}` : "no earlier answers", lines: its.map(it => it.text) }; }
-  if (r.manual && r.items && typeof r.items === "object") { const xs = Object.values(r.items);
-    return { ok: xs.some(x => x && x.value), head: `${xs.length} sorted`, lines: xs.map(x => `${x.label || "item"}: ${x.value}`) }; }
   if (r.manual) return { ok: true, head: String(r.value), lines: r.note ? [r.note] : [] };
   if (src.kind === "choice") { const c = r.perItem ? [...new Set(r.perItem.map(it => it.choice))] : [r.choice]; return { ok: c.some(Boolean), head: c.filter(Boolean).join(", ") || "none", lines: [] }; }
   if (src.multi) { const its = r.items || []; return { ok: its.length > 0, head: its.length + (its.length === 1 ? " item" : " items"), lines: its.map(it => it.text) }; }
@@ -3074,7 +3064,7 @@ function concatText(n, pid) {     // per item: each input's value for it, under 
   if (isTpl(n)) return formatText(n, pid);
   const res = resOf(pid), reached = reachedFor(pid);
   const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m).sort((a, b) => (a.m.y - b.m.y) || (a.m.x - b.m.x));
-  const txt = (m, a) => m.kind === "attr" ? attrLines(m, attrValsFor(m, pid)) : m.kind === "map" ? mapValuesFor(m, pid).join(", ") || "none" : a.manual && a.items ? Object.values(a.items).map(x => `- ${x.label || "item"}: ${x.value}`).join("\n") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
+  const txt = (m, a) => m.kind === "attr" ? attrLines(m, attrValsFor(m, pid)) : m.kind === "map" ? mapValuesFor(m, pid).join(", ") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
     : m.kind === "choice" ? String(a.choice) : m.multi ? (a.items || []).map(i => "- " + i.text).join("\n") : String(a.answer);
   return ins.filter(({ e, m }) => m.kind === "sheet" || e.port === "old" ? reached.has(m.id) && wireFires(e, pid) : (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id))
     .map(({ e, m }) => m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetOut(m, res[m.id], e.port)}`
@@ -3414,9 +3404,8 @@ function boardCards(n) {     // the board's cards: one per item that reaches it,
 }
 function cardAnswer(n, u) {      // an item's own answer, else (wired through a Match node) the answer of an old item linked to it
   const mine = manualAns[n.id] || {}; if (!u.item) return mine[u.pid];
-  const of = id => mine[id] || ((mine[u.pid] || {}).items || {})[id];      // a part's answer is under itself (an older doc: under its whole)
-  const own = of(u.id); if (own) return own;
-  const f = (u.item.from || []).map(of).find(x => x && x.value); return f ? { ...f, carried: true } : undefined;
+  const own = mine[u.id]; if (own) return own;      // a part's answer is under itself
+  const f = (u.item.from || []).map(id => mine[id]).find(x => x && x.value); return f ? { ...f, carried: true } : undefined;
 }
 function cardText(n, u) {    // a card's text: what came in for the item, or the item's answer and fields
   if (!u.item) return cardInput(n, u.pid);
@@ -3475,8 +3464,7 @@ function boardAnswer(n, keys, value) {        // value = a group name, or null t
   const by = manualAns[n.id] = manualAns[n.id] || {}, who = window.FLOWM_USER || "me", U = new Map(boardCards(n).units.map(u => [u.id, u]));
   for (const key of keys) { const u = U.get(key) || { id: key, pid: key };
     if (!u.item) { if (value) by[u.pid] = { value, at: now(), by: who, via: "board" }; else delete by[u.pid]; continue; }
-    if (value) by[u.id] = { value, at: now(), by: who, via: "board", label: u.title }; else delete by[u.id];   // a part: under itself
-    const old = by[u.pid] && by[u.pid].items; if (old) { delete old[u.id]; if (!Object.keys(old).length) delete by[u.pid]; } }   // an older doc's nesting
+    if (value) by[u.id] = { value, at: now(), by: who, via: "board", label: u.title }; else delete by[u.id]; }   // a part: under itself
   remerge(); saveManual();
 }
 function pinBoard(n, L) {      // grouped cards with no saved position are drawn under their group's lowest placed card, so they'd
