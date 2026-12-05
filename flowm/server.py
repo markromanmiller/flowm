@@ -371,12 +371,6 @@ class Handler(BaseHTTPRequestHandler):
             meta = store.project(pr) or {}
             return self.send(200, json.dumps({"version": v, "set": meta.get("set"), "root": meta.get("review"),
                                               "statements": store.project_statements(pr)}))
-        if u.path == "/api/oadata":                    # an OpenAlex data node's values, as last fetched
-            nid = self.arg("node")
-            f = project_dir(pr) / "docs" / f"oadata__{nid}.json"
-            if not re.fullmatch(r"[A-Za-z0-9_-]+", nid or "") or not f.exists():
-                return self.send(200, '{"papers": null}')
-            return self.send(200, f.read_text())
         if u.path in ("/api/search/check", "/api/search/run"):    # OpenAlex Search node (Q#)
             from . import search_oa
             q = self.arg("q")
@@ -552,8 +546,10 @@ class Handler(BaseHTTPRequestHandler):
                 d = oadata.fetch(pr)
             except Exception as e:
                 return self.send(502, json.dumps({"error": str(e)[:300]}))
-            (project_dir(pr) / "docs" / f"oadata__{nid}.json").write_text(json.dumps(d))
-            return self.send(200, json.dumps(d))
+            n = oadata.record(pr, d)
+            with LOCK:
+                store_changed(pr)
+            return self.send(200, json.dumps({"at": d["at"], "papers": len(d["papers"]), "written": n}))
         if u.path == "/api/arxiv":
             node = self.arg("node")
             try:

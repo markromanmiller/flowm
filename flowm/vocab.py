@@ -48,6 +48,8 @@ LINK_ADDED = "98280d16-f047-438a-8f45-c073777f9f8c"       # Added (a Link's: fro
 LINK_DELETED = "ab14daa5-b5f8-43a6-9d59-f47d5546f430"     # Deleted (a Link's: to nothing)
 FULLTEXT_LOC = store.FULLTEXT_LOC                          # theFullTextLocation
 ARXIV = store.ARXIV                                        # theArXivID
+CITATION_COUNT = store.CITATION_COUNT                      # theCitationCount
+ARXIV_DATE = store.ARXIV_DATE                              # theArXivFirstVersionDate
 
 NEW = [   # (id, name, intention)
     (FLOWM_SHEET_COMPONENT, "FlowMSheetComponent",
@@ -83,6 +85,12 @@ NEW = [   # (id, name, intention)
     (ARXIV, "theArXivID",
      "This work's arXiv identifier (e.g. 2301.01234), without a version and without \"arXiv:\", found from its DOI or "
      "its OpenAlex record."),
+    (CITATION_COUNT, "theCitationCount",
+     "How many works cite this one, as OpenAlex counted them (cited_by_count) when it was fetched: the statement's "
+     "recorded time. The count changes, so a newer fetch that differs replaces the older statement; the chain of "
+     "replacements is the count's history."),
+    (ARXIV_DATE, "theArXivFirstVersionDate",
+     "The day version 1 of this work appeared on arXiv (YYYY-MM-DD), from arXiv's own API."),
     (FLOWM_CODE, "FlowM's code",
      "FlowM's source code (flowm/*.py, web/flow.html, tools/). Every UUID it hardcodes is listed as aReferencedUUID of "
      "this item, so a data steward can find where an item is used."),
@@ -94,6 +102,7 @@ SLOTS = [   # (component, slot kind, attribute): by id, never by name (names cha
     (JEV_NOUL_CALL, SLOT_REQ, INSTRUCTIONS), (JEV_NOUL_CALL, SLOT_REQ, TRUE_CRIT), (JEV_NOUL_CALL, SLOT_REQ, FALSE_CRIT),
     (JEV_NOUL_CALL, SLOT_REQ, MODEL), (JEV_NOUL_CALL, SLOT_REQ, INPUT_TEXT),
     (store.RESEARCH_PAPER, SLOT_OPT, FULLTEXT_LOC), (store.RESEARCH_PAPER, SLOT_OPT, ARXIV),
+    (store.RESEARCH_PAPER, SLOT_OPT, CITATION_COUNT), (store.RESEARCH_PAPER, SLOT_OPT, ARXIV_DATE),
 ]
 COMPONENTS = [(JEV_CHOICE_CALL, FLOWM_QUESTION)]   # aComponent of x is y
 COPIED = [   # Trunky's own terms, copied with Trunky's ids (the intention as Trunky has it, or widened where noted)

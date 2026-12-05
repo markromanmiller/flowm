@@ -258,7 +258,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items", "paper-files", "fulltext-answers"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items", "paper-files", "fulltext-answers", "oadata"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -280,6 +280,23 @@ def main():
         return name_calls(a, store, vocab)
     if a.cmd == "run-log":
         return run_log(a, store)
+    if a.cmd == "oadata":
+        from flowm import oadata
+        n, docs_n = 0, 0
+        for pr in store.projects():
+            docs = store.config.PROJECTS / pr["name"] / "docs"
+            for f in sorted(docs.glob("oadata__*.json")):
+                d = json.loads(f.read_text()); nid = f.stem.split("__", 1)[1]; docs_n += 1
+                if not a.write:
+                    continue
+                n += oadata.record(pr["name"], d, recorded=d.get("at"))
+                af = docs / "flows__additions.json"          # the node keeps when it last fetched (through additions)
+                adds = json.loads(af.read_text()) if af.exists() else {"items": []}
+                adds.setdefault("items", []).append({"id": f"oadata-at-{nid}", "label": "OpenAlex data: when it last fetched",
+                                                     "nodes": [], "edges": [], "patches": [{"node": nid, "set": {"oaAt": d.get("at")}}]})
+                af.write_text(json.dumps(adds)); f.unlink()
+        print(f"OpenAlex data docs: {docs_n}; statements written: {n}" + ("" if a.write else " (nothing written; --write to write)"))
+        return
     if a.cmd == "fulltext-answers":
         n, dropped = 0, 0
         for pr in store.projects():

@@ -484,7 +484,7 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     - Nothing open from the audit (2026-12-05): the Ask's inputs (5i), the "Paper:" text (5j), one Join (5k) and the
       pair terms (5l) are done; the tag letters stay.
   - At deploy: `python3 -m flowm.vocab --write` (the vocabulary, with 5l's intentions), `tools/migrate.py name-calls`
-    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first). Then `tools/migrate.py paper-files --write` (after `FLOWM_DATA=… python3 -m flowm.vocab --write`; test data: 239 full-text locations, 34 arXiv IDs). Then `tools/migrate.py fulltext-answers --write`. Then `tools/migrate.py cited-items --write` (test data: 237 references become items; the Citations node's lists are the same works).
+    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first). Then `tools/migrate.py paper-files --write` (after `FLOWM_DATA=… python3 -m flowm.vocab --write`; test data: 239 full-text locations, 34 arXiv IDs). Then `tools/migrate.py fulltext-answers --write`. Then `tools/migrate.py oadata --write`. Then `tools/migrate.py cited-items --write` (test data: 237 references become items; the Citations node's lists are the same works).
 
 ## After step 7 (not done yet)
 
@@ -500,6 +500,12 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   (transient, server-written). The answer is the paper's, no longer per node; those nodes no longer write
   `manual/answers` (the library's `ownAnswers` flag), and `migrate.py fulltext-answers` moves "can't get it" answers and
   drops their entries (test data: none to move, 4 nodes dropped; the snapshot is the same).
+
+- **OpenAlex data from statements (done, 8c):** `theCitationCount` (new; a changed count replaces the older
+  statement), `thePublicationDate` (filled where missing, or a year refined to a real day), `theArXivFirstVersionDate`
+  (new); the node keeps `oaAt`, when it last fetched. `docs/oadata__<node>.json` and GET `/api/oadata` are gone;
+  `migrate.py oadata` writes each doc as statements dated by its fetch and patches `oaAt` in through additions
+  (test data: 1 doc, 99 statements; the card is the same).
 
 **What stays outside Trunky** (Mark, 2026-12-05): only (a) state that changes a lot and whose history isn't wanted
 (board card positions, layout, transient status like "converting"; may be tracked later), and (b) single very large

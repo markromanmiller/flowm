@@ -1,12 +1,12 @@
 """OpenAlex data node (O#): each paper's citation count and publication dates, fetched when you ask.
 
-Citation counts change, so they are fetched fresh (never from the OpenAlex cache) and kept, with when they were
-fetched, in the node's doc: docs/oadata__<node>.json = {at, papers: {paper id: {citations, published, arxiv,
-openalex}}}. One OpenAlex call per 50 works (about $0.001 each). "published" is OpenAlex's publication date, which
+Citation counts change, so they are fetched fresh (never from the OpenAlex cache). record() writes them as statements:
+theCitationCount (a count that changed replaces the older statement, so Trunky keeps its history, each dated by its
+provenance), thePublicationDate (only where the paper has none, or has just the same year), theArXivFirstVersionDate. One OpenAlex call per 50 works (about $0.001 each). "published" is OpenAlex's publication date, which
 for a preprint later published is often the venue's date; "arxiv" is when version 1 appeared on arXiv, from arXiv's
 own API (one call per 100 papers).
 """
-import datetime as dt, re, urllib.parse, urllib.request
+import datetime as dt, re, urllib.parse, urllib.request, uuid
 import xml.etree.ElementTree as ET
 
 from . import arxiv, openalex, store
@@ -39,6 +39,37 @@ def fetch(project):
             for pid in ax.get(a, []):
                 out[pid]["arxiv"] = day
     return {"at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "papers": out}
+
+
+def record(project, d, recorded=None):
+    """Write a fetch (fetch()'s {at, papers}) as statements in the project's set, in one batch; returns how many.
+    A citation count that changed, or a year refined to a full date, replaces the current statement."""
+    pids = set(d.get("papers") or {})
+    cur = {}                                      # (attribute, paper) -> its current statements
+    for x in store.current():
+        if x["entity"] in pids and x["attribute"] in (store.CITATION_COUNT, store.DATE, store.ARXIV_DATE):
+            cur.setdefault((x["attribute"], x["entity"]), []).append(x)
+    st, n = [], 0
+
+    def put(attr, pid, val, t):
+        nonlocal n
+        h = str(uuid.uuid4()); n += 1
+        st.append((h, attr, pid, val, t))
+        st.extend((store.REPLACEMENT, x["handle"], h, "uuid") for x in cur.get((attr, pid), []))
+
+    for pid, r in (d.get("papers") or {}).items():
+        cc = cur.get((store.CITATION_COUNT, pid))
+        if r.get("citations") is not None and (not cc or float(cc[0]["value"]) != float(r["citations"])):
+            put(store.CITATION_COUNT, pid, str(float(r["citations"])), "float")
+        pub, have = r.get("published") or "", (cur.get((store.DATE, pid)) or [{"value": ""}])[0]["value"]
+        if pub and (not have or (len(have) == 4 and pub.startswith(have) and not pub.endswith("-01-01"))):   # YYYY-01-01: OpenAlex's placeholder
+            put(store.DATE, pid, pub, "str")
+        if r.get("arxiv") and not cur.get((store.ARXIV_DATE, pid)):
+            put(store.ARXIV_DATE, pid, r["arxiv"], "str")
+    if st:
+        store.write(store.project(project)["set"], st, "Citation counts and dates from OpenAlex and arXiv (an OpenAlex data node).",
+                    recorded=recorded)
+    return n
 
 
 def _arxiv_dates(ids):

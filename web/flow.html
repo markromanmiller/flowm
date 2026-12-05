@@ -4464,7 +4464,8 @@ function showRuns(on) {
 let PAPERS = null;                // the papers, from the statements: [{id, title, abstract, doi, openalex, arxiv, pdf, fullText}], in the project's order
 const PT = { inclusion: "a320ff74-4942-4de1-9fe9-876803331d26", abstract: "8da56a78-03af-4a22-b119-e052f686e3fb", doi: "a8aecffd-c667-46e3-8f4f-ad3a642d31fe",
   openalex: "5fab6903-91fa-46a3-8322-6f7ec954f4bb", arxiv: "958c4f11-e733-4e1a-b245-022895c98a20", pdf: "8df284b1-73e5-4c52-ba1a-8c556c2554d8",
-  fullText: "070e17fe-4ec7-4895-8e70-20dcfd644fe0" };   // flowm/store.py
+  fullText: "070e17fe-4ec7-4895-8e70-20dcfd644fe0", citations: "fb99c9e3-4076-48d1-b549-dc636cffe7ad", date: "d610fcca-8f7f-48bd-a14c-fa744e5de8a6",
+  arxivDate: "7dfb3205-b8f0-4d51-a228-587180615dc3" };   // flowm/store.py
 let FT_STATUS = {}, ftWatching = false;   // fulltext/status: conversions under way or failed (transient; written by the server)
 const NIL = "00000000-0000-0000-0000-000000000000";
 function ftAnswer(pid) {         // a paper's answer at every Full text node: on file, converting, failed, or can't get it
@@ -4559,34 +4560,30 @@ function sourceBody(n) {
     <button class="run" data-act="runAll"${ro}>${runLabel(null, "▶ Run flow")}</button></div>`;
 }
 // ---------------- OpenAlex data node: citation counts and dates (flowm/oadata.py), fetched when you ask ----------------
-GATE_NOTE.oadata = "Each paper's citation count (OpenAlex), publication date (OpenAlex: often the venue's date for a preprint later published) and the day it first appeared on arXiv. Fetched when you press Get, about $0.001 per 50 papers; counts change, so it says when. Wire its ports into a Plot or a Sheet.";
+GATE_NOTE.oadata = "Each paper's citation count (OpenAlex), publication date (the paper's own; filled from OpenAlex where it has none or only the year) and the day it first appeared on arXiv. Kept as statements: a count that changed replaces the older one, so its history stays. Fetched when you press Get, about $0.001 per 50 papers; counts change, so it says when. Wire its ports into a Plot or a Sheet.";
 const OA_FIELDS = [["citations", "citations"], ["published", "published"], ["arxiv", "first on arXiv"]];
-const oaDoc = {}, oaAsked = {}, oaBusy = {};
-function oaLoad(n) {
-  if (oaAsked[n.id]) return; oaAsked[n.id] = true;
-  fetch("/api/oadata?node=" + encodeURIComponent(n.id) + "&project=" + encodeURIComponent(SAVE_CUR)).then(r => r.ok ? r.json() : null)
-    .then(d => { oaDoc[n.id] = d || { papers: null }; if (!busy) render(); }).catch(() => {});
-}
+const oaBusy = {}, OA_ATTR = { citations: PT.citations, published: PT.date, arxiv: PT.arxivDate };
 async function oaFetchNow(n) {
   oaBusy[n.id] = true; render(); setStatus("Asking OpenAlex and arXiv…");
   try {
     const r = await fetch("/api/oadata/fetch?node=" + encodeURIComponent(n.id), { method: "POST" }), j = await r.json().catch(() => ({}));
-    if (r.ok) { oaDoc[n.id] = j; setStatus("Citation counts and dates fetched"); } else setStatus("Fetch failed: " + (j.error || r.status), true);
+    if (r.ok) { change(() => { n.oaAt = j.at; }); await loadStatements(); setStatus(`Citation counts and dates fetched (${j.written} new or changed)`); }
+    else setStatus("Fetch failed: " + (j.error || r.status), true);
   } catch (e) { setStatus("Couldn't reach the server", true); }
   oaBusy[n.id] = false; render();
 }
-function oaValue(n, pid, port) {     // one paper's value on one port, or null
-  oaLoad(n); const d = oaDoc[n.id], r = d && d.papers && d.papers[pid]; if (!r) return null;
-  const v = r[String(port || "").replace(/^oa:/, "")]; return v === undefined || v === "" ? null : v;
+function oaValue(n, pid, port) {     // one paper's value on one port (its statement), or null
+  const k = String(port || "").replace(/^oa:/, ""), v = stmtValues(pid, OA_ATTR[k])[0];
+  return v === undefined || v === "" ? null : k === "citations" ? Number(v) : v;
 }
 function oadataBody(n) {
-  oaLoad(n);
-  const ro = canWrite ? "" : " disabled", d = oaDoc[n.id], ps = ((PAPERS || [])).filter(p => reachedFor(p.id).has(n.id));
-  let h = `<div class="od"><div class="pl-ctl"><button class="run" data-oafetch${ro}${oaBusy[n.id] ? " disabled" : ""}>${oaBusy[n.id] ? "Fetching…" : d && d.papers ? "↻ Fetch again" : "Get from OpenAlex"}</button>
-    <span class="muted">${d && d.at ? `as of ${esc(new Date(d.at).toLocaleString())}` : "not fetched yet"}</span></div>`;
-  if (!d || !d.papers) return h + `</div>`;
+  const ro = canWrite ? "" : " disabled", ps = ((PAPERS || [])).filter(p => reachedFor(p.id).has(n.id));
+  const rowOf = p => Object.fromEntries(OA_FIELDS.map(([k]) => [k, oaValue(n, p.id, "oa:" + k) ?? undefined])), have = n.oaAt || ps.some(p => oaValue(n, p.id, "oa:citations") != null);
+  let h = `<div class="od"><div class="pl-ctl"><button class="run" data-oafetch${ro}${oaBusy[n.id] ? " disabled" : ""}>${oaBusy[n.id] ? "Fetching…" : have ? "↻ Fetch again" : "Get from OpenAlex"}</button>
+    <span class="muted">${n.oaAt ? `as of ${esc(new Date(n.oaAt).toLocaleString())}` : have ? "" : "not fetched yet"}</span></div>`;
+  if (!have) return h + `</div>`;
   const all = (PAPERS || []), num = pid => all.findIndex(p => p.id === pid) + 1;
-  const rows = ps.map(p => ({ p, r: d.papers[p.id] || {} })).sort((a, b) => (b.r.citations ?? -1) - (a.r.citations ?? -1));
+  const rows = ps.map(p => ({ p, r: rowOf(p) })).sort((a, b) => (b.r.citations ?? -1) - (a.r.citations ?? -1));
   h += `<div class="muted">${nPapers(ps.length)}, most cited first</div><table><tr><th></th><th>cited</th><th>published</th><th>on arXiv</th><th>title</th></tr>${rows.slice(0, 12).map(({ p, r }) =>
     `<tr><td>P${num(p.id)}</td><td>${r.citations ?? "–"}</td><td>${esc(r.published || "–")}</td><td>${esc(r.arxiv || "–")}</td><td class="t" title="${esc(p.title)}">${esc(p.title)}</td></tr>`).join("")}</table>${rows.length > 12 ? `<div class="muted">and ${rows.length - 12} more</div>` : ""}`;
   return h + `</div>`;
@@ -5008,7 +5005,7 @@ Object.assign(LIBK, {
   cites: { gate: true, makes: true, set: "alone", ports: () => [], body: citesBody, bind: citesBind,
     fresh: () => { for (const f in citeAsked) { citeUpd[f] = true; delete citeAsked[f]; } } },
   oadata: { gate: true, set: "alone", ports: () => OA_FIELDS.map(([k, l]) => ({ key: "oa:" + k, label: l, cls: "" })), body: oadataBody, bind: oadataBind,
-    value: (e, src, id, W) => { if (!reachedOrParts(W, id)) return null; const v = oaValue(src, id, e.port); return { ok: v != null, head: v == null ? (oaDoc[src.id] && oaDoc[src.id].papers ? "none" : "not fetched yet") : String(v), lines: [] }; } },
+    value: (e, src, id, W) => { if (!reachedOrParts(W, id)) return null; const v = oaValue(src, id, e.port); return { ok: v != null, head: v == null ? (src.oaAt ? "none" : "not fetched yet") : String(v), lines: [] }; } },
   fulltext: { answered: "full text", bindAnswer: fullTextBind, ownAnswers: true,
     answers: put => { for (const n of flow.nodes.filter(n => mkind(n) === "full text")) for (const p of PAPERS || []) {
       const a = ftAnswer(p.id); if (a) put(n.id, p.id, { manual: true, ...a }); } },
