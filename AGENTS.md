@@ -38,7 +38,7 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
     that someone may have open**: append an item `{id, label, nodes, edges, patches: [{node, set}], removeEdges}` and
     PUT it; the server merges each item once (ids in `flow.applied`), so deleted nodes stay deleted.
   - `manual/answers`: `{node id: {paper id: {value, at, by, ...}}}`. Written by the page (and by uploads).
-  - `runs/request`: writing it queues a run (`{at, papers: "all" | [ids], nodes?: [ids]}`).
+  - `runs/request`: writing it queues a run (`{at, items: "all" | [ids], nodes?: [ids]}`).
   - `runs/status`, `runs/log`, `store/changed`: written by the server and executor only (the run and the queue; when
     the last run was, its calls and cost, when each item was last asked; a signal that statements or a paper's files
     changed, so pages read them again). Answers are statements (GET `/api/statements`); the papers come from GET
@@ -135,7 +135,7 @@ declared, near `KINDS`): `gate`, `ports(n)`, `ids(n)` (a source), `set`, `makes`
   printing the keys); test against a copy of it, never the live folder.
 - **Never print or commit keys.** They live in `.env` (gitignored) and are read by `config.key()`.
 - **Model calls cost money.** A full run reports its cost. Don't run whole projects or loops of calls without the
-  user's say-so; test on one or two papers (`runs/request` with `papers: [ids]`, or the per-node Run buttons).
+  user's say-so; test on one or two items (`runs/request` with `items: [ids]`, or the per-node Run buttons).
 - The store is append-only, like Trunky: to change a value, write the new statement and an `aReplacement` (see
   store.py); don't edit rows.
 

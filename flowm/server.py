@@ -108,7 +108,7 @@ def publish_status(project=None, **fields):
         STATUS[project] = dict(fields)
     busy = next((s for s, st in STATUS.items() if st.get("state") == "running"), None)
     for s in project_names():
-        write_doc("runs/status", {**STATUS.get(s, {}), "queue": [{k: r.get(k) for k in ("at", "papers", "nodes", "run", "round") if k in r} for r in PENDING
+        write_doc("runs/status", {**STATUS.get(s, {}), "queue": [{k: r.get(k) for k in ("at", "items", "nodes", "run", "round") if k in r} for r in PENDING
                                                                  if r.get("project") == s],
                                   "project": s, "runningElsewhere": busy if busy and busy != s else None}, s)
 
@@ -156,17 +156,17 @@ def runner():
             if not any(r is req for r in PENDING):     # taken off the queue while it waited
                 continue
             PENDING[:] = [r for r in PENDING if r is not req]
-        papers = req.get("papers") or "all"
+        items = req.get("items") or "all"
         pr = req["project"]
         if not isinstance(req.get("asks"), list):     # a run asked for without a plan (an agent): the page plans it
             with LOCK:
-                publish_status(pr, state="waiting for a page", papers=papers, nodes=req.get("nodes") or [], requestedAt=req.get("at"))
+                publish_status(pr, state="waiting for a page", items=items, nodes=req.get("nodes") or [], requestedAt=req.get("at"))
             continue
         only = [x for x in (req.get("nodes") or []) if isinstance(x, str) and x.replace("-", "").replace("_", "").isalnum()]
         started = now()
         rnd = {k: req[k] for k in ("run", "round") if k in req}    # a planned run: the page plans each round, this asks it
         with LOCK:
-            publish_status(pr, state="running", papers=papers, nodes=only, startedAt=started, **rnd)
+            publish_status(pr, state="running", items=items, nodes=only, startedAt=started, **rnd)
         logs = project_dir(pr) / "run-logs"; logs.mkdir(parents=True, exist_ok=True)
         stamp = dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         log_file = logs / f"run-{stamp}.log"       # the whole output, timings included
@@ -186,7 +186,7 @@ def runner():
                         except ValueError:
                             continue
                         with LOCK:
-                            publish_status(pr, state="running", papers=papers, nodes=only, startedAt=started, progress=prog, **rnd)
+                            publish_status(pr, state="running", items=items, nodes=only, startedAt=started, progress=prog, **rnd)
                     elif line.startswith("@done "):
                         try:
                             done = json.loads(line[6:])
@@ -201,7 +201,7 @@ def runner():
             state, tail = "failed", traceback.format_exc().splitlines()[-3:]
         with LOCK:
             store_changed(pr)                          # the round wrote answers: pages read the store again
-            publish_status(pr, state=state, papers=papers, nodes=only, startedAt=started, requestedAt=req.get("at"), finishedAt=now(), log=tail,
+            publish_status(pr, state=state, items=items, nodes=only, startedAt=started, requestedAt=req.get("at"), finishedAt=now(), log=tail,
                            **rnd, **({"done": done} if done else {}))
 
 

@@ -488,8 +488,10 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
 
 ## After step 7 (not done yet)
 
-- Data names that still say papers, shared with the server and agents: `runs/request` / `runs/status` `papers`, the
-  Papers node's `papers` port key, the runner's `paper` progress field. Renaming needs the server to accept both.
+- Runs say items (done, 7e): `runs/request` `{at, items: "all" | [ids], nodes?}`, `runs/status` and its queue `items`;
+  the page's dead "Last finished: <paper>" tooltip is gone (the executor stopped reporting it). No fallback for an old
+  `papers` request: one queued across the deploy would run on everything. Round trip on a copy (no key): an agent's
+  request waits for a page and is planned with its items; a whole-flow run goes running → done, 4 asks skipped, 0 calls.
 - The board and Link editing buffers are keyed by the bigger item for parts; key them by the part itself.
 - A Manual board's new options aren't added to an existing attribute it was switched to (6g).
 - `tools/migrate.py check` expects a nested board where human-duplex's is flat (82 "different", values the same).

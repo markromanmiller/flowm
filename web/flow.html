@@ -2299,7 +2299,7 @@ function itemAskText(n, id) {    // an item as an Ask reads it: the Sheet column
 }
 function askRound(plan) {        // this round's asks: [{node, entity, source | text, label, rider}], new to this run
   nckMemo = new Map();
-  if (plan.papers !== "all") { narrowTo = new Set(plan.papers); setsStale(); }   // a run narrowed at its source: the sets as if it sent only these
+  if (plan.items !== "all") { narrowTo = new Set(plan.items); setsStale(); }   // a run narrowed at its source: the sets as if it sent only these
   try { return askRoundOf(plan); } finally { nckMemo = null; if (narrowTo) { narrowTo = null; setsStale(); } }
 }
 function askRoundOf(plan) {      // each Ask, each item on its input: what it would read now, unless its current call has answered that
@@ -2354,11 +2354,11 @@ async function attrsReady(ids) { // Attribute values load as they're first asked
     if (!wait) return; await new Promise(r => setTimeout(r, 200));
   }
 }
-async function startPlan(papers, nodes) {   // a Run: plan round 1 here (papers: "all" or item ids; runs/request's field)
+async function startPlan(items, nodes) {   // a Run: plan round 1 here (items: "all" or item ids)
   const scope = askScope(nodes);
   const blank = scope.map(nodeById).filter(n => ASK_KINDS.includes(n.kind) && !String(n.question || "").trim());
   if (blank.length) { setStatus(`${blank.map(n => n.code || n.id).join(", ")} ${blank.length === 1 ? "has" : "have"} no question yet: write one, or make ${blank.length === 1 ? "it" : "them"} inactive (⏸). Nothing was run.`, true); return true; }
-  const plan = { run: newUid(), at: now(), papers, ...(nodes ? { nodes } : {}), round: 0, sent: [] };
+  const plan = { run: newUid(), at: now(), items, ...(nodes ? { nodes } : {}), round: 0, sent: [] };
   await planNext(plan);
   return true;
 }
@@ -2374,7 +2374,7 @@ async function planNext(plan) {  // plan and queue the next round, or finish the
     if (!asks.length && !derive.length) { plan.finished = now(); planDoc = plan; await db.doc(PLAN_DOC).set(plan);
       setStatus(plan.round ? `Run finished: ${plan.round} round${plan.round === 1 ? "" : "s"}` : "Nothing to ask: every answer is current"); return; }
     plan.round += 1; planDoc = plan; await db.doc(PLAN_DOC).set(plan);
-    request = { at: now(), flowUpdated: flow.updated, papers: plan.papers, ...(plan.nodes ? { nodes: plan.nodes } : {}), run: plan.run, round: plan.round, asks, ...(derive.length ? { derive } : {}) };
+    request = { at: now(), flowUpdated: flow.updated, items: plan.items, ...(plan.nodes ? { nodes: plan.nodes } : {}), run: plan.run, round: plan.round, asks, ...(derive.length ? { derive } : {}) };
     tm.planned = tm.planned || Date.now(); await refs.req.set(request); tm.sent = Date.now();
     setStatus(`Run round ${plan.round}: ${asks.length} question${asks.length === 1 ? "" : "s"} to ask${derive.length ? ` and ${derive.length} other step${derive.length === 1 ? "" : "s"}` : ""}`);
   } catch (e) { setStatus("Couldn't plan the run (" + (e && (e.message || e.code)) + ")", true); }
@@ -2384,7 +2384,7 @@ let planPicked = null;
 function planContinue() {        // a round finished: if this page sees an unfinished run, it plans the next round
   const p = planDoc, st = runStatus;
   if (canWrite && st && st.state === "waiting for a page" && !planBusy && (!p || p.finished) && st.requestedAt !== planPicked) {
-    planPicked = st.requestedAt; startPlan(st.papers || "all", st.nodes && st.nodes.length ? st.nodes : null); return; }   // queued without a plan (an agent)
+    planPicked = st.requestedAt; startPlan(st.items || "all", st.nodes && st.nodes.length ? st.nodes : null); return; }   // queued without a plan (an agent)
   if (!canWrite || !p || p.finished || !st || st.run !== p.run || st.round !== p.round || st.state === "running" || runQueue().some(r => r.run === p.run)) return;
   if (st.state === "failed") { p.finished = now(); p.failed = true; db.doc(PLAN_DOC).set(p); return; }
   planNext(p);
@@ -3202,7 +3202,7 @@ function runProgress() {                       // {done, total, ...} of the run 
 }
 const tms = s => { const v = Date.parse(s || ""); return isNaN(v) ? 0 : v; };      // timestamps come in UTC and local offsets: compare as times
 const runWhat = r => ((r.nodes || []).length ? r.nodes.map(id => (nodeById(id) || {}).code || "?").join(", ") : "whole flow") +
-  " · " + (r.papers === "all" || !r.papers ? "all items" : nItems(r.papers.length));
+  " · " + (r.items === "all" || !r.items ? "all items" : nItems(r.items.length));
 const runQueue = () => (window.LOCAL_MODE && runStatus && runStatus.queue) || [];
 function updRunbar() {                          // the progress bar and the queue under the status line: visible from anywhere on the canvas
   const pr = runProgress(), bar = $("runbar"), q = runQueue(); if (!bar) return;
@@ -3218,7 +3218,6 @@ function updRunbar() {                          // the progress bar and the queu
   const left = pr.done && pr.total > pr.done ? pr.elapsedS / pr.done * (pr.total - pr.done) : null;
   const eta = left == null ? "" : left < 90 ? ` · ~${Math.max(5, Math.round(left / 5) * 5)}s left` : ` · ~${Math.round(left / 60)} min left`;
   $("runbarText").textContent = `Running ${what} · ${pr.done}/${pr.total || "?"}${eta}${pr.calls != null ? ` · ${pr.calls} calls` : ""}`;
-  $("runbarText").title = pr.paper ? "Last finished: " + pr.paper : "";
   $("runbarFill").style.width = (pr.total ? 100 * pr.done / pr.total : 0) + "%";
 }
 function runLabel(n, idle) {                    // what a Run button says: running, queued, or ready
@@ -3234,7 +3233,7 @@ async function queueRun(nodes, allItems, list) {
   if (dirty) await save();
   const one = focusItem && !allItems && !list;
   if (window.LOCAL_MODE && await startPlan(list || (one ? [focusItem] : "all"), nodes)) return;
-  request = { at: now(), flowUpdated: flow.updated, papers: list || (one ? [focusItem] : "all"), ...(nodes ? { nodes } : {}) }; render();
+  request = { at: now(), flowUpdated: flow.updated, items: list || (one ? [focusItem] : "all"), ...(nodes ? { nodes } : {}) }; render();
   try { await refs.req.set(request); setStatus(`Run queued: ${nodes ? nodes.map(id => (nodeById(id) || {}).code).filter(Boolean).join(", ") : "whole flow"} on ${list ? nItems(list.length) : one ? "1 item" : "all items"}`); }
   catch (e) { setStatus("Couldn't queue the run (" + (e && e.code) + ")", true); }
 }
@@ -4421,7 +4420,7 @@ function planHtml() {             // what a run asks, in how many calls, and its
 function runPanel() {              // the HUD's Runs panel: the library's items (pick one to show on the cards, run one), runs, cost
   const el = $("runPanel");
   const ranAt = id => (runLog.itemRanAt || {})[id] || runLog.ranAt || "";
-  const queuedFor = id => runQueue().some(r => r.papers === "all" || (r.papers || []).includes(id));
+  const queuedFor = id => runQueue().some(r => r.items === "all" || (r.items || []).includes(id));
   const lastEdit = flow.nodes.reduce((m, n) => Math.max(m, tms(n.editedAt)), 0);
   const t = s => s ? new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never";
   const ro = canWrite ? "" : " disabled", ids = libIds(), T = libType();
@@ -4430,7 +4429,7 @@ function runPanel() {              // the HUD's Runs panel: the library's items 
         <button class="mini" data-run="${id}"${ro}>${queuedFor(id) ? "Queued" : "Run"}</button></div>
         <span class="num muted">run ${t(ranAt(id))}${lastEdit > tms(ranAt(id)) ? ` · <span style="color: var(--warn)">edited since its run</span>` : ""}</span></li>`).join("")}</ol>
       ${runLog.ranAt ? `<p class="num muted">Last run ${t(runLog.ranAt)} · ${runLog.lastCalls ?? runLog.calls} calls · $${(runLog.lastCost ?? runLog.cost ?? 0).toFixed(4)}</p>` : `<p class="muted">No test run yet.</p>`}` : `<p class="muted">Nothing to run on yet.</p>`}
-    ${window.LOCAL_MODE && runStatus && runStatus.state === "running" ? `<p><b>Running on this machine</b> (${runStatus.papers === "all" ? "all items" : nItems((runStatus.papers || []).length)}), started ${t(runStatus.startedAt)}. Results appear on the cards as each item finishes.</p>`
+    ${window.LOCAL_MODE && runStatus && runStatus.state === "running" ? `<p><b>Running on this machine</b> (${runStatus.items === "all" ? "all items" : nItems((runStatus.items || []).length)}), started ${t(runStatus.startedAt)}. Results appear on the cards as each item finishes.</p>`
       : window.LOCAL_MODE && runStatus && runStatus.state === "failed" ? `<p style="color: var(--warn)"><b>The last run failed:</b> ${esc((runStatus.log || []).join(" "))}</p>`
       : window.LOCAL_MODE && runQueue().length ? `<p><b>Queued:</b> ${runQueue().map(r => esc(runWhat(r))).join("; ")}${runStatus.runningElsewhere ? ` <span class="muted">(after the run going in ${esc(runStatus.runningElsewhere)})</span>` : ""}</p>`
  : ""}
@@ -4442,7 +4441,7 @@ function runPanel() {              // the HUD's Runs panel: the library's items 
     if (dirty) await save();
     const id = b.dataset.run;
     if (window.LOCAL_MODE && await startPlan(id === "all" ? "all" : [id], null)) return;
-    request = { at: now(), flowUpdated: flow.updated, papers: id === "all" ? "all" : [id] }; render();
+    request = { at: now(), flowUpdated: flow.updated, items: id === "all" ? "all" : [id] }; render();
     try { await refs.req.set(request); setStatus("Run queued"); } catch (e) { setStatus("Couldn't queue the run (" + (e && e.code) + ")", true); }
   });
 }

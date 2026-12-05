@@ -8,8 +8,8 @@ is checked against. No model calls: the server runs from a temporary copy of the
 
 Compare like with like: the same frozen data, read by the old code (--code a checkout of master) and the new.
 
-Each <project>.json holds, for every node, the papers that reach it (and the Sheet rows that come into it), and for
-every wire (as it means, through route points), the papers it fires for (and the rows or items it carries). Ids only.
+Each <project>.json holds, for every node, the items that reach it (and the Sheet rows that come into it), and for
+every wire (as it means, through route points), the items it fires for (and the rows or items it carries). Ids only.
 It also keeps what the page shows: each card's text and the wires as drawn (the SVG), so a change meant to be
 invisible can be checked as invisible.
 A wire that carries paper × item also lists the items (the page's itemsOn(), for each paper the wire fires for); an
@@ -32,12 +32,12 @@ PROBE = r"""
 <script>
 (function () {
   const RULES = "@RULES@", t0 = Date.now();
-  const ready = () => typeof flow !== "undefined" && flow && flow.nodes && typeof PAPERS !== "undefined" && PAPERS && (typeof stmts === "undefined" || stmts);
+  const ready = () => typeof flow !== "undefined" && flow && flow.nodes && typeof libReady === "function" && libReady() && (typeof stmts === "undefined" || stmts);
   const key = e => `${e.from}.${e.port || ""}>${e.to}${e.slot ? "#" + e.slot : ""}`;
   function go() {
     let out;
     try {
-      const papers = PAPERS.map(p => p.id), nodes = {}, ws = {}, W = wires();
+      const papers = libIds(), nodes = {}, ws = {}, W = wires();
       for (const n of flow.nodes) nodes[n.id] = { kind: n.kind, code: n.code || "", inactive: !!n.inactive, reached: [] };
       for (const e of W) {
         const k = key(e); ws[k] = { from: e.from, port: e.port || "", to: e.to, slot: e.slot || "", order: !!isOrderWire(e), fires: [] };
@@ -71,7 +71,7 @@ PROBE = r"""
       document.querySelectorAll(".node[data-id]").forEach(el => { cards[el.dataset.id] = flat(el.textContent); });
       const g = document.getElementById("edgeG"), gc = g ? g.cloneNode(true) : null;   // wires as drawn, without coordinates (they follow card heights)
       if (gc) gc.querySelectorAll("*").forEach(x => ["d", "x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "points", "transform", "width", "height"].forEach(a => x.removeAttribute(a)));
-      out = { project: SAVE_CUR, rules: RULES, papers: papers.slice().sort(), nodes, wires: ws, view: { cards, wires: gc ? gc.innerHTML : "" }, errors: [...new Set(window.__errors || [])] };
+      out = { project: SAVE_CUR, rules: RULES, items: papers.slice().sort(), nodes, wires: ws, view: { cards, wires: gc ? gc.innerHTML : "" }, errors: [...new Set(window.__errors || [])] };
     } catch (err) { out = { error: String((err && err.stack) || err) }; }
     const pre = document.createElement("pre"); pre.id = "flowm-snapshot"; pre.textContent = JSON.stringify(out);
     document.body.appendChild(pre);
@@ -153,7 +153,7 @@ def take(a):
                 if "error" in snap:
                     print(f"{name}: ERROR {snap['error'][:300]}")
                 else:
-                    print(f"{name}: {len(snap['papers'])} papers, {len(snap['nodes'])} nodes, {len(snap['wires'])} wires")
+                    print(f"{name}: {len(snap.get('items', snap.get('papers')) or [])} items, {len(snap['nodes'])} nodes, {len(snap['wires'])} wires")
         finally:
             srv.terminate(); srv.wait(timeout=10)
     finally:
@@ -173,8 +173,9 @@ def compare(a):
             if "error" in z:
                 lines.append(f"  error in {lab}: {z['error'].splitlines()[0][:200]}")
         x.pop("rules", None); y.pop("rules", None)
-        if x.get("papers") != y.get("papers"):
-            lines.append(f"  papers: {len(x.get('papers') or [])} -> {len(y.get('papers') or [])}")
+        ix, iy = x.get("items", x.get("papers")), y.get("items", y.get("papers"))      # older snapshots said papers
+        if ix != iy:
+            lines.append(f"  items: {len(ix or [])} -> {len(iy or [])}")
         for part, field in (("nodes", "reached"), ("wires", "fires")):
             xs, ys = x.get(part) or {}, y.get(part) or {}
             for k in sorted(set(xs) | set(ys)):
