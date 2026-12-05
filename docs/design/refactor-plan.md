@@ -515,6 +515,13 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   request). `calls.py`'s own-text input kind is `"own"`; `answers.project` takes `included`; `/api/peer` no longer
   lists papers; new projects' starter nodes and the library's vocabulary come from the library.
 
+- **The page's core is paper-free (done, 8e):** the Manual node's functions moved back out of the library section;
+  the Full text answer kind's ports, firing, chip text, queue controls, card notes and batch/arXiv tools are its LIBK
+  hooks (`answerPorts`, `answerFires`, `answerText`, `controls`, `answeredText`, `noUndo`, `listAnswer`, `cardNote`,
+  `manualNote`, `queueTop`); what an Ask reads by default and each text's size for the cost estimate are the library's
+  (`libDefaultText`, `libTextTokens`); the Papers node's `papers` value port is added by the library; the library's card
+  CSS is a style block it adds. Core wording says items (Mark: the new names are fine; a board card with no tag shows #).
+
 **What stays outside Trunky** (Mark, 2026-12-05): only (a) state that changes a lot and whose history isn't wanted
 (board card positions, layout, transient status like "converting"; may be tracked later), and (b) single very large
 blobs (PDFs, embeddings, GROBID text) kept elsewhere behind a bridge statement (`thePDFLocation`, a full-text location).

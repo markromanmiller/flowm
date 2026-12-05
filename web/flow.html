@@ -148,12 +148,6 @@ g.edge.order .edge-path, g.edge.order .edge-strand { stroke-dasharray: 10 8; }
 .viewer ul.per { list-style: none; padding-left: 0; } .viewer .muted { opacity: .55; }
 .canvas.lod-low .viewer { width: 300px; font-size: 22px; max-height: 96px; } .canvas.lod-low .viewer ul, .canvas.lod-low .viewer .vcap { display: none; }
 button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; background: var(--accent); color: var(--panel); border-color: var(--accent); }
-.node.join.source { width: 420px; height: auto; min-height: 190px; border-style: solid; border-width: 2.5px; border-color: var(--grain-lib); }
-.node.join.source .src-pick { display: grid; gap: 3px; padding: 4px 12px; font-size: 12px; }
-.node.join.source .src-pick span { font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .06em; opacity: .65; }
-.node.join.source select { font: 15px var(--sans); color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 7px; padding: 8px; min-height: 40px; width: 100%; }
-.node.join.source .src-row { display: flex; align-items: center; gap: 8px; padding: 2px 12px; font-size: 12px; }
-.canvas.lod-low .node.join.source .src-row .muted { display: none; }
 @media (pointer: coarse) { button.mini { padding: 5px 10px; font-size: 13px; } button.run { padding: 6px 14px; font-size: 14px; } }
 .edge-path.nofire { stroke-dasharray: 7 7; opacity: .45; }
 .item-pick { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
@@ -191,13 +185,7 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.join.pairs, .node.join.fill { height: auto; width: 460px; }
 .node.join.embed { height: auto; width: 520px; }
 .node.join.dendro { height: auto; width: 560px; }
-.node.join.oadata { height: auto; width: 420px; }
 .node.join.plot { height: auto; width: 600px; }
-.node.join .od { padding: 2px 12px 10px; display: grid; gap: 6px; font-size: 12px; }
-.node.join .od table { border-collapse: collapse; width: 100%; }
-.node.join .od td, .node.join .od th { text-align: left; padding: 1px 6px 1px 0; white-space: nowrap; font-weight: 400; }
-.node.join .od th { color: var(--muted); }
-.node.join .od td.t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
 .node.join .pl { padding: 2px 12px 10px; display: grid; gap: 6px; font-size: 12px; }
 .node.join .pl select { font: inherit; width: auto; display: inline-block; min-height: 0; padding: 1px 4px; max-width: 170px; }
 .node.join .pl-ctl { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
@@ -241,44 +229,12 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.join .xtab th, .node.join .xtab td { border: 1px solid var(--line); padding: 3px 6px; text-align: center; font-weight: 500; }
 .node.join .xtab th { color: var(--muted); font-size: 11px; } .node.join .xtab th.xdn { text-align: left; color: var(--fg); font-weight: 400; }
 .node.join .xft { font-size: 12px; margin: 2px 0 4px; }
-.node.join.cites { height: auto; width: 520px; }
-.node.join.search { height: auto; width: 560px; }
-.node.join.citelist .qc textarea { min-height: 90px; max-height: 260px; }
-.node.join .bhl { white-space: pre-wrap; font-size: 12px; line-height: 1.55; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--paper, transparent); }
-.node.join .bhl mark { background: var(--c); color: inherit; border-radius: 3px; box-shadow: inset 2px 0 0 var(--b); cursor: pointer; }
-.node.join .bhl sup { font: 600 9px var(--mono); margin-right: 2px; }
-.node.join .brow { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: baseline; padding: 6px 6px 6px 4px; border-radius: 6px; border-left: 3px solid var(--b); margin: 3px 0; }
-.node.join .brow .bn { font: 600 10.5px var(--mono); background: var(--c); border-radius: 4px; text-align: center; }
-.node.join .brow .bt { grid-column: 2; font-size: 12px; } .node.join .brow .bx { grid-column: 3; grid-row: 1; justify-self: end; }
-.node.join .brow .bw { grid-column: 2 / span 2; font-size: 12px; line-height: 1.5; } .node.join .brow .bm { display: block; color: var(--muted); }
-.node.join .brow .hit { background: var(--c); color: var(--ink, inherit); border-radius: 3px; padding: 0 2px; }
-.node.join .brow .part { background: linear-gradient(transparent 60%, var(--c) 60%); }
-.node.join .brow .miss { text-decoration: line-through; text-decoration-color: var(--warn); }
-.node.join .ltag.chk { color: var(--warn); border-color: var(--warn); }
 .node.join .qc { padding: 4px 12px 10px; font-size: 12px; display: grid; gap: 6px; }
 .node.join .qc textarea { width: 100%; box-sizing: border-box; font: 12px/1.4 var(--mono); min-height: 64px; }
 .node.join .qchk { line-height: 1.45; } .node.join .qchk .warn { color: var(--warn); }
-.node.join .qbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .node.join .qbar .sp { flex: 1; }
-.node.join .qbar select { width: auto; font: 12px var(--sans); padding: 2px 4px; }
 .node.join .qrow { display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 6px; }
 .node.join .qrow:hover { background: var(--canvas); } .node.join .qrow .lt { flex: 1; min-width: 0; }
 .node.join .qrow button { flex: none; }
-.node.join .lc { padding: 4px 12px 10px; font-size: 12px; display: grid; gap: 6px; }
-.node.join .lhead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .node.join .lhead .sp { flex: 1; }
-.node.join .lhead select { width: auto; font: 12px var(--sans); padding: 2px 4px; }
-.node.join .lrows { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
-.node.join .lrow { all: unset; box-sizing: border-box; width: 100%; display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
-.node.join .lrows li.on .lrow, .node.join .lrow:hover { background: var(--canvas); }
-.node.join .lnum { font: 600 13px var(--mono); min-width: 22px; text-align: right; }
-.node.join .lt { flex: 1; min-width: 0; line-height: 1.35; }
-.node.join .ltag { font: 500 10px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); white-space: nowrap; }
-.node.join .lwho { padding: 0 6px 4px 36px; color: var(--muted); }
-.node.join .ldir { font: 11px var(--mono); white-space: nowrap; }
-.node.join .lrows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; } .node.join .lrows li .lrow { flex: 1; width: auto; min-width: 0; }
-.node.join .lrows li .lwho, .node.join .lrows li .lrej { flex-basis: 100%; }
-.node.join .lrej { display: flex; gap: 6px; padding: 2px 6px 6px 36px; } .node.join .lrej input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 4px 6px; }
-.node.join .lrejd summary { cursor: pointer; color: var(--muted); } .node.join .lrejd .lrows li { padding: 3px 6px; } .node.join .lrejd .lt { flex: 1; min-width: 0; } .node.join .ladd { flex: none; }
-.node.join .lhead select[data-ldir] { width: auto; font: 12px var(--sans); padding: 2px 4px; }
 .node.join .aand { padding: 4px 12px 8px; font-size: 12px; display: grid; gap: 6px; }
 .node.join .atab { border-collapse: collapse; width: 100%; }
 .node.join .atab th, .node.join .atab td { border: 1px solid var(--line); padding: 3px 5px; text-align: center; font-weight: 500; }
@@ -436,8 +392,6 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.manual .mbtn { min-height: 40px; min-width: 72px; padding: 6px 14px; font: 600 14px var(--sans); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--line); background: var(--panel); color: var(--fg); }
 .node.manual .mbtn.yes { border-color: var(--ok); color: var(--ok); } .node.manual .mbtn.no { border-color: var(--no); color: var(--no); }
 .node.manual .mlink { font-size: 13px; color: var(--accent); }
-a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; text-decoration: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; margin-left: 6px; display: inline-block; }
-.node.join.source a.pdfl { font-size: 13px; padding: 5px 10px; }
 .node.manual .mnote { width: 100%; box-sizing: border-box; }
 .node.manual.boardview { width: 1100px; height: auto; min-height: 400px; }
 .node.manual.boardview .bd { overflow: visible; }
@@ -621,7 +575,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
           <label>OpenRouter key<input id="keyOR" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="sk-or-v1-…"></label>
           <div class="grid2"><button type="submit" id="keySave">Save key</button><button type="button" id="keyDel">Remove key</button></div>
           <span class="nperr" id="keyErr" role="alert"></span>
-          <span class="keyhelp">Questions (Jev, Extraction) and Citation list reading need one; get it at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>. It's kept in the .env file on the computer running FlowM and isn't shown again. Without a key you can still browse, search OpenAlex, add papers and answer Manual nodes.</span>
+          <span class="keyhelp">Questions (Jev, Extraction), and library nodes that ask a model, need one; get it at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>. It's kept in the .env file on the computer running FlowM and isn't shown again. Without a key you can still browse, search OpenAlex, add papers and answer Manual nodes.</span>
         </form></div>
       <div class="sec"><span>Data</span><div class="grid2"><button id="showJson">Flow as JSON</button></div></div>
     </div>
@@ -639,7 +593,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 </div>
 <script>
 const FLOW_DOC = "flows/flow", LOG_DOC = "runs/log", CHANGED_DOC = "store/changed", REQ_DOC = "runs/request";
-const KINDS = { noul: "Ask · yes/no", choice: "Ask · choice", extract: "Ask · extraction", join: "Set · or", and: "Set · and", concat: "StringFormat", sketch: "Note", manual: "Manual", sheet: "Sheet", map: "Recode", rank: "Calculate", attr: "Attribute", cluster: "Cluster", match: "Link", pairs: "Join · pairs", fill: "StringFormat · pairs", embed: "Embed", dendro: "Dendrogram", oadata: "OpenAlex data", plot: "Plot", route: "Route point", limit: "Limit", filter: "Filter", follow: "Follow", set: "Set · minus", rjoin: "Join", items: "Items by component", item: "Single item" };
+const KINDS = { noul: "Ask · yes/no", choice: "Ask · choice", extract: "Ask · extraction", join: "Set · or", and: "Set · and", concat: "StringFormat", sketch: "Note", manual: "Manual", sheet: "Sheet", map: "Recode", rank: "Calculate", attr: "Attribute", cluster: "Cluster", match: "Link", pairs: "Join · pairs", fill: "StringFormat · pairs", embed: "Embed", dendro: "Dendrogram", plot: "Plot", route: "Route point", limit: "Limit", filter: "Filter", follow: "Follow", set: "Set · minus", rjoin: "Join", items: "Items by component", item: "Single item" };
 // Kinds that are one kind in the refactor's node table (edge-grammar.md), told apart by a setting on the card: Ask's
 // answer shape, Set's operation. The kind strings underneath stay, so the planner, the store and linked copies are as before.
 const SHAPES = { noul: "ask", choice: "ask", extract: "ask", and: "set", join: "set", set: "set" };
@@ -670,7 +624,7 @@ function reshape(n, kind) {      // switch a merged kind's setting: fill in what
   if (kind === "extract") Object.assign(n, { target: n.target ?? "", multi: n.multi ?? false, itemFields: n.itemFields ?? [], quotes: n.quotes ?? true });
   if (ASKED_WITH[kind] && jev(kind) !== jev(was)) {       // between Jev and extraction: the model and input defaults differ
     if (!n.model || n.model === (jev(was) ? MODELS.jev : MODELS.extract)) n.model = jev(kind) ? MODELS.jev : MODELS.extract;
-    if (!n.input || n.input === (jev(was) ? "title + abstract" : "full text")) n.input = jev(kind) ? "title + abstract" : "full text";
+    if (!n.input || n.input === libDefaultText(jev(was))) n.input = libDefaultText(jev(kind));
   }
   if (kind === "set") n.op = "minus";                        // wires in arrive at "from"; you move one to "take away"
   if (was === "set") { delete n.op; flow.edges.forEach(e => { if (e.to === n.id) delete e.slot; }); }
@@ -906,7 +860,7 @@ function rankBody(n) {
       <span class="rk-t">${line(r)}
       <span class="rk-f">${r.parts.map(x => `${esc(x.code)}${x.ports.length ? " " + esc(x.ports.join("+")) : ""} ${f2(x.v)}`).join(" · ")}</span></span></li>`).join("")}</ol></div>`;
 }
-GATE_NOTE.embed = "Turns each text reaching it into a vector (an embedding) and compares every two by cosine similarity: near 1, they say much the same thing. Reads what's wired in (an Attribute or Concatenate node's text, each answer of an extraction, each pair of a Fill); with nothing wired in, each item's own text (a paper's title + abstract). Vectors are kept, so a text is embedded once per model.";
+GATE_NOTE.embed = "Turns each text reaching it into a vector (an embedding) and compares every two by cosine similarity: near 1, they say much the same thing. Reads what's wired in (an Attribute or Concatenate node's text, each answer of an extraction, each pair of a Fill); with nothing wired in, each item's own text (what an Ask reads by default). Vectors are kept, so a text is embedded once per model.";
 const embDoc = {}, embAsked = {}, embImg = {};
 function embFetch(n) {          // the similarities of what it reads now, from the server's vector cache (nothing stored)
   const units = embedTexts(n); if (!units) return;
@@ -1311,7 +1265,7 @@ function filterPicksHtml(n, seen, ro) {
   picks.filter(x => !keys.includes(x)).forEach(x => keys.push(x));
   return `<div class="flt-picks">${keys.slice(0, 80).map(v => `<label title="${esc(v)}"><input type="checkbox" data-fpick="${esc(v)}"${picks.includes(v) ? " checked" : ""}${ro}> ${esc(v.slice(0, 60))} <span class="muted" title="how many have this value">(${seen[v] || 0})</span></label>`).join("") || `<span class="muted">No values have come in yet.</span>`}${keys.length > 80 ? `<span class="muted">…and ${keys.length - 80} more values</span>` : ""}</div>`;
 }
-GATE_NOTE.filter = "Tests each item's value on a wire coming in (an attribute, OpenAlex data, a Sheet column, an extraction's answer): pass goes on where the test holds, fail where it doesn't. An item has only its own values: one the tested wire doesn't carry has none. Fed a Sheet's own rows, it tests a column of each row and passes the rows on. An item with several values (e.g. an attribute with two) passes if any of them does (\"is none of\" and \"is not\": if none does). Numbers compare as numbers. No call.";
+GATE_NOTE.filter = "Tests each item's value on a wire coming in (an attribute, a library node's value, a Sheet column, an extraction's answer): pass goes on where the test holds, fail where it doesn't. An item has only its own values: one the tested wire doesn't carry has none. Fed a Sheet's own rows, it tests a column of each row and passes the rows on. An item with several values (e.g. an attribute with two) passes if any of them does (\"is none of\" and \"is not\": if none does). Numbers compare as numbers. No call.";
 // ---------------- Limit node: the first N of what reaches it, by an order wired in or a seeded shuffle ----------------
 // The same order is worked out by the runner (flowm/runner.py, lim_rank): keep the two in step.
 // Shuffle: each unit's key is SHA-256(its id) (first 128 bits) XOR the node's 128-bit seed, sorted as hex. Not for
@@ -1417,7 +1371,7 @@ function plotBody(n) {
     <div class="pl-ctl"><label>Draw <select data-pk="geom"${ro}>${[["point", "points"], ["line", "points and lines"]].map(([k, l]) => `<option value="${k}"${(n.geom || "point") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
     <label>Labels <select data-pk="label"${ro}>${[["none", "none"], ["number", "number"], ["title", "short title"]].map(([k, l]) => `<option value="${k}"${(n.label || "none") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
     ${combineHtml(n, ro, "wire")}<label><input type="checkbox" data-pk="logX"${n.logX ? " checked" : ""}${ro}> log x</label><label><input type="checkbox" data-pk="logY"${n.logY ? " checked" : ""}${ro}> log y</label></div>`;
-  if (V.length < 2) return h + `<div class="muted">Wire in at least two values (e.g. an OpenAlex data node's “first on arXiv” and “citations”).</div></div>`;
+  if (V.length < 2) return h + `<div class="muted">Wire in at least two values (e.g. two attributes, or a date and a count).</div></div>`;
   const val = (v, p) => { if (!v) return null; const r = itemValue(v.e, v.src, p.id); return r.ok ? String(r.head).trim() : null; };
   const PI = sets().inOf(n.id), pwIds = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => sets().out(e).ids);
   const pids = n.combine === "both" ? [...PI.ids].filter(id => pwIds.every(E => E.has(id))) : [...PI.ids];   // any wire's items, or every wire's
@@ -1477,9 +1431,9 @@ function inputPicker(n, ids, dflt, ro) {   // the Reads list: an item's text, ev
   let cur = n.input || dflt; if (!own && INPUTS.includes(cur)) cur = EVERYTHING;   // an item's text, asked of other items: what they have
   if (!opts.some(o => o[0] === cur)) opts.push([cur, pickedKey(cur) ? attrNameOfKey(n, pickedKey(cur)) + (list ? " (none of these items has it)" : "") : cur]);
   if (!list) opts.push(["", lazy ? "attributes…" : "attributes: loading…"]);
-  return `<select data-k="input"${lazy ? ' data-lazy="1"' : ""}${ro} title="What it reads about each item: its own text (a paper's), everything the item has, or one of its attributes">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}${v === "" ? " disabled" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  return `<select data-k="input"${lazy ? ' data-lazy="1"' : ""}${ro} title="What it reads about each item: one of its own texts, everything the item has, or one of its attributes">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}${v === "" ? " disabled" : ""}>${esc(l)}</option>`).join("")}</select>`;
 }
-const PRICE = { jevPerM: 0.05, tokAbstract: 350, tokFull: 12000, tokQuestion: 45, extractPerItem: 0.0025 };
+const PRICE = { jevPerM: 0.05, tokText: 350, tokQuestion: 45, extractPerItem: 0.0025 };   // tokText: a text no library sizes
 let manualAns = {};   // answers you give at Manual nodes (manual/answers), merged into the results
 let flow = null, runLog = {}, request = null, runStatus = null, db = null, refs = {}, canWrite = true;
 let past = [], future = [], saveTimer = null, saving = false, dirty = false, lastSaved = "", baseUpdated = null;   // baseUpdated: the saved version this page's copy is built on
@@ -1704,7 +1658,7 @@ function portsOf(n) {
     if (k === "yes/no") return [{ key: "yes", label: "Yes", cls: "yes" }, { key: "no", label: "No", cls: "no" }];
     if (k === "choice") return (n.options || []).filter(o => o.name).map(o => ({ key: o.name, label: o.name, cls: "" })).concat((n.options || []).some(o => o.name) ? [ANSWER_PORT] : []);
     if (k === "text") return [{ key: "answered", label: "answered", cls: "" }];
-    return [{ key: "got", label: "full text", cls: "yes" }, { key: "cannot", label: "can't get", cls: "no" }];
+    const L = libAns(n); return L && L.answerPorts ? L.answerPorts(n) : [];
   }
   const f = n.multi && (n.itemFields || []).find(x => x.name && (x.options || []).some(o => o.name));
   const base = [{ key: "answered", label: n.multi ? "each answer" : "answered", cls: "" }, ...(n.kind === "extract" ? [OLD_PORT] : [])];
@@ -1863,7 +1817,7 @@ function portTest(e, src, res, pick) {
     const vs = Object.values(a.items).map(x => String((x || {}).value || "").trim());
     return e.port === "value" || e.port === "answered" || mkind(src) === "text" ? vs.some(Boolean) : vs.includes(e.port); }
   if (isManual(src)) { const k = mkind(src);
-    if (k === "full text") return e.port === "got" ? a.value === "got" && a.status === "ready" : a.value === "cannot";
+    const L = libAns(src); if (L && L.answerFires) return L.answerFires(e, a);
     if (k === "text") return !!String(a.value || "").trim();
     return e.port === "value" ? !!String(a.value || "").trim() : a.value === e.port; }
   if (src.kind === "noul") { const th = parseFloat(src.threshold || 0.5); return e.port === "yes" ? (a.noul ?? 0) >= th : (a.noul ?? 0) < th; }
@@ -1923,7 +1877,7 @@ function newUid() {              // crypto.randomUUID needs https; a phone on th
 // A Manual, Sheet or Match node with `terms` keeps what people enter as statements: `<attr> of <item> is <value>`.
 // manualAns is read from them (answersFromStatements, as flowm/answers.py reads them for the runner: keep in step), and
 // saveManual() writes what changed since that read (syncAnswers), minting terms the first time a node is answered.
-// Nodes without terms (Full text) stay in manual/answers. terms: {attr, options: {name: item}, columns: {column id:
+// Nodes without terms stay in manual/answers (a library's answer kind, e.g. Full text, keeps its own: LIBK ownAnswers). terms: {attr, options: {name: item}, columns: {column id:
 // attr}, component, rows: {row key: item}}; a key that is a UUID is the item itself.
 const TERMS_KINDS = new Set(["manual", "sheet", "match"]);
 const hasTerms = n => !!(n && n.terms && TERMS_KINDS.has(n.kind));
@@ -2207,7 +2161,7 @@ function askInput(n) {           // runner.py source_of: what a question reads
   const mm = jev && ins.find(x => x.m.kind === "match" && matchSource(x.m));
   if (mm) return { kind: "items", m: matchSource(mm.m), e: mm.e };
   const k = pickedKey(n.input); if (k) return { kind: "pick", key: k };   // an attribute picked on the card: as an Attribute node wired in
-  return { kind: "own", source: n.input || (n.kind === "extract" ? "full text" : "title + abstract") };
+  return { kind: "own", source: n.input || libDefaultText(n.kind !== "extract") };
 }
 const attrLabel = n => ((loadAttrs(n) || []).find(a => a.id === n.attribute) || {}).name || n.attrName || "attribute";
 function askAnswerText(m, a, pid) {   // runner.py answer_text
@@ -2252,7 +2206,7 @@ function askTexts(n, id) {       // [{entity, text | source, label}] node n woul
     return v.length ? [{ entity: id, text: v.join("\n"), label: m.attrName }] : []; }
   if (s.kind === "own" && (!hasOwn || s.source === EVERYTHING)) { const text = itemAskText(n, id), S = sheetOfRow(id);   // an item of anything else: what it has
     return text ? [{ entity: id, text, label: `${itemTitle(id)}${S ? ` (${S.code || "item"})` : ""}` }] : []; }
-  if (s.kind === "own") return [{ entity: id, source: s.source, label: s.source }];   // a paper's own text: the papers library has it
+  if (s.kind === "own") return [{ entity: id, source: s.source, label: s.source }];   // one of the item's own texts: its library reads it
   if (s.kind === "concat") { const t = concatAskText(s.m, id); return t ? [{ entity: id, text: t, label: `concatenated ${s.m.code || s.m.id}` }] : []; }
   if (s.kind === "attr") { const v = attrValsFor(s.m, id); if (v == null) return null;
     return v.length ? [{ entity: id, text: v.join("\n"), label: `${attrLabel(s.m)} (${s.m.code || ""})` }] : []; }
@@ -3057,7 +3011,7 @@ function arrowFor(colors) {     // an arrowhead per colour set; two colours spli
   }
   return `url(#${id})`;
 }
-const VALUE_PORTS = ["answered", "text", "papers", "value", "old", "items", "pairs", "rows"];     // pairs: a Pairs or a Join node's
+const VALUE_PORTS = ["answered", "text", "value", "old", "items", "pairs", "rows"];   // a library adds its own (papers: "papers")     // pairs: a Pairs or a Join node's
 const isValuePort = port => VALUE_PORTS.includes(port) || String(port || "").startsWith("col:") || String(port || "").startsWith("oa:");     // col:<id>: a Sheet column      // wires that carry a value, not just yes/no or an option
 const openViewers = new Set();
 function edgeValue(e, src, pid) {   // {ok, head, lines}: what a wire carries for one item (for a bigger item whose parts it carries: all of them)
@@ -3334,7 +3288,7 @@ function dimValue(src, pid, part) {   // this node's answer about one item, as a
   if (GATE(src.kind)) { if (src.kind === "map") { const v = reached ? mapValuesFor(src, pid) : []; return v.length ? v.join(" + ") : "none"; } return reached ? "passes" : "stops"; }
   if (isManual(src)) {
     if (!r) { const d = defaultOf(src); return reached ? (d ? d + " (unchecked)" : "waiting") : "not reached"; }
-    if (mkind(src) === "full text") return r.value === "got" ? (r.status === "ready" ? "full text" : r.status || "uploaded") : r.value === "cannot" ? "can't get it" : String(r.value);
+    const L = libAns(src); if (L && L.answerText) return L.answerText(r);
     return String(r.value);
   }
   if (!r) return reached ? "not run yet" : "gate failed";
@@ -3509,7 +3463,7 @@ function boardHtml(n) {
     ${L.groups.filter(g => !g.empty).map(g => `<button class="blabel" data-bl="${esc(g.name)}" style="left:${g.label.x}px;top:${g.label.y}px;--gc:${groupColor(n, g.name)}">${esc(g.name)} · ${g.members.length}</button>`).join("")}
     ${L.cards.map(c => { const v = cardText(n, c.p);
       return `<div class="pcard${isOpen(n, c.p.id) ? " open" : ""}${boardSel && boardSel.node === n.id && boardSel.pids.includes(c.p.id) ? " sel" : ""}${c.p.pid === focusItem ? " picked" : ""}" data-pc="${c.p.id}" style="left:${c.x}px;top:${c.y}px${c.g ? `;--gc:${groupColor(n, c.g)}` : ""}"${c.p.item ? ` title="${esc((c.p.tag || "P") + c.num + " " + (c.p.whole || c.p.title))}"` : ""}>
-        <div class="pc-h"><b>${c.p.tag || "P"}${c.num}</b> ${esc(c.p.title)}${libCardLinks(c.p.pid, isOpen(n, c.p.id)).head}<span class="pc-x" title="${isOpen(n, c.p.id) ? "Shrink the card" : "Keep the card open, full text"}">${isOpen(n, c.p.id) ? "▴" : "▾"}</span></div>${v ? `<div class="pc-v">${hlHtml(v, hl[c.p.id])}</div>` : `<div class="pc-v muted">nothing came in on the wires</div>`}${isOpen(n, c.p.id) && c.p.item ? `<div class="pc-l muted">${esc(c.p.whole)}</div>` : ""}${(lk => lk ? `<div class="pc-l">${lk}</div>` : "")(libCardLinks(c.p.pid, isOpen(n, c.p.id)).links)}${(hl[c.p.id] || []).length && !isOpen(n, c.p.id) ? `<span class="pc-n">${hl[c.p.id].length} highlight${hl[c.p.id].length === 1 ? "" : "s"}</span>` : ""}</div>`; }).join("")}
+        <div class="pc-h"><b>${c.p.tag || "#"}${c.num}</b> ${esc(c.p.title)}${libCardLinks(c.p.pid, isOpen(n, c.p.id)).head}<span class="pc-x" title="${isOpen(n, c.p.id) ? "Shrink the card" : "Keep the card open, full text"}">${isOpen(n, c.p.id) ? "▴" : "▾"}</span></div>${v ? `<div class="pc-v">${hlHtml(v, hl[c.p.id])}</div>` : `<div class="pc-v muted">nothing came in on the wires</div>`}${isOpen(n, c.p.id) && c.p.item ? `<div class="pc-l muted">${esc(c.p.whole)}</div>` : ""}${(lk => lk ? `<div class="pc-l">${lk}</div>` : "")(libCardLinks(c.p.pid, isOpen(n, c.p.id)).links)}${(hl[c.p.id] || []).length && !isOpen(n, c.p.id) ? `<span class="pc-n">${hl[c.p.id].length} highlight${hl[c.p.id].length === 1 ? "" : "s"}</span>` : ""}</div>`; }).join("")}
     ${L.cards.length ? "" : `<p class="bnone muted">No cards yet. A card appears here for each ${L.of ? esc(L.of) + " that comes in" : "item the arrows into this node fire for"}.</p>`}
     ${L.noId ? `<p class="bnoid muted">${L.noId} ${esc(L.of || "item")}${L.noId === 1 ? " has" : "s have"} no id yet, so ${L.noId === 1 ? "it isn't" : "they aren't"} here: run the node they come from again.</p>` : ""}
     <svg class="blasso" width="${B.w}" height="${L.h}"><path/></svg></div>`;
@@ -3725,6 +3679,105 @@ function remerge() {             // results = the run's answers, plus yours from
   setsStale();
   if (!flow) return;
   AN = buildAnswers(); ANBY = null;     // answers are read per item: ansOf(), resOf()
+}
+const MANUAL_KINDS = ["yes/no", "choice", "text"];   // a library adds its own (LIBK answered: Full text's "full text")
+const libAns = n => Object.values(LIBK).find(L => L.answered && L.answered === mkind(n)) || null;   // its answer kind's hooks
+const fixedKind = n => !!(libk(n.kind) && libk(n.kind).answered);   // a library node that is a Manual of one kind (Full text)
+function manualQueue(n) {        // items that reach this Manual node: waiting (no answer yet) and answered
+  const got = p => ansOf(n.id, p.id), mine = manualAns[n.id] || {}, L = libAns(n);
+  const pending = p => { const a = got(p); return !a || a.status === "converting" || a.status === "failed" || (mine[p.id] && mine[p.id].status === "converting"); };
+  const k = orderOf(n), sc = {}, I = sets().inOf(n.id), rec = id => libRec(id) || { id, title: itemTitle(id, I.type) };
+  const here = [...I.ids].sort(itemOrder(I.type)).map(rec);   // what reaches it
+  const waiting = here.filter(p => pending(p));
+  if (k) { waiting.forEach(p => sc[p.id] = rankScore(k, p.id).score); waiting.sort((a, b) => (sc[b.id] ?? -1) - (sc[a.id] ?? -1)); }   // stable: unscored keep their order
+  return { node: n.id, waiting, rankedBy: k, score: sc,
+           answered: [...here, ...(L && L.listAnswer ? libIds().map(rec).filter(p => !I.ids.has(p.id) && L.listAnswer(got(p) || {}))   // answers about items that don't reach it now
+             : [...((AN.get(n.id) || new Map()).keys())].filter(id => !I.ids.has(id) && knownIds().has(id)).map(rec))].filter(p => !pending(p)) };
+}
+function whyHtml(n, pid) {        // what came in on each wire, so you can see why this item is here
+  return wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => {
+    const src = nodeById(e.from); let v = "";
+    if (isValuePort(e.port)) { const ev = edgeValue(e, src, pid); v = ev.head + (ev.lines.length ? ": " + ev.lines.slice(0, 4).join("; ") : ""); }
+    else if (!GATE(src.kind)) { const f = focusFor(src, pid); v = f.list ? f.list.slice(0, 4).join("; ") : f.t; }
+    else v = e.port;
+    return `<div class="why"><b>${esc(src.code || "")}</b> ${esc(src.title || "")} <span class="muted">→</span> ${esc(v)}</div>`;
+  }).join("");
+}
+function answerControls(n, p) {
+  const k = mkind(n), ro = canWrite ? "" : " disabled";
+  const L = libAns(n); if (L && L.controls) return L.controls(n, p, ro);   // a library's answer kind (Full text)
+  if (k === "text") return `<div class="mrow"><textarea data-mtext="${p.id}" rows="2" placeholder="Your answer"${ro}></textarea><button class="mbtn yes" data-msave="${p.id}"${ro}>Save</button></div>`;
+  const opts = k === "yes/no" ? [["yes", "Yes", "yes"], ["no", "No", "no"]] : (n.options || []).filter(o => o.name).map(o => [o.name, o.name, ""]);
+  return `<div class="mrow">${opts.map(([v, l, c]) => `<button class="mbtn ${c}" data-mans="${p.id}" data-val="${esc(v)}"${ro}>${esc(l)}</button>`).join("")}</div>
+    <input type="text" class="mnote" data-mnote="${p.id}" placeholder="Note (optional)"${ro}>`;
+}
+function attrChoices(n) {         // [[id, name]]: attributes this node could write instead (what its items have, what other nodes write)
+  const t = n.terms || {}, calls = callIdsAll(), seen = new Set([t.attr, TID.name, TID.component, TID.inclusion]), out = [];
+  const add = (a, nm) => { if (!a || seen.has(a) || calls.has(a)) return; seen.add(a); out.push([a, nm || String(oneValue(a, TID.name) || a.slice(0, 8))]); };
+  for (const m of flow.nodes) if (m !== n && m.terms && m.terms.attr) add(m.terms.attr, `${oneValue(m.terms.attr, TID.name) || m.title || "?"} (${m.code || "node"})`);
+  for (const a of itemAttrs(sets().inOf(n.id).ids)) if (!sheetOfRow(a.key)) add(a.key, a.name);
+  return out;
+}
+function attrRow(n, ro) {
+  const t = n.terms || {}, a = t.attr, nm = a && (oneValue(a, TID.name) || "(unnamed)");
+  const what = a ? `the attribute “${esc(nm)}”${definesTerm(n, a) ? "" : " (made elsewhere: renaming this card won't rename it)"}` : `a new attribute named “${esc(attrNameFor(n))}”, made with the first answer`;
+  const ch = attrChoices(n);
+  return `<div class="row full"><label class="f"><span>Writes</span><span class="entity-note">${what}</span>
+    <select data-mattr${ro} title="Which attribute these answers are statements of"><option value="" selected>change…</option>
+      ${a ? `<option value="new">a new attribute (answers here start empty)</option><option value="fork">a fork: a new attribute with a copy of the answers shown here</option>` : ""}
+      ${ch.length ? `<optgroup label="an existing attribute (its answers show here)">${ch.map(([id, l]) => `<option value="use:${id}">${esc(l)}</option>`).join("")}</optgroup>` : ""}
+    </select></label></div>`;
+}
+async function switchAttr(n, how) {   // "new" | "fork" | "use:<attribute>"
+  if (!canWrite || !window.LOCAL_MODE) return;
+  if (answerChanges().length || syncing) await saveManual(true);    // yours first, under the attribute they were given for
+  const t = n.terms || {}, old = t.attr, defs = [];
+  pushHistory();
+  if (how.startsWith("use:")) {
+    const a = how.slice(4), opts = {};
+    for (const r of stmtsAbout(a)) if (r[1] === TID.enumOption && r[4] === "uuid") { const nm = String(oneValue(r[3], TID.name) || "").trim(); if (nm) opts[nm] = r[3]; }
+    n.terms = { ...t, attr: a, options: Object.keys(opts).length ? opts : undefined, optionOrder: undefined, named: {} };
+    if (Object.keys(opts).length && (n.answerKind === "choice")) n.options = Object.keys(opts).map(name => ({ name, criterion: String(oneValue(opts[name], TID.optionCrit) || "") }));
+  } else {
+    const keepOpts = how === "fork" && t.options ? t.options : null;
+    n.terms = { ...t, attr: undefined, options: keepOpts ? { ...keepOpts } : undefined, optionOrder: undefined, named: {} };
+    ensureTerms(n, defs);                                     // mints the attribute (and fresh options, for new)
+    if (keepOpts) { defs.push([TID.component, n.terms.attr, TID.enumerated, "uuid"]); for (const o of Object.values(keepOpts)) defs.push([TID.enumOption, n.terms.attr, o, "uuid"]); }
+    if (how === "fork" && old) for (const id of sets().inOf(n.id).ids) for (const r of stmtsAbout(id)) if (r[1] === old) defs.push([n.terms.attr, id, r[3], r[4]]);
+  }
+  if (defs.length) await writeStatements(defs, `FlowM: ${n.code || "a node"} writes ${how === "new" ? "a new attribute" : how === "fork" ? "a fork of its attribute" : "an existing attribute"} (by ${window.FLOWM_USER || "me"}).`);
+  await loadStatements(); reproject(); remerge(); setsStale();
+  n.editedAt = now(); flow.updated = now(); queueSave(); render();
+  setStatus(`${n.code || "The node"} now writes ${oneValue(n.terms.attr, TID.name) || "its attribute"}`);
+}
+function manualHtml(n) {
+  const ro = canWrite ? "" : " disabled", k = mkind(n), q = manualQueue(n), ft = fixedKind(n), L = libAns(n) || {};
+  const board = n.view === "board" && canBoard(n), links = id => libCardLinks(id, true);
+  const iw = !ft && itemWire(n), U = iw ? boardCards(n).units : [], left = U.filter(u => !(cardAnswer(n, u) || {}).value).length;   // one card per item
+  let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${ft ? esc(KINDS[n.kind]) : "Manual"}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
+    ${canBoard(n) ? `<button class="mini mview" data-mview${ro} title="${board ? "Back to the queue: one item at a time" : "Board: sticky cards you circle into groups"}">${board ? "☰ Queue" : "▦ Board"}</button>` : ""}
+    <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
+    <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
+    <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
+    <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
+    <div class="mcount${(iw ? left : q.waiting.length && !defaultOf(n)) ? "" : " none"}">${iw ? (left ? `${left} of ${U.length} ${esc(nodeById(iw.from).target || "item")}s waiting for you` : U.length ? "all sorted" : "nothing waiting") : q.waiting.length ? q.waiting.length + (defaultOf(n) ? ` to check · passing as “${esc(defaultOf(n))}” until you do` : " waiting for you") : "nothing waiting"}</div>${board ? boardSummary(n) + `<div class="bd">
+    <div class="btool">${n.question ? `<span class="mq-q">${esc(n.question)}</span>` : ""}<span class="muted">Drag on the board to circle cards, then name the group. Drag a card into a group, or back to the unsorted strip. Tap a card to read all of it, a group's name to rename it. Pan with two fingers. The groups are this node's answers and ports.</span></div>
+    ${boardHtml(n)}</div>` : `<div class="bd">
+    <label class="f full"><span>Question to you</span>${ta("question", n.question, "What should you decide or provide for each item?")}</label>
+    ${ft ? L.cardNote || "" : `<div class="row full"><label class="f"><span>You answer with</span><select data-mkind${ro}>${[...MANUAL_KINDS, ...(L.answered ? [k] : [])].map(x => `<option${x === k ? " selected" : ""}>${x}</option>`).join("")}</select></label></div>${L.manualNote || ""}`}
+    ${k === "choice" ? `<label class="f full"><span>Options, one per line (each is a port)</span><textarea data-mopts rows="2"${ro}>${esc((n.options || []).map(o => o.name).join("\n"))}</textarea></label>` : ""}
+    ${!ft && window.LOCAL_MODE && stmts ? attrRow(n, ro) : ""}
+    ${!ft && (k === "choice" || k === "yes/no") ? `<label class="f full"><span>Until you answer an item</span><select data-mdef${ro}><option value=""${defaultOf(n) ? "" : " selected"}>it waits here: nothing passes</option>${portsOf(n).filter(p => p.key !== "value").map(p => `<option value="${esc(p.key)}"${defaultOf(n) === p.key ? " selected" : ""}>it passes as “${esc(p.label)}”</option>`).join("")}</select></label>` : ""}
+    ${itemWire(n) && !ft ? `<p class="warn full">One ${esc(nodeById(itemWire(n).from).target || "item")} at a time comes in here, not one whole item: ${canBoard(n) ? "switch to the board (▦) to sort them" : "answer with yes/no or a choice and use the board (▦) to sort them"}. The queue below still lists the whole items.</p>` : ""}
+    <div class="mq full">${ft && L.queueTop ? L.queueTop(n, q) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
+    ${q.waiting.map(p => `<div class="mitem${p.id === focusItem ? " picked" : ""}"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${links(p.id).head}${links(p.id).links ? ` <span class="plinks">${links(p.id).links}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
+      ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!libIds().length ? "Nothing is included in this project yet." : wires().some(e => e.to === n.id && !isOrderWire(e)) ? "Nothing is waiting here. Items arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every item comes here, and each has an answer." : "Nothing is waiting here."}</p>`}
+    ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = ansOf(n.id, p.id) || {};
+      return `<div class="mitem done"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> ${esc(p.title)}${links(p.id).head}</div><div class="mrow"><b>${esc(L.answeredText ? L.answeredText(a) : a.value)}</b>${a.note ? ` · ${esc(a.note)}` : ""}<span class="sp"></span>${L.noUndo && L.noUndo(a) ? "" : `<button class="mini" data-mundo="${p.id}"${ro}>Undo</button>`}</div></div>`; }).join("")}</details>` : ""}
+    </div>
+    <label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label></div>`}`;
+  h += `<div class="ports">${portsOf(n).map(pt => `<span class="port ${pt.cls}${armed && armed.from === n.id && armed.port === pt.key ? " armed" : ""}" data-port="${esc(pt.key)}" title="Drag to a node, or tap then tap a node">${esc(pt.label)}</span>`).join("") || `<span class="muted">add options to get ports</span>`}</div>`;
+  return h;
 }
 function bindManual(el, n) {
   const mv = el.querySelector("[data-mview]");
@@ -4148,7 +4201,7 @@ function nodeHtml(n) {
   else if (!cat && isrc) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">each answer of ${esc(isrc.code || "the extraction")} in turn (one Jev call per answer): what it has (its text, fields and passages), not what it's about. For that one's title too, put a StringFormat in front</span></label></div>`;
   else if (cat) h += `<div class="row full"><label class="f"><span>Reads</span><span class="entity-note">the joined answers of ${esc(cat.code || "the concatenation")} (wired in), not the item's own text</span></label>
     <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}" placeholder="${esc(modelOf({ kind: n.kind }))}" title="The model this question is asked with; empty: your default (Menu → Settings)"${ro}></label></div>`;
-  else h += `<div class="row full"><label class="f"><span>Reads</span>${inputPicker(n, sets().inOf(n.id).ids, n.kind === "extract" ? "full text" : "title + abstract", ro)}</label>
+  else h += `<div class="row full"><label class="f"><span>Reads</span>${inputPicker(n, sets().inOf(n.id).ids, libDefaultText(n.kind !== "extract"), ro)}</label>
     <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}" placeholder="${esc(modelOf({ kind: n.kind }))}" title="The model this question is asked with; empty: your default (Menu → Settings)"${ro}></label></div>`;
   h += `<label class="f full${(n.open || "").trim() ? " open" : ""}"><span>Open question</span>${ta("open", n.open, "none")}</label>`;
   h += `<label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label>`;
@@ -4395,13 +4448,13 @@ function bindNode(el, n) {
 
 // ---------------- execution plan ----------------
 function plan() {
-  const src = n => { const c = concatSource(n), it = itemSource(n); return c ? "joined answers of " + (c.code || "C") : it ? "each answer of " + (it.code || "?") + " (one call each)" : inputLabel(n, n.kind === "extract" ? "full text" : "title + abstract"); };
+  const src = n => { const c = concatSource(n), it = itemSource(n); return c ? "joined answers of " + (c.code || "C") : it ? "each answer of " + (it.code || "?") + " (one call each)" : inputLabel(n, libDefaultText(n.kind !== "extract")); };
   const live = flow.nodes.filter(n => !n.inactive), jev = live.filter(n => n.kind === "noul" || n.kind === "choice"), ext = live.filter(n => n.kind === "extract");
   const rounds = [];
   const add = (kind, ns, later) => {
     const groups = {}; ns.forEach(n => (groups[src(n)] = groups[src(n)] || []).push(n));
     for (const [inp, g] of Object.entries(groups)) {
-      const joined = inp.startsWith("joined") || inp.startsWith("each answer"), tok = (joined ? 400 : inp === "full text" ? PRICE.tokFull : PRICE.tokAbstract) + g.length * PRICE.tokQuestion;
+      const joined = inp.startsWith("joined") || inp.startsWith("each answer"), tok = (joined ? 400 : libTextTokens(inp) || PRICE.tokText) + g.length * PRICE.tokQuestion;
       rounds.push({ kind, inp, ns: g, later: joined, gated: g.filter(n => wires().some(e => e.to === n.id)),
                     cost: kind === "jev" ? tok * PRICE.jevPerM / 1e6 : (joined ? PRICE.extractPerItem / 10 : PRICE.extractPerItem) });
     }
@@ -4461,6 +4514,54 @@ function showRuns(on) {
 // search (search), Citation list (citelist), Citations (cites), Full text (fulltext), OpenAlex data (oadata). The core
 // reaches papers only through what this section defines (LIB_KINDS, LIB_MAKES, libIds, libNum, libTitle, libType, the
 // texts in INPUTS), never through PAPERS or a paper kind's name.
+document.head.insertAdjacentHTML("beforeend", `<style id="lib-papers">
+.node.join.source { width: 420px; height: auto; min-height: 190px; border-style: solid; border-width: 2.5px; border-color: var(--grain-lib); }
+.node.join.source .src-pick { display: grid; gap: 3px; padding: 4px 12px; font-size: 12px; }
+.node.join.source .src-pick span { font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .06em; opacity: .65; }
+.node.join.source select { font: 15px var(--sans); color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 7px; padding: 8px; min-height: 40px; width: 100%; }
+.node.join.source .src-row { display: flex; align-items: center; gap: 8px; padding: 2px 12px; font-size: 12px; }
+.canvas.lod-low .node.join.source .src-row .muted { display: none; }
+.node.join.oadata { height: auto; width: 420px; }
+.node.join .od { padding: 2px 12px 10px; display: grid; gap: 6px; font-size: 12px; }
+.node.join .od table { border-collapse: collapse; width: 100%; }
+.node.join .od td, .node.join .od th { text-align: left; padding: 1px 6px 1px 0; white-space: nowrap; font-weight: 400; }
+.node.join .od th { color: var(--muted); }
+.node.join .od td.t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.node.join.cites { height: auto; width: 520px; }
+.node.join.search { height: auto; width: 560px; }
+.node.join.citelist .qc textarea { min-height: 90px; max-height: 260px; }
+.node.join .bhl { white-space: pre-wrap; font-size: 12px; line-height: 1.55; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--paper, transparent); }
+.node.join .bhl mark { background: var(--c); color: inherit; border-radius: 3px; box-shadow: inset 2px 0 0 var(--b); cursor: pointer; }
+.node.join .bhl sup { font: 600 9px var(--mono); margin-right: 2px; }
+.node.join .brow { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: baseline; padding: 6px 6px 6px 4px; border-radius: 6px; border-left: 3px solid var(--b); margin: 3px 0; }
+.node.join .brow .bn { font: 600 10.5px var(--mono); background: var(--c); border-radius: 4px; text-align: center; }
+.node.join .brow .bt { grid-column: 2; font-size: 12px; } .node.join .brow .bx { grid-column: 3; grid-row: 1; justify-self: end; }
+.node.join .brow .bw { grid-column: 2 / span 2; font-size: 12px; line-height: 1.5; } .node.join .brow .bm { display: block; color: var(--muted); }
+.node.join .brow .hit { background: var(--c); color: var(--ink, inherit); border-radius: 3px; padding: 0 2px; }
+.node.join .brow .part { background: linear-gradient(transparent 60%, var(--c) 60%); }
+.node.join .brow .miss { text-decoration: line-through; text-decoration-color: var(--warn); }
+.node.join .ltag.chk { color: var(--warn); border-color: var(--warn); }
+.node.join .qbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .node.join .qbar .sp { flex: 1; }
+.node.join .qbar select { width: auto; font: 12px var(--sans); padding: 2px 4px; }
+.node.join .lc { padding: 4px 12px 10px; font-size: 12px; display: grid; gap: 6px; }
+.node.join .lhead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .node.join .lhead .sp { flex: 1; }
+.node.join .lhead select { width: auto; font: 12px var(--sans); padding: 2px 4px; }
+.node.join .lrows { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+.node.join .lrow { all: unset; box-sizing: border-box; width: 100%; display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.node.join .lrows li.on .lrow, .node.join .lrow:hover { background: var(--canvas); }
+.node.join .lnum { font: 600 13px var(--mono); min-width: 22px; text-align: right; }
+.node.join .lt { flex: 1; min-width: 0; line-height: 1.35; }
+.node.join .ltag { font: 500 10px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); white-space: nowrap; }
+.node.join .lwho { padding: 0 6px 4px 36px; color: var(--muted); }
+.node.join .ldir { font: 11px var(--mono); white-space: nowrap; }
+.node.join .lrows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; } .node.join .lrows li .lrow { flex: 1; width: auto; min-width: 0; }
+.node.join .lrows li .lwho, .node.join .lrows li .lrej { flex-basis: 100%; }
+.node.join .lrej { display: flex; gap: 6px; padding: 2px 6px 6px 36px; } .node.join .lrej input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 4px 6px; }
+.node.join .lrejd summary { cursor: pointer; color: var(--muted); } .node.join .lrejd .lrows li { padding: 3px 6px; } .node.join .lrejd .lt { flex: 1; min-width: 0; } .node.join .ladd { flex: none; }
+.node.join .lhead select[data-ldir] { width: auto; font: 12px var(--sans); padding: 2px 4px; }
+a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; text-decoration: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; margin-left: 6px; display: inline-block; }
+.node.join.source a.pdfl { font-size: 13px; padding: 5px 10px; }
+</style>`);   // the library's cards
 let PAPERS = null;                // the papers, from the statements: [{id, title, abstract, doi, openalex, arxiv, pdf, fullText}], in the project's order
 const PT = { inclusion: "a320ff74-4942-4de1-9fe9-876803331d26", abstract: "8da56a78-03af-4a22-b119-e052f686e3fb", doi: "a8aecffd-c667-46e3-8f4f-ad3a642d31fe",
   openalex: "5fab6903-91fa-46a3-8322-6f7ec954f4bb", arxiv: "958c4f11-e733-4e1a-b245-022895c98a20", pdf: "8df284b1-73e5-4c52-ba1a-8c556c2554d8",
@@ -4495,6 +4596,9 @@ function libFromStatements() {   // the paper list, read again whenever the stat
   if (JSON.stringify(ps) !== JSON.stringify(PAPERS)) PAPERS = ps;
 }
 const INPUTS = ["title + abstract", "full text"];   // a paper's own texts (the papers library: full text is a file made from its PDF)
+const libDefaultText = jevFamily => jevFamily ? "title + abstract" : "full text";   // what a new Ask reads (flowm/papers.py registers the same)
+const libTextTokens = name => ({ "title + abstract": 350, "full text": 12000 })[name] || 0;   // about how long each text is, for the cost estimate
+VALUE_PORTS.push("papers");        // the Papers node's port carries papers on to value readers
 // What the core reads of the library's items (Trunky items; a paper's own texts and files are read through these).
 const libReady = () => PAPERS != null;                      // the list is in
 const libIds = () => (PAPERS || []).map(p => p.id);         // in the project's order
@@ -4724,41 +4828,14 @@ function searchBody(n) {
     ${r && r.error ? `<div class="warn">${esc(r.error)}</div>` : ""}
     ${r && r.results ? `<div><b>${(r.count || 0).toLocaleString()}</b> works match in OpenAlex · top ${r.results.length} ${(n.sort || "relevance") === "cited" ? "most cited" : "most relevant"} <span class="muted">(searched ${esc(new Date(r.at).toLocaleString())})</span></div><div>${rows}</div>` : ""}</div>`;
 }
-const MANUAL_KINDS = ["yes/no", "choice", "text", "full text"];
-function manualQueue(n) {        // papers that reach this Manual node: waiting (no answer yet) and answered
-  const papers = (PAPERS || []), got = p => ansOf(n.id, p.id), mine = manualAns[n.id] || {};
-  const pending = p => { const a = got(p); return !a || a.status === "converting" || a.status === "failed" || (mine[p.id] && mine[p.id].status === "converting"); };
-  const k = orderOf(n), sc = {}, I = sets().inOf(n.id), byId = new Map(papers.map(p => [p.id, p]));
-  const here = [...I.ids].sort(itemOrder(I.type)).map(id => byId.get(id) || { id, title: itemTitle(id, I.type) });   // what reaches it
-  const waiting = here.filter(p => pending(p));
-  if (k) { waiting.forEach(p => sc[p.id] = rankScore(k, p.id).score); waiting.sort((a, b) => (sc[b.id] ?? -1) - (sc[a.id] ?? -1)); }   // stable: unscored keep paper order
-  return { node: n.id, waiting, rankedBy: k, score: sc,
-           answered: [...here, ...(n.kind === "fulltext" ? papers.filter(p => !I.ids.has(p.id) && (got(p) || {}).value === "cannot")   // answers about items that don't reach it now
-             : [...((AN.get(n.id) || new Map()).keys())].filter(id => !I.ids.has(id) && knownIds().has(id)).map(id => byId.get(id) || { id, title: itemTitle(id) }))].filter(p => !pending(p)) };
-}
-function whyHtml(n, pid) {        // what came in on each wire, so you can see why this paper is here
-  return wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => {
-    const src = nodeById(e.from); let v = "";
-    if (isValuePort(e.port)) { const ev = edgeValue(e, src, pid); v = ev.head + (ev.lines.length ? ": " + ev.lines.slice(0, 4).join("; ") : ""); }
-    else if (!GATE(src.kind)) { const f = focusFor(src, pid); v = f.list ? f.list.slice(0, 4).join("; ") : f.t; }
-    else v = e.port;
-    return `<div class="why"><b>${esc(src.code || "")}</b> ${esc(src.title || "")} <span class="muted">→</span> ${esc(v)}</div>`;
-  }).join("");
-}
-function answerControls(n, p) {
-  const k = mkind(n), a = k === "full text" ? ansOf(n.id, p.id) : (manualAns[n.id] || {})[p.id], ro = canWrite ? "" : " disabled";
-  if (k === "full text") {
-    if (a && a.status === "converting") return `<div class="mrow"><span>Converting the PDF to text…</span></div>`;
-    return `${a && a.status === "failed" ? `<div class="mrow warn">The last PDF didn't convert: ${esc(a.problem || "")}</div>` : ""}
-      <div class="mrow"><label class="mbtn yes">Upload PDF<input type="file" accept="application/pdf,.pdf" data-mfile="${p.id}" hidden${ro}></label>
-      ${p.arxiv ? `<button class="mbtn yes" data-marxiv="${p.id}"${ro} title="Download arXiv ${esc(p.arxiv)}'s PDF and convert it to text">From arXiv</button>` : ""}
-      <button class="mbtn no" data-mans="${p.id}" data-val="cannot"${ro}>Can't get it</button>
-      <a class="mlink" href="https://scholar.google.com/scholar?q=${encodeURIComponent(p.title)}" target="_blank" rel="noopener">Find it ↗</a></div>`;
-  }
-  if (k === "text") return `<div class="mrow"><textarea data-mtext="${p.id}" rows="2" placeholder="Your answer"${ro}></textarea><button class="mbtn yes" data-msave="${p.id}"${ro}>Save</button></div>`;
-  const opts = k === "yes/no" ? [["yes", "Yes", "yes"], ["no", "No", "no"]] : (n.options || []).filter(o => o.name).map(o => [o.name, o.name, ""]);
-  return `<div class="mrow">${opts.map(([v, l, c]) => `<button class="mbtn ${c}" data-mans="${p.id}" data-val="${esc(v)}"${ro}>${esc(l)}</button>`).join("")}</div>
-    <input type="text" class="mnote" data-mnote="${p.id}" placeholder="Note (optional)"${ro}>`;
+function ftControls(n, p, ro) {   // a paper waiting at a Full text node: upload, arXiv, can't get it
+  const a = ansOf(n.id, p.id);
+  if (a && a.status === "converting") return `<div class="mrow"><span>Converting the PDF to text…</span></div>`;
+  return `${a && a.status === "failed" ? `<div class="mrow warn">The last PDF didn't convert: ${esc(a.problem || "")}</div>` : ""}
+    <div class="mrow"><label class="mbtn yes">Upload PDF<input type="file" accept="application/pdf,.pdf" data-mfile="${p.id}" hidden${ro}></label>
+    ${p.arxiv ? `<button class="mbtn yes" data-marxiv="${p.id}"${ro} title="Download arXiv ${esc(p.arxiv)}'s PDF and convert it to text">From arXiv</button>` : ""}
+    <button class="mbtn no" data-mans="${p.id}" data-val="cannot"${ro}>Can't get it</button>
+    <a class="mlink" href="https://scholar.google.com/scholar?q=${encodeURIComponent(p.title)}" target="_blank" rel="noopener">Find it ↗</a></div>`;
 }
 // Full text node: papers on arXiv can be fetched there by the server instead of uploaded (flowm/arxiv.py)
 const arxivWaiting = q => q.waiting.filter(p => p.arxiv && (ansOf(q.node, p.id) || {}).status !== "converting");
@@ -4803,74 +4880,6 @@ function batchHtml(n, q, num) {
 // answers here start empty), fork (a fresh one with a copy of the answers about the items shown here, sharing the
 // options), or an existing attribute (its answers show here at once; the node uses it, so renaming the card doesn't
 // rename it). The old attribute and its answers stay in the store.
-function attrChoices(n) {         // [[id, name]]: attributes this node could write instead (what its items have, what other nodes write)
-  const t = n.terms || {}, calls = callIdsAll(), seen = new Set([t.attr, TID.name, TID.component, TID.inclusion]), out = [];
-  const add = (a, nm) => { if (!a || seen.has(a) || calls.has(a)) return; seen.add(a); out.push([a, nm || String(oneValue(a, TID.name) || a.slice(0, 8))]); };
-  for (const m of flow.nodes) if (m !== n && m.terms && m.terms.attr) add(m.terms.attr, `${oneValue(m.terms.attr, TID.name) || m.title || "?"} (${m.code || "node"})`);
-  for (const a of itemAttrs(sets().inOf(n.id).ids)) if (!sheetOfRow(a.key)) add(a.key, a.name);
-  return out;
-}
-function attrRow(n, ro) {
-  const t = n.terms || {}, a = t.attr, nm = a && (oneValue(a, TID.name) || "(unnamed)");
-  const what = a ? `the attribute “${esc(nm)}”${definesTerm(n, a) ? "" : " (made elsewhere: renaming this card won't rename it)"}` : `a new attribute named “${esc(attrNameFor(n))}”, made with the first answer`;
-  const ch = attrChoices(n);
-  return `<div class="row full"><label class="f"><span>Writes</span><span class="entity-note">${what}</span>
-    <select data-mattr${ro} title="Which attribute these answers are statements of"><option value="" selected>change…</option>
-      ${a ? `<option value="new">a new attribute (answers here start empty)</option><option value="fork">a fork: a new attribute with a copy of the answers shown here</option>` : ""}
-      ${ch.length ? `<optgroup label="an existing attribute (its answers show here)">${ch.map(([id, l]) => `<option value="use:${id}">${esc(l)}</option>`).join("")}</optgroup>` : ""}
-    </select></label></div>`;
-}
-async function switchAttr(n, how) {   // "new" | "fork" | "use:<attribute>"
-  if (!canWrite || !window.LOCAL_MODE) return;
-  if (answerChanges().length || syncing) await saveManual(true);    // yours first, under the attribute they were given for
-  const t = n.terms || {}, old = t.attr, defs = [];
-  pushHistory();
-  if (how.startsWith("use:")) {
-    const a = how.slice(4), opts = {};
-    for (const r of stmtsAbout(a)) if (r[1] === TID.enumOption && r[4] === "uuid") { const nm = String(oneValue(r[3], TID.name) || "").trim(); if (nm) opts[nm] = r[3]; }
-    n.terms = { ...t, attr: a, options: Object.keys(opts).length ? opts : undefined, optionOrder: undefined, named: {} };
-    if (Object.keys(opts).length && (n.answerKind === "choice")) n.options = Object.keys(opts).map(name => ({ name, criterion: String(oneValue(opts[name], TID.optionCrit) || "") }));
-  } else {
-    const keepOpts = how === "fork" && t.options ? t.options : null;
-    n.terms = { ...t, attr: undefined, options: keepOpts ? { ...keepOpts } : undefined, optionOrder: undefined, named: {} };
-    ensureTerms(n, defs);                                     // mints the attribute (and fresh options, for new)
-    if (keepOpts) { defs.push([TID.component, n.terms.attr, TID.enumerated, "uuid"]); for (const o of Object.values(keepOpts)) defs.push([TID.enumOption, n.terms.attr, o, "uuid"]); }
-    if (how === "fork" && old) for (const id of sets().inOf(n.id).ids) for (const r of stmtsAbout(id)) if (r[1] === old) defs.push([n.terms.attr, id, r[3], r[4]]);
-  }
-  if (defs.length) await writeStatements(defs, `FlowM: ${n.code || "a node"} writes ${how === "new" ? "a new attribute" : how === "fork" ? "a fork of its attribute" : "an existing attribute"} (by ${window.FLOWM_USER || "me"}).`);
-  await loadStatements(); reproject(); remerge(); setsStale();
-  n.editedAt = now(); flow.updated = now(); queueSave(); render();
-  setStatus(`${n.code || "The node"} now writes ${oneValue(n.terms.attr, TID.name) || "its attribute"}`);
-}
-function manualHtml(n) {
-  const ro = canWrite ? "" : " disabled", k = mkind(n), q = manualQueue(n), papers = (PAPERS || []), ft = n.kind === "fulltext";
-  const num = pid => papers.findIndex(p => p.id === pid) + 1, board = n.view === "board" && canBoard(n);
-  const iw = !ft && itemWire(n), U = iw ? boardCards(n).units : [], left = U.filter(u => !(cardAnswer(n, u) || {}).value).length;   // one card per item
-  let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${ft ? "Full text" : "Manual"}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
-    ${canBoard(n) ? `<button class="mini mview" data-mview${ro} title="${board ? "Back to the queue: one paper at a time" : "Board: sticky cards you circle into groups"}">${board ? "☰ Queue" : "▦ Board"}</button>` : ""}
-    <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
-    <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
-    <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
-    <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
-    <div class="mcount${(iw ? left : q.waiting.length && !defaultOf(n)) ? "" : " none"}">${iw ? (left ? `${left} of ${U.length} ${esc(nodeById(iw.from).target || "item")}s waiting for you` : U.length ? "all sorted" : "nothing waiting") : q.waiting.length ? q.waiting.length + (defaultOf(n) ? ` to check · passing as “${esc(defaultOf(n))}” until you do` : " waiting for you") : "nothing waiting"}</div>${board ? boardSummary(n) + `<div class="bd">
-    <div class="btool">${n.question ? `<span class="mq-q">${esc(n.question)}</span>` : ""}<span class="muted">Drag on the board to circle cards, then name the group. Drag a card into a group, or back to the unsorted strip. Tap a card to read all of it, a group's name to rename it. Pan with two fingers. The groups are this node's answers and ports.</span></div>
-    ${boardHtml(n)}</div>` : `<div class="bd">
-    <label class="f full"><span>Question to you</span>${ta("question", n.question, "What should you decide or provide for each paper?")}</label>
-    ${ft ? `<p class="muted full">Papers that already have full text on file pass straight through on “full text”. The rest wait here: upload the PDF (it's converted to text in a minute or two), or mark that you can't get it.</p>` : `<div class="row full"><label class="f"><span>You answer with</span><select data-mkind${ro}>${MANUAL_KINDS.filter(x => x !== "full text" || k === "full text").map(x => `<option${x === k ? " selected" : ""}>${x}</option>`).join("")}</select></label></div>${k === "full text" ? `<p class="muted full">Better as a Full text node, which also sees full text already on file.</p>` : ""}`}
-    ${k === "choice" ? `<label class="f full"><span>Options, one per line (each is a port)</span><textarea data-mopts rows="2"${ro}>${esc((n.options || []).map(o => o.name).join("\n"))}</textarea></label>` : ""}
-    ${!ft && window.LOCAL_MODE && stmts ? attrRow(n, ro) : ""}
-    ${!ft && (k === "choice" || k === "yes/no") ? `<label class="f full"><span>Until you answer a paper</span><select data-mdef${ro}><option value=""${defaultOf(n) ? "" : " selected"}>it waits here: nothing passes</option>${portsOf(n).filter(p => p.key !== "value").map(p => `<option value="${esc(p.key)}"${defaultOf(n) === p.key ? " selected" : ""}>it passes as “${esc(p.label)}”</option>`).join("")}</select></label>` : ""}
-    ${itemWire(n) && !ft ? `<p class="warn full">One ${esc(nodeById(itemWire(n).from).target || "item")} at a time comes in here, not one paper: ${canBoard(n) ? "switch to the board (▦) to sort them" : "answer with yes/no or a choice and use the board (▦) to sort them"}. The queue below still lists papers.</p>` : ""}
-    <div class="mq full">${ft ? arxivAllHtml(q) + batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
-    ${q.waiting.map(p => `<div class="mitem${p.id === focusItem ? " picked" : ""}"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}${paperLinks(p) ? ` <span class="plinks">${paperLinks(p)}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
-      ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!((PAPERS || [])).length ? "This project has no papers yet." : wires().some(e => e.to === n.id && !isOrderWire(e)) ? "No paper is waiting here. Papers arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every paper comes here, and each has an answer." : "No paper is waiting here."}</p>`}
-    ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = ansOf(n.id, p.id) || {};
-      return `<div class="mitem done"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}</div><div class="mrow"><b>${esc(a.onFile ? "full text on file" : a.value === "got" ? "full text uploaded" : a.value === "cannot" ? "can't get it" : a.value)}</b>${a.note ? ` · ${esc(a.note)}` : ""}<span class="sp"></span>${a.onFile ? "" : `<button class="mini" data-mundo="${p.id}"${ro}>Undo</button>`}</div></div>`; }).join("")}</details>` : ""}
-    </div>
-    <label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label></div>`}`;
-  h += `<div class="ports">${portsOf(n).map(pt => `<span class="port ${pt.cls}${armed && armed.from === n.id && armed.port === pt.key ? " armed" : ""}" data-port="${esc(pt.key)}" title="Drag to a node, or tap then tap a node">${esc(pt.label)}</span>`).join("") || `<span class="muted">add options to get ports</span>`}</div>`;
-  return h;
-}
 function citesBind(el, n) {      // its card's controls (bindNode asks for them)
   el.querySelectorAll(".lc select, .lc button, .lc a, .lc input, .lc summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
   const titleOf = k => (workInfo[k] || {}).title || ((citeDataBy[(n.direction || "backward") === "backward" ? 0 : 1] || {}).info || {})[k]?.name || k;
@@ -5006,7 +5015,15 @@ Object.assign(LIBK, {
     fresh: () => { for (const f in citeAsked) { citeUpd[f] = true; delete citeAsked[f]; } } },
   oadata: { gate: true, set: "alone", ports: () => OA_FIELDS.map(([k, l]) => ({ key: "oa:" + k, label: l, cls: "" })), body: oadataBody, bind: oadataBind,
     value: (e, src, id, W) => { if (!reachedOrParts(W, id)) return null; const v = oaValue(src, id, e.port); return { ok: v != null, head: v == null ? (src.oaAt ? "none" : "not fetched yet") : String(v), lines: [] }; } },
-  fulltext: { answered: "full text", bindAnswer: fullTextBind, ownAnswers: true,
+  fulltext: { answered: "full text", bindAnswer: fullTextBind, ownAnswers: true, controls: ftControls, listAnswer: a => a.value === "cannot",
+    answerPorts: () => [{ key: "got", label: "full text", cls: "yes" }, { key: "cannot", label: "can't get", cls: "no" }],
+    answerFires: (e, a) => e.port === "got" ? a.value === "got" && a.status === "ready" : a.value === "cannot",
+    answerText: r => r.value === "got" ? (r.status === "ready" ? "full text" : r.status || "uploaded") : r.value === "cannot" ? "can't get it" : String(r.value),
+    answeredText: a => a.onFile ? "full text on file" : a.value === "got" ? "full text uploaded" : a.value === "cannot" ? "can't get it" : a.value,
+    noUndo: a => a.onFile,
+    cardNote: `<p class="muted full">Papers that already have full text on file pass straight through on “full text”. The rest wait here: upload the PDF (it's converted to text in a minute or two), or mark that you can't get it.</p>`,
+    manualNote: `<p class="muted full">Better as a Full text node, which also sees full text already on file.</p>`,
+    queueTop: (n, q) => arxivAllHtml(q) + batchHtml(n, q, libNum),
     answers: put => { for (const n of flow.nodes.filter(n => mkind(n) === "full text")) for (const p of PAPERS || []) {
       const a = ftAnswer(p.id); if (a) put(n.id, p.id, { manual: true, ...a }); } },
     add: n => Object.assign(n, { code: "F" + (flow.nodes.filter(x => x.kind === "fulltext").length + 1), title: "Get the full text" }) },
@@ -5019,7 +5036,7 @@ function addNode(kind, at, link) {
   const n = { id: uid("n"), kind, code: "N" + (flow.nodes.length + 1), title: "", question: "", x: Math.round(c.x - 300), y: Math.round(c.y), editedAt: now() };
   if (kind === "noul") Object.assign(n, { trueCrit: "", falseCrit: "", threshold: "0.5", input: "title + abstract", model: MODELS.jev });
   if (kind === "choice") Object.assign(n, { options: [{ name: "option 1", criterion: "" }, { name: "option 2", criterion: "" }], input: "title + abstract", model: MODELS.jev });
-  if (kind === "rank") Object.assign(n, { title: "Full-text priority" });
+  if (kind === "rank") Object.assign(n, { title: "Priority" });
   if (kind === "attr") Object.assign(n, { title: "" });
   if (kind === "dendro") Object.assign(n, { linkage: "average", cut: "none" });
   if (kind === "plot") Object.assign(n, { geom: "point", label: "none" });
@@ -5032,7 +5049,7 @@ function addNode(kind, at, link) {
   if (libk(kind) && libk(kind).add) libk(kind).add(n);
   if (kind === "sheet") Object.assign(n, { code: "W" + (flow.nodes.filter(x => x.kind === "sheet").length + 1), columns: [{ id: uid("c"), name: "Column 1" }] });
   if (kind === "manual") Object.assign(n, { code: "M" + (flow.nodes.filter(x => x.kind === "manual").length + 1), answerKind: "yes/no" });
-  if (kind === "extract") Object.assign(n, { target: "", multi: false, itemFields: [], quotes: true, input: "full text", model: MODELS.extract });
+  if (kind === "extract") Object.assign(n, { target: "", multi: false, itemFields: [], quotes: true, input: libDefaultText(false), model: MODELS.extract });
   if (GATE(kind)) Object.assign(n, { code: GATE_CODE[kind] + (flow.nodes.filter(x => x.kind === kind).length + 1), x: Math.round(c.x - (kind === "sketch" ? 220 : 140)) });
   if (!canWrite) { setStatus("Can't add: this page is read-only for you right now", true); return; }
   const used = new Set(flow.nodes.map(x => x.code));                 // a code nobody has yet
