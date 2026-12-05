@@ -5,7 +5,8 @@ the `trunky-facts` branch (`docs/trunky-facts-notes.md`). The visual studies are
 What's built so far, on `trunky-facts`, is listed in `refactor-plan.md` (Progress).
 
 The aim: research papers become one kind of thing FlowM handles, not the shape of the whole program. Every fact
-FlowM keeps lives in Trunky statements. Paper-specific nodes (Full text, OpenAlex, Citations) become a library.
+FlowM keeps lives in Trunky statements. Paper-specific nodes (Full text, OpenAlex, Citations) become a library (done in
+step 7: their own menu heading and code section; the core reaches them through hooks and accessors only).
 
 ## A wire is a set of items
 

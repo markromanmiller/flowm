@@ -87,8 +87,8 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
 
 ## Adding or changing a node kind
 
-There is no plugin system; a kind is a set of small edits. Use an existing kind of the same family as the template
-(`grep -n '"search"' web/flow.html` shows every place a structural kind is wired; `"cites"` likewise). For a kind
+A core kind is a set of small edits. Use an existing kind of the same family as the template
+(`grep -n '"limit"' web/flow.html` shows every place a structural kind is wired; `"embed"` likewise). For a kind
 `foo`:
 
 In `web/flow.html`:
@@ -112,6 +112,17 @@ If it makes a call: teach the page's `askRoundOf()`/`askTexts()` what it asks, a
 `server.py` (`do_GET` for reads; keep API keys server-side).
 
 Then document it in `docs/nodes.md`.
+
+**A kind of the papers library** (Papers, OpenAlex search, Citation list, Citations, Full text, OpenAlex data) lives
+entirely in flow.html's "Papers library" section: the core never names one. The section adds it to `KINDS`,
+`GATE_CODE`, `GATE_NOTE` and the menu (`MENU_LIBS`), and registers its hooks in `LIBK` (listed where `LIBK` is
+declared, near `KINDS`): `gate`, `ports(n)`, `ids(n)` (a source), `set`, `makes`, `value(e, src, id, W)`,
+`card(n)`/`body(n)`, `bind(el, n)`, `typed`, `add(n)`, `answered` (a Manual-like kind) with `bindAnswer` and
+`answers(put)`. The core reads the papers themselves only through the section's accessors: `libReady`, `libIds`,
+`libNum`, `libTitle`, `libText`, `libHasTexts` (the paper texts in `INPUTS`), `libType`, `libKey`, `libLoad`,
+`libNote`, `libBadges`, `libCardLinks`, `libHave`. A new paper feature goes there, as a hook or an accessor, not as a
+`kind ===` test in the core. Data names shared with the server and agents still say papers (the `papers` field of
+`runs/request` and `runs/status`, the Papers node's `papers` port key).
 
 ## Changing things safely
 

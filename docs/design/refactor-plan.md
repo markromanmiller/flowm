@@ -452,6 +452,19 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   into one section of flow.html ("Papers library", before "adding"): the paper list (`loadPapers`, `sourceIds`,
   `paperNum`, `paperTitle`, `libType`), adding a work, the Papers card, OpenAlex data, Citations, OpenAlex search,
   Citation list and Full text upload. Snapshot: same.
+- **Step 7c, 7d: nothing in the core mentions papers.** The core asks a library kind only through `LIBK` hooks
+  (declared near `KINDS`; the library registers its six kinds, their codes, notes and menu heading at the end of its
+  section) and reads papers only through `lib*` accessors (`libIds`, `libNum`, `libTitle`, `libText`, `libHasTexts`,
+  `libType`, `libReady`…). Moved into the library with them: the full-text controls of a Manual card (arXiv, upload,
+  batch upload: `fullTextBind`, the `fulltext` kind's `bindAnswer`), Citations' cache reset when an item is added
+  (`fresh`), Calculate's "hide what's on file" (`libHave`, shown only when papers come in), the board card's PDF and
+  links (`libCardLinks`). An Ask's own-text input is `kind: "own"` (was "paper"). The run panel lists the library's
+  items ("Items and runs"; its leftover chat-mode branches are gone); `/api/attrs/of` says `count`, not `papers`.
+  Core wording says items (notes, titles, cost lines); comments too. StringFormat's one-option "Group by paper" select,
+  which did nothing, is gone. Data names shared with the server and agents still say papers: `runs/request` and
+  `runs/status` `papers`, the Papers node's `papers` port, the runner's `paper` progress field. Snapshot: wording only;
+  planned calls 0/2/9/0; headless: both menus, every library kind added from its button, the run panel, Calculate,
+  boards, a Full text card's controls bound.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
