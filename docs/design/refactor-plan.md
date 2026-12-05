@@ -433,6 +433,12 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   items in view, sharing the option items), or an existing attribute (its options become the card's; never renamed
   from here). Round trip on a copy of ismar (M3): title rename written; option None → Nothing keeps its item and its
   3 answers; fork copies all 9; back to the old attribute shows its 9; new starts empty. Snapshot: only the Writes rows.
+- **Step 6h: Sheets as a Trunky editor.** A Sheet column is its own attribute or an existing one the rows' items have
+  (`colAttrChoices`: single-valued, not answers: calls and their choices, which `callIdsAll()` now includes, so
+  "everything it has" leaves out choice probabilities too). Its cells then show the items' values and edits replace
+  them. Checked on a copy of three-body: a Sheet wired from Papers, a column on theVenue shows all 52 venues; editing
+  one writes one statement replacing it; back to its own gives a fresh attribute, the venue kept. Snapshot: the column
+  choice on paug-meta's Sheets; planned calls 0/2/9/0.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:

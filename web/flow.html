@@ -2309,8 +2309,9 @@ function askScope(nodes) {       // the question nodes a run may ask: those pick
   return [...ids];
 }
 let callIdsMemo = null;
-function callIdsAll() {           // every call some node has made (aCall): their answers are attributes of the items they were asked about
-  if (!callIdsMemo || callIdsMemo.v !== stmts) callIdsMemo = { v: stmts, s: new Set(stmtsUnder(TID.aCall).map(r => r[3])) };
+function callIdsAll() {           // every call some node has made (aCall), and each choice of a choice call: the attributes of answers
+  if (!callIdsMemo || callIdsMemo.v !== stmts) { const s = new Set(stmtsUnder(TID.aCall).map(r => r[3]));
+    for (const r of stmtsUnder(TID.aChoice)) s.add(r[3]); callIdsMemo = { v: stmts, s }; }
   return callIdsMemo.s;
 }
 function itemAskText(n, id) {    // an item as an Ask reads it: the Sheet column wired in, else everything it has ("name: value" lines)
@@ -4183,7 +4184,7 @@ function sheetHtml(n) {
     const ks = ["pp", ...ins.map(x => "in:" + wireKey(x.e)), ...srcCols.map(l => "src:" + l), ...cols.map(c => c.id)], cw = k => colWidth(n, k);
     const rz = k => `<span class="colrz" data-colrz="${esc(k)}" title="Drag to resize this column; double-click for its usual width"></span>`;
     h += `<table style="width:${ks.reduce((t, k) => t + cw(k), 0) + SH_ADDW}px"><colgroup>${ks.map(k => `<col data-colk="${esc(k)}" style="width:${cw(k)}px">`).join("")}<col style="width:${SH_ADDW}px"></colgroup>
-      <thead><tr><th class="pp">${wired ? esc((g => g.charAt(0).toUpperCase() + g.slice(1))(grainName(lastGrain(inT), 1))) : "Row"}${rz("pp")}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${hideBtn("in:" + wireKey(x.e), x.label)}${esc(x.label)}${rz("in:" + wireKey(x.e))}</th>`).join("")}${srcCols.map(l => `<th class="inc" title="From what comes in: read-only">${hideBtn("src:" + l, l)}${esc(l)}${rz("src:" + l)}</th>`).join("")}${cols.map(c => `<th>${rz(c.id)}<div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div>${colTypeHtml(n, c, ro)}</th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
+      <thead><tr><th class="pp">${wired ? esc((g => g.charAt(0).toUpperCase() + g.slice(1))(grainName(lastGrain(inT), 1))) : "Row"}${rz("pp")}</th>${ins.map(x => `<th class="inc" title="Wired in from ${esc(x.m.code || "")} (${esc(KINDS[x.m.kind] || x.m.kind)}): read-only">${hideBtn("in:" + wireKey(x.e), x.label)}${esc(x.label)}${rz("in:" + wireKey(x.e))}</th>`).join("")}${srcCols.map(l => `<th class="inc" title="From what comes in: read-only">${hideBtn("src:" + l, l)}${esc(l)}${rz("src:" + l)}</th>`).join("")}${cols.map(c => `<th>${rz(c.id)}<div class="colh"><input type="text" data-colname="${c.id}" value="${esc(c.name)}" placeholder="column name" aria-label="Column name"${ro}><button class="mini" data-coldel="${c.id}"${ro} aria-label="Delete column ${esc(c.name)}" title="Delete this column">✕</button></div>${colTypeHtml(n, c, ro)}${colAttrHtml(n, c, ro)}</th>`).join("")}<th class="addc"><button class="mini" data-coladd${ro} title="Add a column of free text">+ column</button></th></tr></thead><tbody>`;
     h += rows.map(r => { const c = (ans[r.key] || {}).cells || {};
       const inc = ins.map(x => { const v = edgeValue(x.e, x.m, r.id), t = v.ok ? [v.head, ...v.lines].join(" · ") : "";
         return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("")
@@ -4198,6 +4199,40 @@ function sheetHtml(n) {
   return h;
 }
 const SH_ADDW = 90, SH_MINW = 48;
+// A column is an attribute (step 6h): its own (minted with the first cell, named after the column), or an existing one
+// the rows' items have, whose values then show in its cells and are edited there (a statement about the item, the old
+// value replaced). Only single-valued ones (not a/an…: by Trunky's convention those hold several values, and a cell
+// holds one) and not answers (calls) or items. The column's own attribute, if it had one, keeps its values.
+function colAttrChoices(n, c) {
+  const a = ((n.terms || {}).columns || {})[c.id], calls = callIdsAll(), out = [], seen = new Set([a, TID.component, TID.inclusion]);
+  const ids = new Set(sheetRows(n).map(r => r.id).filter(Boolean));
+  for (const x of [{ key: TID.name, name: "theName" }, ...itemAttrs(ids)]) {
+    if (seen.has(x.key) || calls.has(x.key) || x.items || /^an?[A-Z]/.test(x.name)) continue;
+    seen.add(x.key); out.push([x.key, x.name]);
+  }
+  return out.sort((a, b) => (b[0] === TID.name) - (a[0] === TID.name) || a[1].localeCompare(b[1]));
+}
+function colAttrHtml(n, c, ro) {
+  if (!window.LOCAL_MODE || !stmts || c.type === "ref") return "";
+  const a = ((n.terms || {}).columns || {})[c.id], mine = !a || definesTerm(n, a), ch = colAttrChoices(n, c);
+  if (mine && !ch.length) return "";
+  return `<select class="colattr" data-colattr="${c.id}"${ro} title="Which attribute this column's cells are values of">
+    <option value=""${mine ? " selected" : ""}>${a && mine ? "its own attribute" : "an attribute of its own"}</option>
+    ${!mine ? `<option value="keep" selected>${esc(String(oneValue(a, TID.name) || a.slice(0, 8)))} (existing)</option>` : ""}
+    ${ch.length ? `<optgroup label="an existing attribute">${ch.map(([id, nm]) => `<option value="use:${id}">${esc(nm)}</option>`).join("")}</optgroup>` : ""}</select>`;
+}
+async function switchColAttr(n, c, how) {   // "" (its own, minted now) | "use:<attribute>"
+  if (!canWrite || !window.LOCAL_MODE || how === "keep") return;
+  if (answerChanges().length || syncing) await saveManual(true);
+  pushHistory();
+  const t = n.terms = n.terms || {}, defs = []; t.columns = t.columns || {};
+  if (how.startsWith("use:")) { const a = how.slice(4); t.columns[c.id] = a; if (!String(c.name || "").trim() || /^column \d+$/i.test(c.name)) c.name = String(oneValue(a, TID.name) || c.name); }
+  else { delete t.columns[c.id]; ensureTerms(n, defs); }
+  if (t.named) for (const k of Object.keys(t.named)) if (!wantedNames(n).some(([x]) => x === k)) delete t.named[k];
+  if (defs.length) await writeStatements(defs, `FlowM: ${n.code || "a Sheet"} column ${c.name || ""} (by ${window.FLOWM_USER || "me"}).`);
+  await loadStatements(); reproject(); remerge(); setsStale();
+  n.editedAt = now(); flow.updated = now(); queueSave(); render();
+}
 function colTypeHtml(n, c, ro) {     // Text, or "→ W2 …": this column points at rows of that Sheet
   const sheets = flow.nodes.filter(m => m.kind === "sheet"), ref = c.type === "ref" ? (c.ref || {}) : null, T = ref && nodeById(ref.sheet);
   let h = `<div class="colt"><select data-coltype="${c.id}"${ro} title="Text, or a reference: each cell picks a row of another Sheet"><option value="">Text</option>${sheets.map(m => `<option value="${m.id}"${ref && ref.sheet === m.id ? " selected" : ""}>→ ${esc(m.code || "?")}${m.id === n.id ? " (this sheet)" : m.title ? " " + esc(m.title.slice(0, 30)) : ""}</option>`).join("")}${ref && !T ? `<option value="${esc(ref.sheet || "")}" selected>→ a deleted sheet</option>` : ""}</select>`;
@@ -4245,7 +4280,9 @@ function setCell(n, pid, cid, v) {                // cells live in manual/answer
 }
 function bindSheet(el, n) {
   requestAnimationFrame(() => sheetFit(el));
-  el.querySelectorAll("[data-coltype], [data-colshow], [data-colmulti], [data-refadd], [data-refdel]").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  el.querySelectorAll("[data-coltype], [data-colshow], [data-colmulti], [data-refadd], [data-refdel], [data-colattr]").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  el.querySelectorAll("[data-colattr]").forEach(x => x.addEventListener("change", () => { const c = (n.columns || []).find(c => c.id === x.dataset.colattr); if (!c) return;
+    switchColAttr(n, c, x.value).catch(e => setStatus("Couldn't change the column's attribute (" + (e && (e.message || e)) + ")", true)); }));
   el.querySelectorAll("[data-colmulti]").forEach(x => x.addEventListener("change", () => { const c = (n.columns || []).find(c => c.id === x.dataset.colmulti); if (!c) return;
     if (!x.checked) { const many = Object.values(manualAns[n.id] || {}).filter(a => refKeys(((a || {}).cells || {})[c.id]).length > 1).length;
       if (many) { x.checked = true; setStatus(`${many} ${many === 1 ? "cell picks" : "cells pick"} more than one row: remove the extras first`); return; } }

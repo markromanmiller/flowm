@@ -40,6 +40,11 @@ rough, from OpenRouter's reported prices in late 2026.
   the answers here start empty), **a fork** (a new attribute with a copy of the answers about the items shown here,
   sharing the options), or **an existing attribute** (what the items already have, or what another node writes: its
   answers show here at once, and its options become the card's). The attribute it had keeps its answers.
+- **A Sheet column's attribute** (under its type): an attribute of its own (minted with the first cell, named after
+  the column), or **an existing attribute** the rows' items have (theName, theAbstract, theVenue…): its values show in
+  the cells, and editing a cell writes a statement about the item that replaces the old value. Only single-valued
+  attributes are offered (not a/an…, which hold several), never answers. Going back to its own makes a fresh attribute;
+  the existing one keeps its values.
 - **Renames**: renaming a card, a Sheet column or an option renames the term it stands for (a `theName` replacement),
   if the node made that term; an option renamed in place keeps its item, so its answers follow. Terms a node only uses
   (theName, theDescription, an existing attribute) are never renamed.
