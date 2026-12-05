@@ -251,6 +251,12 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     per pair) passes the pairs on its yes port; human-duplex's similarity wire carries the embedded items; M3 in
     three-body and triads now gets output devices, not papers (it has no answers).
 
+- **Step 6e, stage 3a**: cards list units, not papers (`chipUnits()`, `chipFor(n, id, unit, passed)`): the items on the
+  node's input set with their own answers, then answers asked ahead about items that didn't reach it (inactive); a gate
+  lists what came in and marks what passed. Tags: P3 for a paper, P3.2 for its second part on the flow, P8→P32 for a
+  pair, R4 for a row. `focusFor`/`detailFor` read one item, or the selected paper's parts on that card.
+  `knownUnits()` (every unit on the flow, and the papers) and `paperNum()` support them.
+  - Accepted: unreached papers no longer show as "–" chips (no universe); a per-item question shows a chip per item.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
   - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
     - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it

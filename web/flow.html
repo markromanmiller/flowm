@@ -2588,28 +2588,69 @@ const wireFires = (e, pid) => sets().out(thru(e)).pids.has(pid);     // does thi
 const mapValuesFor = (n, pid) => sets().mapAt(n, pid);
 const filterPasses = (n, pid) => sets().filterAt(n, pid);
 const limitKeep = n => sets().limitOf(n);     // {grain, units (in order), keep: ids kept, byPid: papers with something kept, num}
-function chipFor(n, p, i) {
-  const r = run && run.results && run.results[p.id] && run.results[p.id][n.id];
-  const reached = reachedFor(p.id).has(n.id);
-  let txt = "–", cls = "", title = p.title;
-  if (n.kind === "filter" && reached) { const ok = filterPasses(n, p.id); txt = ok ? "pass" : "fail"; cls = ok ? "pass" : "fail"; }
+// ---------------- Units on cards (step 6e) ----------------
+// A card lists the items on its input set, each with its own answer (ansOf), and the items asked about ahead that
+// didn't reach it, shown inactive. A gate lists what came in and marks what passed. Nothing lists "every paper".
+let numMemo = null;
+function paperNum(id) {          // P1, P2…: the paper's place in the project
+  if (!numMemo || numMemo.papers !== (run && run.papers)) numMemo = { papers: run && run.papers, m: new Map(((run && run.papers) || []).map((p, i) => [p.id, i + 1])) };
+  return numMemo.m.get(id) || 0;
+}
+function knownUnits() {          // every unit on any wire or node of the flow, and the project's papers: id -> what's known of it
+  const S = sets(); if (S.known && S.done) return S.known;
+  const k = new Map(); ((run && run.papers) || []).forEach(p => k.set(p.id, { pid: p.id }));
+  const add = X => X.units.forEach((u, id) => { const v = k.get(id); if (!v || (!v.item && u.item)) k.set(id, u); });
+  flow.nodes.forEach(n => add(S.inOf(n.id))); wires().forEach(e => add(S.out(e)));
+  if (S.done) S.known = k; return k;
+}
+const answerHere = (n, id, u) => ansOf(n.id, id) ?? (u && u.pid && u.pid !== id ? ansOf(n.id, u.pid) : null);   // a question asked of the whole
+function unitTag(id, u) {
+  const pn = paperNum(id); if (pn) return "P" + pn;
+  if (u && u.row) return "R" + u.row.num;
+  if (u && u.item && u.item.first) return `P${paperNum(u.item.first) || "?"}→P${paperNum(u.item.next) || "?"}`;
+  if (u && u.pid) { const its = (sets().inOf ? knownParts(u.pid) : []), k = its.indexOf(id); return `P${paperNum(u.pid) || "?"}${k >= 0 ? "." + (k + 1) : ""}`; }
+  return "•";
+}
+function knownParts(pid) {       // a paper's parts on the flow's wires, in the order they came
+  const S = sets(); if (!S.partsOf) { S.partsOf = new Map(); knownUnits().forEach((u, id) => { if (u.pid && u.pid !== id) { const xs = S.partsOf.get(u.pid) || []; xs.push(id); S.partsOf.set(u.pid, xs); } }); }
+  return S.partsOf.get(pid) || [];
+}
+function unitTitle(id, u) {
+  const p = ((run && run.papers) || []).find(x => x.id === id); if (p) return p.title;
+  if (u && u.row) return rowName(u.row);
+  if (u && u.item) return String(u.item.theName || u.item.pair || u.item.text || stItemName(id)).slice(0, 300);
+  return stmts ? stItemName(id) : id;
+}
+const unitOrder = ([a, ua], [b, ub]) => (paperNum(ua && ua.pid || a) || 1e9) - (paperNum(ub && ub.pid || b) || 1e9);
+function chipUnits(n) {          // [[id, unit, passed]]: what came in (passed: it's in the node's set), then answers asked ahead
+  const S = sets(), I = S.inOf(n.id), ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e));
+  const base = GATE(n.kind) && ins.length ? setUnion(ins.map(e => S.out(e))) : I;
+  const out = [...base.units].filter(([, u]) => !u.row).map(([id, u]) => [id, u, I.units.has(id)]);
+  if (ASK_KINDS.includes(n.kind) || isManual(n)) { const m = AN.get(n.id), known = m && knownUnits();
+    if (m) for (const id of m.keys()) if (!base.units.has(id) && known.has(id)) out.push([id, known.get(id), false]); }
+  return out.sort(unitOrder);
+}
+function chipFor(n, id, u, reached) {
+  const r = answerHere(n, id, u);
+  let txt = "–", cls = "", title = unitTitle(id, u);
+  if (n.kind === "filter" && reached !== undefined) { const ok = reached; txt = ok ? "pass" : "fail"; cls = ok ? "pass" : "fail"; }
   else if (GATE(n.kind)) { txt = reached ? "pass" : "stop"; cls = reached ? "pass" : "fail"; }
   else if (r) {
-    if (r.perItem) { const th = parseFloat(n.threshold || 0.5), k = n.kind === "choice" ? r.perItem.length : r.perItem.filter(it => (it.noul ?? 0) >= th).length;
-      txt = n.kind === "choice" ? k + " answers" : `${k}/${r.perItem.length} yes`; cls = k ? "pass" : "fail"; }
-    else if (n.kind === "noul") { const th = parseFloat(n.threshold || 0.5); txt = (r.noul ?? 0).toFixed(2); cls = (r.noul ?? 0) >= th ? "pass" : "fail"; }
+    if (n.kind === "noul") { const th = parseFloat(n.threshold || 0.5); txt = (r.noul ?? 0).toFixed(2); cls = (r.noul ?? 0) >= th ? "pass" : "fail"; }
     else if (n.kind === "choice") { txt = r.choice || "?"; cls = "pass"; }
     else if (n.multi) { txt = (r.items || []).length + " items"; cls = (r.items || []).length ? "pass" : "fail"; }
+    else if (isManual(n)) { const v = String(r.value ?? "").trim(); txt = v || "–"; cls = v ? "pass" : ""; }
     else { const s = String(r.answer || ""); txt = !s || /^not stated/i.test(s) ? "not stated" : "answered"; cls = txt === "answered" ? "pass" : "fail"; }
   }
-  if (!r && reached && !GATE(n.kind)) { txt = "not run yet"; cls = "unreached"; title += " · reached, but not asked yet: queue a run"; }
-  else if (!reached && !GATE(n.kind)) { cls += " unreached"; title += n.kind === "extract" ? " · not run: a gate before it failed" : " · asked anyway (speculative), but a gate before it failed"; }
-  const on = (openChip[n.id] === undefined ? focusPaper : openChip[n.id]) === p.id ? " on" : "";
+  if (!r && reached && !GATE(n.kind)) { txt = isManual(n) ? "waiting" : "not run yet"; cls = "unreached"; title += isManual(n) ? " · waiting for your answer" : " · reached, but not asked yet: queue a run"; }
+  else if (!reached && !GATE(n.kind)) { cls += " unreached"; title += " · asked ahead, but it doesn't reach this node"; }
+  const on = (openChip[n.id] === undefined ? focusPaper : openChip[n.id]) === id ? " on" : "";
   const th = parseFloat(n.threshold || 0.5);
-  const g = txt === "not run yet" ? "not run yet" : !reached && !GATE(n.kind) ? (r ? "gate failed (asked anyway)" : "gate failed")
-    : n.kind === "noul" && r && !r.perItem ? (/pass/.test(cls) ? `Yes (≥ ${th})` : `No (< ${th})`) : txt === "–" ? "no answer" : txt;   // what the counts group by
-  return `<button class="chip ${cls}${on}" data-chip="${p.id}" data-g="${esc(g)}" title="${esc(title)}"><span class="t">P${i + 1} ${esc(txt)}</span></button>`;
+  const g = txt === "not run yet" ? "not run yet" : !reached && !GATE(n.kind) ? "asked ahead"
+    : n.kind === "noul" && r ? (/pass/.test(cls) ? `Yes (≥ ${th})` : `No (< ${th})`) : txt === "–" ? "no answer" : txt;   // what the counts group by
+  return `<button class="chip ${cls}${on}" data-chip="${esc(id)}" data-g="${esc(g)}" title="${esc(title)}"><span class="t">${esc(unitTag(id, u))} ${esc(txt)}</span></button>`;
 }
+const chipsHtml = n => chipUnits(n).map(([id, u, ok]) => chipFor(n, id, u, ok)).join("");
 // One line (or a few) of the selected paper's result, shown big on zoomed-out cards.
 // Unit of analysis: what one answer is about. Kept simple for now: everything is per paper, a multi-answer
 // extraction is per paper × answer entity, and a concatenation groups by paper.
@@ -2930,27 +2971,42 @@ function concatText(n, pid) {
     .map(({ e, m }) => m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetOut(m, res[m.id], e.port)}`
       : e.port === "old" ? `${m.code} ${m.title || ""} (earlier answers):\n${edgeValue(e, m, pid).lines.map(x => "- " + x).join("\n")}` : `${m.code} ${m.title || ""}:\n${txt(m, res[m.id])}`).join("\n\n") || "(nothing yet)";
 }
-function focusFor(n, pid) {
-  const res = (run && run.results && run.results[pid]) || {}, r = res[n.id], reached = reachedFor(pid).has(n.id);
+function focusUnits(n, id) {    // the selected item as this card has it: itself, or its parts that come in here
+  const I = sets().inOf(n.id), known = knownUnits();
+  if (I.units.has(id) || ansOf(n.id, id)) return [[id, I.units.get(id) || known.get(id)]];
+  return [...I.units].filter(([, u]) => u.pid === id && !u.row);
+}
+function focusFor(n, id) {
+  const us = focusUnits(n, id), reached = us.some(([x]) => sets().inOf(n.id).units.has(x));
   if (GATE(n.kind)) return reached ? { t: n.kind === "concat" ? "joined" : "pass", c: "pass" } : { t: "stop", c: "fail" };
+  const th = parseFloat(n.threshold || 0.5), one = (r, u) => n.kind === "choice" ? r.choice || "?" : n.kind === "noul" ? ((r.noul ?? 0) >= th ? "Yes " : "No ") + (r.noul ?? 0).toFixed(2) : String(r.answer ?? r.value ?? "");
+  if (us.length > 1 || (us.length === 1 && us[0][0] !== id)) {     // its parts: one line each
+    const rs = us.map(([x, u]) => [answerHere(n, x, u), u]).filter(([r]) => r);
+    return { list: rs.map(([r, u]) => one(r, u) + " · " + String((u.item || {}).text || "")), c: rs.some(([r]) => n.kind !== "noul" || (r.noul ?? 0) >= th) ? "pass" : "fail", t: "no answers to ask about" };
+  }
+  const r = us.length ? answerHere(n, us[0][0], us[0][1]) : null;
   if (!r) return reached ? { t: "not run yet", c: "" } : { t: "not reached", c: "" };
-  if (r.perItem) { const th = parseFloat(n.threshold || 0.5);
-    return { list: r.perItem.map(it => (n.kind === "choice" ? it.choice : ((it.noul ?? 0) >= th ? "Yes " : "No ") + (it.noul ?? 0).toFixed(2)) + " · " + String(it.text || "")),
-             c: n.kind === "choice" || r.perItem.some(it => (it.noul ?? 0) >= th) ? "pass" : "fail", t: "no answers to ask about" }; }
-  if (n.kind === "noul") { const th = parseFloat(n.threshold || 0.5), p = r.noul ?? 0; return { t: (p >= th ? "Yes " : "No ") + p.toFixed(2), c: p >= th ? "pass" : "fail" }; }
+  if (n.kind === "noul") { const p = r.noul ?? 0; return { t: (p >= th ? "Yes " : "No ") + p.toFixed(2), c: p >= th ? "pass" : "fail" }; }
   if (n.kind === "choice") return { t: r.choice || "?", c: "pass" };
   if (n.multi) { const it = r.items || [], lab = itemLabel(n);
     return { list: it.map(x => (lab && x[lab] ? (x[lab] === "other" ? "other: " + (x[lab + "_other"] || "?") : x[lab]) + " · " : "") + String(x.text || "")), c: it.length ? "pass" : "fail", t: "none" }; }
-  const s = String(r.answer || ""); return { t: s || "not stated", c: !s || /^not stated/i.test(s) ? "fail" : "pass" };
+  const s = String(r.answer ?? r.value ?? ""); return { t: s || "not stated", c: !s || /^not stated/i.test(s) ? "fail" : "pass" };
 }
 function detailFor(n, pid) {
-  const p = run.papers.find(x => x.id === pid), r = run.results[pid] && run.results[pid][n.id];
-  if (!p) return "";
+  const known = knownUnits(), u0 = known.get(pid), us = focusUnits(n, pid);
+  if (!u0 && !us.length) return "";
+  const inHere = sets().inOf(n.id).units.has(pid) || sets().inOf(n.id).pids.has(pid);
+  const p = { title: unitTitle(pid, u0) }, here = us.find(([x]) => x === pid), r = here ? answerHere(n, pid, here[1]) : null;
+  if (!here && us.length && !GATE(n.kind)) {           // the selected paper's parts here: one line each
+    const th = parseFloat(n.threshold || 0.5);
+    return `<div class="detail"><span class="pt">${esc(p.title)}</span><ul>${us.map(([x, u]) => { const a = answerHere(n, x, u);
+      return `<li><b>${!a ? "not asked yet" : n.kind === "choice" ? esc(a.choice) : n.kind === "noul" ? ((a.noul ?? 0) >= th ? "Yes" : "No") + " " + (a.noul ?? 0).toFixed(2) : esc(String(a.answer ?? a.value ?? ""))}</b> · ${esc(unitTitle(x, u))}</li>`; }).join("")}</ul></div>`;
+  }
   const qs = qq => (qq || []).map(q => `<q class="${q.score >= 90 ? "" : "bad"}">${esc(q.quote)}</q><span class="sc">match ${q.score}${q.score >= 90 ? "" : " · not found verbatim"}</span>`).join("");
   let body = "";
-  if (n.kind === "concat") body = reachedFor(pid).has(n.id) ? `<pre style="white-space:pre-wrap;margin:0;font:12px/1.4 var(--sans)">${esc(concatText(n, pid))}</pre>` : "Nothing to join: no node wired into it was reached.";
-  else if (GATE(n.kind)) body = reachedFor(pid).has(n.id) ? (n.kind === "and" ? "Passes: every arrow into it fired." : "Passes: an arrow into it fired.") : (n.kind === "and" ? "Stops here: not every arrow into it fired." : "Stops here: no arrow into it fired.");
-  else if (!r) body = reachedFor(pid).has(n.id) ? `<span class="muted">Reached for this paper but not asked yet. Queue a run to get its answer.</span>` : `<span class="muted">Not run for this paper: a gate before it failed.</span>`;
+  if (n.kind === "concat") body = inHere ? `<pre style="white-space:pre-wrap;margin:0;font:12px/1.4 var(--sans)">${esc(concatText(n, pid))}</pre>` : "Nothing to join: no node wired into it was reached.";
+  else if (GATE(n.kind)) body = inHere ? (n.kind === "and" ? "Passes: every arrow into it fired." : "Passes: an arrow into it fired.") : (n.kind === "and" ? "Stops here: not every arrow into it fired." : "Stops here: no arrow into it fired.");
+  else if (!r) body = inHere ? `<span class="muted">Reached for this paper but not asked yet. Queue a run to get its answer.</span>` : `<span class="muted">Not run for this paper: a gate before it failed.</span>`;
   else if (r.perItem) { const th = parseFloat(n.threshold || 0.5);
     body = `<ul>${r.perItem.map(it => `<li><b>${n.kind === "choice" ? esc(it.choice) : ((it.noul ?? 0) >= th ? "Yes" : "No") + " " + (it.noul ?? 0).toFixed(2)}</b> · ${esc(it.text)}</li>`).join("")}</ul><span class="sc">asked of ${esc(r.input)}, one Jev call each</span>`; }
   else if (n.kind === "noul") body = `P(yes) = ${(r.noul ?? 0).toFixed(2)} · confidence ${r.confidence ?? "?"} · read ${esc(r.input)}`;
@@ -3093,7 +3149,7 @@ function joinHtml(n) {
     ${n.kind === "source" ? sourceBody(n) : focusHtml(n)}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "cites" ? citesBody(n) : ""}${n.kind === "search" ? searchBody(n) : ""}${n.kind === "citelist" ? citelistBody(n) : ""}${n.kind === "pairs" ? pairsBody(n) : ""}${n.kind === "fill" ? fillBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "oadata" ? oadataBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "follow" ? followBody(n) : ""}${n.kind === "items" ? itemsBody(n) : ""}${n.kind === "item" ? itemBody(n) : ""}${n.kind === "set" ? setBody(n) : ""}${n.kind === "rjoin" ? joinBody(n) : ""}${n.kind === "source" ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${n.kind === "concat" ? `<label class="gb">Group by <select data-k="groupBy"${ro}><option value="paper" selected>paper: one text per paper</option></select></label>` : ""}${n.kind === "sketch" || n.kind === "source" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist" || n.kind === "embed" || n.kind === "dendro" || n.kind === "oadata" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" || n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" ? "" : `<div class="bd" style="flex:1"></div>`}`;
   if (run && run.papers && !(n.kind === "filter" && filterRowWire(n)) && n.kind !== "follow" && n.kind !== "set" && n.kind !== "rjoin" && !isItemSrc(n) && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "oadata" && n.kind !== "plot") {
     if (openChip[n.id]) h += detailFor(n, openChip[n.id]);
-    h += `<div class="res">${run.papers.map((p, i) => chipFor(n, p, i)).join("")}</div>`;
+    h += `<div class="res">${chipsHtml(n)}</div>`;
   }
   return h + `<div class="ports">${portsOf(n).map(p => `<span class="port ${p.cls}${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("")}</div>`;
 }
@@ -4192,7 +4248,7 @@ function nodeHtml(n) {
   const shown = openChip[n.id] === undefined ? focusPaper : openChip[n.id];   // zoomed in, the selected paper's detail opens
   if (run && run.papers && shown) h += detailFor(n, shown);
   h += `</div>`;
-  if (run && run.papers) h += `<div class="res"><span class="lbl">Test run · ${nPapers(run.papers.length)}</span>${run.papers.map((p, i) => chipFor(n, p, i)).join("")}</div>`;
+  if (run && run.papers) { const cu = chipUnits(n); h += `<div class="res"><span class="lbl">Test run · ${cu.length} ${cu.length === 1 ? "item" : "items"}</span>${cu.map(([id, u, ok]) => chipFor(n, id, u, ok)).join("")}</div>`; }
   h += `<div class="ports">${portsOf(n).map(p => `<span class="port ${p.cls}${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="${p.any ? "Fires if any answer is " + esc(p.label) + ". " : ""}Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join("") || `<span class="muted">add options to get ports</span>`}</div>`;
   return h;
 }
