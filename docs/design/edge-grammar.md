@@ -123,6 +123,33 @@ The flow is read at about node scale, so the cues only need to work there, not z
 - **A Sheet with nothing wired in** mints a component when you start adding rows, unnamed until you name it.
 - **Note (Sketch) keeps its pass-through.**
 
+## Items only, and what a run is (decided 2026-12-04, later)
+
+- **Every node works on items only.** Papers are items of ResearchPaper, a Sheet's rows are items of its component, a
+  pair is a FlowMPair item. No kind of unit is special.
+- **No universe.** Each node works from the wires into it; a set starts only at a node that makes one (Items by
+  component, Single item, a Sheet's own rows, a search). A node with nothing wired in has no items. (ismar's E1 is the
+  only node today relying on "every paper" with nothing wired in: the migration wires it from Papers.)
+- **Answers are statements, as stored.** The page indexes statements by item and by attribute; an Ask's answer about t
+  is what its current call (`theCurrentCall of node is call`) says about t. Nothing else organizes them.
+- **A part's whole** is carried on the wire, in memory: each unit of a `Paper ▹ ASC` wire is the pair (ASC, paper),
+  worked out from the node that made the part (`{call} of {paper} is {ASC}` under the node's current call; the item
+  says its own component with aComponent, and the call names it with theItemComponent). Nothing extra is stored.
+- **A run** is a set of nodes, closed upward (picking N brings in everything above it), optionally narrowed at a
+  source (some of an Items by component node's items, e.g. one selected paper). A source is the only place narrowing
+  is always well defined, so it's the only place offered.
+  - It ends when every Ask in it has an answer from its current call about every item on its input wire, for the text
+    it reads now. An answer from an earlier call doesn't count, so that item is asked again. (Finer handling of stale
+    answers: later.)
+  - So **an Ask makes at most as many calls as there are items on its input wire**: a Limit 10 near the top caps every
+    Ask below it at 10 items (for parts, the parts of those 10).
+  - A Limit ordered by an Ask's answers needs that Ask on Limit's whole input first; that follows from the rule above.
+  - A question may ride along on a call made anyway (same item, text and model); it never causes a call.
+  - It goes in rounds, each asking what the answers so far let through, until a round has nothing to ask.
+- **runs/latest goes.** Pair text and Fill (StringFormat) text are computed; whether a paper has a PDF or full text is
+  a fact about files, which the papers library asks the server for; embeddings stay in their on-disk cache (one vector
+  is 21,848 characters as base64, about 15 abstracts); run times and cost are a run log.
+
 ## Open
 
 - **Old results** of an extraction: their type, given that each earlier call made its own items.

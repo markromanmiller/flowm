@@ -222,6 +222,15 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   never reach a model call (that is step 7's generic input). Tested by a round trip on a copy (board sorts and a Sheet
   cell on 60 co-presence measures, read back on the page and in Python); existing flows' snapshot is unchanged.
 
+- **Course correction** (Mark, 2026-12-04): rereading the grammar, steps 1 to 6d departed from it. The evaluator's
+  units are three kinds (a paper, a paper's item, a Sheet row), not item ids; 6d made a component's items pose as Sheet
+  rows; Set and Ask got the table's names but not its meaning. The decisions that fix it are in `edge-grammar.md`,
+  "Items only, and what a run is".
+- **Step 6e (next)**: the evaluator on item ids only. Sources make sets (Papers is Items by component on
+  ResearchPaper); a unit is an item id, with its whole for a part; Sheet rows are items of their component; answers
+  are read per item from statements (no paper → node table); runs follow the run rule; runs/latest goes. 6d's rows
+  shim and the uncommitted Set-on-any-units change are folded in. Checked with the snapshot, as every step.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same
