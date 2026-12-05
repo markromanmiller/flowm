@@ -596,8 +596,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
         <button hidden id="addExtract">Extraction</button><button id="addConcat" title="A text for each item: the answers wired in one after another, or a template ({N3}, {title}, {first.title}…)">StringFormat</button><button id="addSketch" title="A placeholder: title and free notes, no call">Note</button><button id="addItems" title="Every item of one component in the store: pairs, coded measures…">Items by component</button><button id="addItem" title="One item from the store, by name or UUID">Single item</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the papers that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Recode</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Calculate</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addMatch" title="Link an extraction's old results to its current items, paper by paper: which old item became which, and what was added or deleted">Link</button><button id="addEmbed" title="A vector for each text reaching it (e.g. each abstract), and the cosine similarity of every pair">Embed</button><button id="addDendro" title="A tree of what an Embed node compared: hierarchical clustering, with a choice of linkage">Dendrogram</button><button id="addPlot" title="A scatter or line plot of values wired in: pick what goes on x, y and color">Plot</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
         <button id="addAnd" title="The items in every input (and) or in any input (or): pick on the card">Set</button><button hidden id="addJoin" title="Passes when any arrow into it fires">Or</button><button id="addFollow" title="Rows of a Sheet → the rows one of their reference columns points at">Follow</button><button id="addSet" title="Two sets of rows: minus, in both, in either">Set (rows)</button><button id="addJoinRows" title="Pairs of items: every pair of one set, or of two sets, or only those whose attributes agree">Join</button><button id="addFilter" title="Passes or fails each paper by a value wired in: an attribute is one of…, a number is at least…">Filter</button><button id="addLimit" title="Passes only the first N papers or items: by a value wired in, or a seeded shuffle">Limit</button><button id="addRoute" title="A point to bend a wire around: it carries whatever its one wire in carries. Right-click a wire to put one there">Route point</button></div>
         <span style="text-transform:none;letter-spacing:0;font:12px var(--sans)">Or double-tap empty canvas, or drag from a port to empty canvas.</span></div>
-      <div class="sec"><span>Papers library</span><div class="grid2">
-        <button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addOadata" title="Each paper's citation count and publication dates, from OpenAlex and arXiv">OpenAlex data</button></div></div>
+      <div id="libMenus"></div>
       <div class="sec"><span>View</span><div class="grid2"><button id="toggleInactive" title="Inactive nodes are not run; show them to edit or reactivate">Show inactive</button></div></div>
       <div class="sec"><span>Edit</span><div class="grid2"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div></div>
       <div class="sec" id="saveSec" hidden><span>Project</span><select class="savepick" id="savePick" aria-label="Switch to another project" hidden></select>
@@ -640,10 +639,23 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 </div>
 <script>
 const FLOW_DOC = "flows/flow", LOG_DOC = "runs/log", CHANGED_DOC = "store/changed", REQ_DOC = "runs/request";
-const KINDS = { noul: "Ask · yes/no", choice: "Ask · choice", extract: "Ask · extraction", join: "Set · or", and: "Set · and", concat: "StringFormat", sketch: "Note", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Recode", fulltext: "Full text", rank: "Calculate", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", match: "Link", pairs: "Join · pairs", fill: "StringFormat · pairs", embed: "Embed", dendro: "Dendrogram", oadata: "OpenAlex data", plot: "Plot", route: "Route point", limit: "Limit", filter: "Filter", follow: "Follow", set: "Set · minus", rjoin: "Join", items: "Items by component", item: "Single item" };
+const KINDS = { noul: "Ask · yes/no", choice: "Ask · choice", extract: "Ask · extraction", join: "Set · or", and: "Set · and", concat: "StringFormat", sketch: "Note", manual: "Manual", sheet: "Sheet", map: "Recode", rank: "Calculate", attr: "Attribute", cluster: "Cluster", match: "Link", pairs: "Join · pairs", fill: "StringFormat · pairs", embed: "Embed", dendro: "Dendrogram", oadata: "OpenAlex data", plot: "Plot", route: "Route point", limit: "Limit", filter: "Filter", follow: "Follow", set: "Set · minus", rjoin: "Join", items: "Items by component", item: "Single item" };
 // Kinds that are one kind in the refactor's node table (edge-grammar.md), told apart by a setting on the card: Ask's
 // answer shape, Set's operation. The kind strings underneath stay, so the planner, the store and linked copies are as before.
 const SHAPES = { noul: "ask", choice: "ask", extract: "ask", and: "set", join: "set", set: "set" };
+// Kinds a library adds (the papers library's section, near the end, fills this in, with KINDS, GATE_CODE, GATE_NOTE and
+// a heading in the menus). The core asks a library kind only these, and never names one:
+//   gate: it makes no model call (it renders as a structural card)    answered: you answer it, as a Manual node of this answer kind
+//   ports(n): its output ports        makes: it makes the library's items (its output is of their type, libType())
+//   ids(n): the items it sends (a source)    set: "alone" (passes what comes in) or "none" (reads its wires itself)
+//   value(e, src, id, W): what a wire from it carries for one item ({ok, head, lines}), else null
+//   brief: a wire viewer lists its items by name only    noFilter: a Filter has no values from it
+//   card(n): the card's body, instead of the selected item's line and the note    body(n): more body after that line
+//   noInput: nothing wires into it    cls: CSS classes on its card    bind(el, n): its controls' handlers
+//   typed(x, el, n): a text field of its card was typed in    add(n): a new node's settings
+//   answers(put): answers it knows without anyone writing them (put(node id, item, answer))    skipFind: other projects' copies aren't listed by Find
+const LIBK = {}, MENU_LIBS = [];
+const libk = k => LIBK[k] || null;
 const SHAPE_OPTS = { ask: [["noul", "yes/no"], ["choice", "choice"], ["extract", "extraction"]], set: [["and", "and: in every input"], ["join", "or: in any input"], ["set", "minus: from, take away"]] };
 function kindHtml(n) {           // the card's kind label: a merged kind shows its setting as a picker
   const sh = SHAPES[n.kind]; if (!sh) return `<span class="kind">${KINDS[n.kind]}</span>`;
@@ -665,15 +677,14 @@ function reshape(n, kind) {      // switch a merged kind's setting: fill in what
   const ports = new Set(portsOf(n).map(p => p.key));
   flow.edges = flow.edges.filter(e => e.from !== n.id || ports.has(e.port));
 }
-const isManual = n => !!n && (n.kind === "manual" || n.kind === "fulltext");          // a node you answer, not a model
-const mkind = n => n.kind === "fulltext" ? "full text" : (n.answerKind || "yes/no");
+const isManual = n => !!n && (n.kind === "manual" || !!(libk(n.kind) && libk(n.kind).answered));          // a node you answer, not a model
+const mkind = n => (libk(n.kind) && libk(n.kind).answered) || n.answerKind || "yes/no";
 const defaultOf = n => n && n.kind === "manual" && n.defaultAnswer && ["yes/no", "choice"].includes(mkind(n)) && portsOf(n).some(p => p.key === n.defaultAnswer && p.key !== "value") ? n.defaultAnswer : null;   // unanswered papers pass on this port
-const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "source" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "cites" || k === "search" || k === "citelist" || k === "match" || k === "pairs" || k === "fill" || k === "embed" || k === "dendro" || k === "oadata" || k === "plot" || k === "route" || k === "limit" || k === "filter" || k === "follow" || k === "set" || k === "rjoin" || k === "items" || k === "item";       // routing nodes: no call of their own
+const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "match" || k === "pairs" || k === "fill" || k === "embed" || k === "dendro" || k === "plot" || !!(libk(k) && libk(k).gate) || k === "route" || k === "limit" || k === "filter" || k === "follow" || k === "set" || k === "rjoin" || k === "items" || k === "item";       // routing nodes: no call of their own
 const GATE_NOTE = { join: "Passes when any arrow into it fires. No call.", and: "Passes only when every arrow into it fires. No call.",
-  concat: "Joins the answers of the nodes wired into it, in top-to-bottom order. A question wired from here reads this text instead of the paper.",
-  sketch: "A placeholder for a step not built yet. No call: it passes whatever reaches it.",
-  source: "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection." };
-const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", source: "P", map: "T", rank: "K", attr: "V", cluster: "X", cites: "L", search: "Q", citelist: "B", match: "H", pairs: "D", fill: "F", embed: "E", dendro: "G", oadata: "O", plot: "Y", route: "J", limit: "I", filter: "U", follow: "FW", set: "ST", rjoin: "JN", items: "IC", item: "SI" };
+  concat: "Joins the answers of the nodes wired into it, in top-to-bottom order. A question wired from here reads this text instead of the item's own.",
+  sketch: "A placeholder for a step not built yet. No call: it passes whatever reaches it." };
+const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", map: "T", rank: "K", attr: "V", cluster: "X", match: "H", pairs: "D", fill: "F", embed: "E", dendro: "G", plot: "Y", route: "J", limit: "I", filter: "U", follow: "FW", set: "ST", rjoin: "JN", items: "IC", item: "SI" };
 GATE_NOTE.attr = "Passes the items wired in on, each with one attribute's values, read from the store: anything recorded about them, a path one step through an item-valued attribute (aCoPresenceMeasure N17.1 → theAnswerText), or, on parts, the whole each came from (whole by N17). It only reads: it never asks a question. An item-valued attribute can go into Follow. Wire its text into a Manual node, a concatenation or a question. With nothing wired in, every paper passes. No call.";
 const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for papers
 function attrItemWire(n) {      // the wire bringing a multi-answer extraction's items into an Attribute node (straight, or through a Match node), if any
@@ -1245,7 +1256,7 @@ function filterParts(n) {     // {all: wires in, ve: the wire whose value is tes
 }
 function filterVals(e, pid, fires) {   // the values one paper sends down a wire: an attribute can have several; an extraction, one per answer
   const src = nodeById(e.from), res = resOf(pid);     // fires: already known (evalSets)
-  if (!src || ["source", "concat", "map", "fill", "match", "rjoin"].includes(src.kind) || !(fires ?? wireFires(e, pid))) return [];
+  if (!src || ["concat", "map", "fill", "match", "rjoin"].includes(src.kind) || (libk(src.kind) && libk(src.kind).noFilter) || !(fires ?? wireFires(e, pid))) return [];
   const clean = xs => xs.map(x => String(x == null ? "" : x).trim()).filter(Boolean);
   if (src.kind === "attr") return clean(attrValsFor(src, pid) || []);
   if (src.kind === "extract" && src.multi) return clean((res[src.id] || {}).items ? res[src.id].items.map(it => it.text) : []);
@@ -1671,10 +1682,10 @@ function portsOf(n) {
   if (n.kind === "sketch") return [{ key: "out", label: "out", cls: "" }];
   if (n.kind === "map") return [...new Set((n.map || []).map(r => String(r.out || "").trim()).filter(Boolean))]
     .map(o => ({ key: o, label: o, cls: mapNorm(o) === "yes" ? "yes" : mapNorm(o) === "no" ? "no" : "" })).concat(n.first ? [{ key: "value", label: "value", cls: "" }] : []);
-  if (n.kind === "source") return [{ key: "papers", label: "papers", cls: "" }];
   if (n.kind === "rank") return [{ key: "order", label: "order", cls: "" }];
   if (n.kind === "attr") return [{ key: "text", label: "text", cls: "" }];
-  if (n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist") return [];     // wire to a Manual or Full text node: orders its queue, never gates
+  if (libk(n.kind) && libk(n.kind).ports) return libk(n.kind).ports(n);
+  if (n.kind === "cluster") return [];
   if (n.kind === "sheet") return (n.columns || []).map(c => ({ key: "col:" + c.id, label: c.name || "(unnamed)", cls: "" })).concat((n.columns || []).length ? [{ key: "rows", label: "rows", cls: "rows" }] : []);     // rows: each row whole
   if (n.kind === "match") return [{ key: "items", label: "items", cls: "" }];
   if (n.kind === "pairs") return [{ key: "pairs", label: "pairs", cls: "" }];
@@ -1688,7 +1699,6 @@ function portsOf(n) {
   if (n.kind === "follow" || n.kind === "set") return [{ key: "rows", label: "rows", cls: "" }];
   if (isItemSrc(n)) return [{ key: "rows", label: n.kind === "item" ? "item" : "items", cls: "" }, ...itemCols(n).map(c => ({ key: "col:" + c.id, label: c.name, cls: "" }))];
   if (n.kind === "rjoin") return [{ key: "pairs", label: "pairs", cls: "" }];
-  if (n.kind === "oadata") return OA_FIELDS.map(([k, l]) => ({ key: "oa:" + k, label: l, cls: "" }));
   if (isManual(n)) {
     const k = mkind(n);
     if (k === "yes/no") return [{ key: "yes", label: "Yes", cls: "yes" }, { key: "no", label: "No", cls: "no" }];
@@ -2150,8 +2160,7 @@ function buildAnswers() {
     for (const [ik, ia] of Object.entries(a.items || {})) if (ia) put(nid, itemOfAnsKey(ik), { manual: true, ...ia });
     if (!under && (a.value != null || a.status || a.cells || a.links)) put(nid, itemOfAnsKey(key), { manual: true, ...a });
   }
-  for (const n of flow.nodes.filter(n => n.kind === "fulltext")) for (const p of PAPERS || [])
-    if (p.fullText) put(n.id, p.id, { manual: true, value: "got", status: "ready", onFile: true });   // on file beats an upload still being converted
+  for (const L of Object.values(LIBK)) if (L.answers) L.answers(put);
   ITEM = new Map(); for (const m of A.values()) for (const a of m.values())      // an extraction's items, by id (current, then earlier)
     for (const it of [...(Array.isArray(a.items) ? a.items : []), ...(a.old || []).flatMap(o => o.items || [])]) if (it && it.id && !ITEM.has(it.id)) ITEM.set(it.id, it);
   return A;
@@ -2297,7 +2306,7 @@ function askRound(plan) {        // this round's asks: [{node, entity, source | 
 }
 function askRoundOf(plan) {      // each Ask, each item on its input: what it would read now, unless its current call has answered that
   const scope = askScope(plan.nodes), sn = scope.map(nodeById), qs = sn.filter(n => ASK_KINDS.includes(n.kind));
-  const lib = [...new Set(sn.filter(n => n.kind === "source").flatMap(sourceIds))];   // what the run's sources send: a question on a paper's text may ride along on any
+  const lib = [...new Set(sn.filter(n => libk(n.kind) && libk(n.kind).ids).flatMap(n => libk(n.kind).ids(n)))];   // what the run's sources send: a question on a library item's text may ride along on any
   const sent = new Set(plan.sent || []), out = [], derive = [], down = new Map();   // node -> nodes downstream of it
   const below = id => { if (down.has(id)) return down.get(id); const seen = new Set(), st = [id];
     while (st.length) { const x = st.pop(); wires().forEach(e => { if (e.from === x && !seen.has(e.to)) { seen.add(e.to); st.push(e.to); } }); }
@@ -2598,8 +2607,8 @@ const narrowed = ids => !narrowTo || !ids.some(id => narrowTo.has(id)) ? ids : i
 // node with nothing wired in has nothing; only nodes that make items start a set (a Sheet, an Items node, Follow, a
 // source).
 const SET_UNION = ["join", "route", "filter", "concat", "map", "rank", "match", "pairs", "fill", "follow"];   // any wire in
-const SET_ALONE = ["attr", "cites", "embed", "oadata", "plot", "sketch"];                         // any wire in
-const SET_NONE = ["cluster", "search", "citelist", "dendro", "items", "item"];                    // they read their wires themselves, or make their own
+const SET_ALONE = ["attr", "embed", "plot", "sketch"];                                              // any wire in
+const SET_NONE = ["cluster", "dendro", "items", "item"];                                          // they read their wires themselves, or make their own
 const wireId = e => `${e.from}.${e.port || ""}>${e.to}${e.slot ? "#" + e.slot : ""}`;
 function typeOr(ts) {            // the type of a set made of several: each kind once (T or T)
   const m = new Map(); for (const t of ts) if (t) for (const x of t.or || [t]) { const k = JSON.stringify(x); if (!m.has(k)) m.set(k, x); }
@@ -2651,9 +2660,11 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     onPath.add(nid);
     const ins = W.filter(e => e.to === nid && nodeById(e.from) && !onPath.has(e.from) && !isOrderWire(e)), k = n.kind;
     let S;
-    if (SET_UNION.includes(k) || SET_ALONE.includes(k)) S = setUnion(ins.map(out));
+    const L = libk(k);
+    if (L && L.ids) { S = newSet(passType(n)); L.ids(n).forEach(id => S.ids.add(id)); }
+    else if (L) S = L.set === "none" ? newSet() : setUnion(ins.map(out));
+    else if (SET_UNION.includes(k) || SET_ALONE.includes(k)) S = setUnion(ins.map(out));
     else if (k === "rjoin") S = setUnion(ins.map(out));
-    else if (k === "source") { S = newSet(passType(n)); sourceIds(n).forEach(id => S.ids.add(id)); }
     else if (SET_NONE.includes(k)) S = newSet();
     else if (k === "limit") S = limitSet(n);
     else if (k === "and") S = ins.length ? ins.map(out).reduce(setMeet) : newSet();
@@ -2982,7 +2993,7 @@ let passMemo = null;
 function passType(n, seen = []) {   // what passes through a node: the type of what comes in (several: T or T); no input: Item
   if (!passMemo || passMemo.edges !== flow.edges || passMemo.lib !== libType().c) passMemo = { edges: flow.edges, lib: libType().c, m: new Map() };   // the papers' type arrives with the statements
   if (passMemo.m.has(n.id)) return passMemo.m.get(n.id);
-  if (["source", "search", "citelist", "cites"].includes(n.kind)) return libType();     // the papers library's nodes make papers
+  if (libk(n.kind) && libk(n.kind).makes) return libType();     // a library's nodes make its items
   if (seen.includes(n.id) || ["cluster", "dendro"].includes(n.kind)) return T_ITEM;
   passMemo.m.set(n.id, T_ITEM);                           // a loop: Item
   const ts = [], keys = new Set();
@@ -3050,9 +3061,8 @@ const VALUE_PORTS = ["answered", "text", "papers", "value", "old", "items", "pai
 const isValuePort = port => VALUE_PORTS.includes(port) || String(port || "").startsWith("col:") || String(port || "").startsWith("oa:");     // col:<id>: a Sheet column      // wires that carry a value, not just yes/no or an option
 const openViewers = new Set();
 function edgeValue(e, src, pid) {   // {ok, head, lines}: what a wire carries for one item (for a bigger item whose parts it carries: all of them)
-  const W = sets().out(thru(e)), p = (PAPERS || []).find(x => x.id === pid);
+  const W = sets().out(thru(e)), L = libk(src.kind), lv = L && L.value ? L.value(e, src, pid, W) : null; if (lv) return lv;
   const a0 = answerHere(src, pid), res = a0 ? { [src.id]: a0 } : {};
-  if (src.kind === "source") return { ok: true, head: p ? p.title : itemTitle(pid, W.type), lines: p && p.abstract ? [p.abstract] : [] };
   const here = W.ids.has(pid), parts = here ? [] : [...W.ids].filter(x => biggerOf(W.type, x) === pid);
   if (!here && !parts.length) return { ok: false, head: "not reached", lines: [] };
   const it = here && (biggerOf(W.type, pid) || pairItem(pid)) ? itemOf(pid) || { id: pid } : null;
@@ -3076,7 +3086,6 @@ function edgeValue(e, src, pid) {   // {ok, head, lines}: what a wire carries fo
   if (src.kind === "match") { const its = itemsOn(e, pid), g = edgeGrain(e);      // the current items it passes on
     return { ok: its.length > 0, head: its.length ? `${its.length} ${grainName(g[g.length - 1], its.length)}` : "none", lines: its.map(it => it.theName || it.text || "item") }; }
   if (src.kind === "concat") { const t = concatText(src, pid) || ""; return { ok: !!t.trim(), head: t.trim() ? t.trim().split("\n")[0] : "empty", lines: t.trim().split("\n").slice(1).filter(Boolean) }; }
-  if (src.kind === "oadata") { const v = oaValue(src, pid, e.port); return { ok: v != null, head: v == null ? (oaDoc[src.id] && oaDoc[src.id].papers ? "none" : "not fetched yet") : String(v), lines: [] }; }
   if (src.kind === "sheet") { const v = sheetOut(src, res[src.id], e.port).split("\n"); return { ok: !!v[0], head: v[0] || "empty", lines: v.slice(1) }; }
   if (isItemSrc(src)) { const v = e.port === "rows" ? [itemTitle(pid)] : attrValsAt(pid, String(e.port).slice(4)); return { ok: v.length > 0, head: v[0] || "none", lines: v.slice(1) }; }
   const r = res[src.id]; if (!r) return { ok: false, head: isManual(src) ? "waiting for you" : "not asked yet", lines: [] };
@@ -3098,11 +3107,11 @@ function viewerHtml(e, src) {     // what the wire carries: each unit, with the 
   if (!PAPERS) return cap + `<div class="vh muted">no results yet</div>`;
   const li = xs => xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   if (focusItem) { const v = edgeValue(e, src, focusItem); return cap + `<div class="vh${v.ok ? "" : " muted"}">${esc(v.head)}</div>${li(v.lines)}`; }
-  const W = sets().out(thru(e)), us = [...W.ids].sort(itemOrder(W.type)), fin = grain[grain.length - 1];
+  const W = sets().out(thru(e)), us = [...W.ids].sort(itemOrder(W.type)), fin = grain[grain.length - 1], brief = !!(libk(src.kind) && libk(src.kind).brief);
   const wholes = new Set(us.map(id => biggerOf(W.type, id)).filter(Boolean));
   const wt = (partTypes(W.type)[0] || {}).part, head = `${us.length} ${grainName(fin, us.length)}${wholes.size ? `; ${wholes.size} ${grainName(lastGrain(wt && wt[0]), wholes.size)}` : ""}`;
   return cap + `<div class="vh">${esc(head)}</div><ul class="per">${us.map(id => { const v = edgeValue(e, src, id);
-    return `<li class="${v.ok ? "" : "muted"}"><b>${esc(itemTag(id, W.type))}</b> ${esc(src.kind === "source" ? itemTitle(id, W.type) : v.head)}${v.ok && v.lines.length && src.kind !== "source" ? ": " + esc(v.lines.join(" · ").slice(0, 200)) : ""}</li>`; }).join("")}</ul>`;
+    return `<li class="${v.ok ? "" : "muted"}"><b>${esc(itemTag(id, W.type))}</b> ${esc(brief ? itemTitle(id, W.type) : v.head)}${v.ok && v.lines.length && !brief ? ": " + esc(v.lines.join(" · ").slice(0, 200)) : ""}</li>`; }).join("")}</ul>`;
 }
 function itemLabel(n) { const f = (n.itemFields || []).find(x => x.name && (x.options || []).some(o => o.name)); return f ? f.name : null; }
 function concatSource(n) {        // a StringFormat without a template wired in: the joined answers (with one, it's per item: itemSource)
@@ -3263,13 +3272,14 @@ function mapRows(n) {
 function joinHtml(n) {
   const ro = canWrite ? "" : " disabled";
   const sl = slotsOf(n);
-  let h = `${n.kind === "source" || n.kind === "search" || n.kind === "citelist" ? "" : sl ? sl.map(([k, l], i) => `<div class="in-port slot" data-slot="${k}" style="left:${(i + 1) * 100 / (sl.length + 1)}%" title="Drop an arrow here: ${esc(l)}"></div><span class="slot-lab" style="left:${(i + 1) * 100 / (sl.length + 1)}%">${esc(l)}</span>`).join("") : `<div class="in-port"></div>`}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span>${kindHtml(n)}${n.kind === "concat" || n.kind === "embed" || n.kind === "limit" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
+  const L = libk(n.kind);
+  let h = `${L && L.noInput ? "" : sl ? sl.map(([k, l], i) => `<div class="in-port slot" data-slot="${k}" style="left:${(i + 1) * 100 / (sl.length + 1)}%" title="Drop an arrow here: ${esc(l)}"></div><span class="slot-lab" style="left:${(i + 1) * 100 / (sl.length + 1)}%">${esc(l)}</span>`).join("") : `<div class="in-port"></div>`}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span>${kindHtml(n)}${n.kind === "concat" || n.kind === "embed" || n.kind === "limit" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
     ${(n.kind === "and" || n.kind === "join") && PAPERS && downstreamQuestions(n.id).length ? (k => `<button class="run" data-act="runDown"${ro}${k ? "" : " disabled"} title="Run every question below this node (${esc(downstreamQuestions(n.id).map(id => nodeById(id).code).join(", "))}) on the ${k} item${k === 1 ? "" : "s"} passing here now">${runLabel(n, `▶ Run the ${k} below`)}</button>`)(passingItems(n).length) : ""}
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: not run, hidden unless shown. Tap to reactivate" : "Make inactive: not run, and hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Label" data-ph="Label">${esc(n.title)}</div>
-    ${n.kind === "source" ? sourceBody(n) : focusHtml(n)}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "cites" ? citesBody(n) : ""}${n.kind === "search" ? searchBody(n) : ""}${n.kind === "citelist" ? citelistBody(n) : ""}${n.kind === "concat" ? formatBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "oadata" ? oadataBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "follow" ? followBody(n) : ""}${n.kind === "items" ? itemsBody(n) : ""}${n.kind === "item" ? itemBody(n) : ""}${n.kind === "set" ? setBody(n) : ""}${n.kind === "rjoin" ? joinBody(n) : ""}${n.kind === "source" ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${n.kind === "concat" ? `<label class="gb">Group by <select data-k="groupBy"${ro}><option value="paper" selected>paper: one text per paper</option></select></label>` : ""}${n.kind === "sketch" || n.kind === "source" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "cites" || n.kind === "search" || n.kind === "citelist" || n.kind === "embed" || n.kind === "dendro" || n.kind === "oadata" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" || n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" ? "" : `<div class="bd" style="flex:1"></div>`}`;
-  if (PAPERS && n.kind !== "follow" && n.kind !== "set" && n.kind !== "rjoin" && !isItemSrc(n) && n.kind !== "sketch" && n.kind !== "source" && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "cites" && n.kind !== "search" && n.kind !== "citelist" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "oadata" && n.kind !== "plot") {
+    ${L && L.card ? L.card(n) : focusHtml(n) + (L && L.body ? L.body(n) : "")}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "concat" ? formatBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "follow" ? followBody(n) : ""}${n.kind === "items" ? itemsBody(n) : ""}${n.kind === "item" ? itemBody(n) : ""}${n.kind === "set" ? setBody(n) : ""}${n.kind === "rjoin" ? joinBody(n) : ""}${L && L.card ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${n.kind === "concat" ? `<label class="gb">Group by <select data-k="groupBy"${ro}><option value="paper" selected>paper: one text per paper</option></select></label>` : ""}${L || n.kind === "sketch" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "embed" || n.kind === "dendro" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" || n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" ? "" : `<div class="bd" style="flex:1"></div>`}`;
+  if (PAPERS && n.kind !== "follow" && n.kind !== "set" && n.kind !== "rjoin" && !isItemSrc(n) && n.kind !== "sketch" && !L && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "plot") {
     if (openChip[n.id]) h += detailFor(n, openChip[n.id]);
     h += `<div class="res">${chipsHtml(n)}</div>`;
   }
@@ -4212,7 +4222,7 @@ function render() {
     const el = document.createElement("div");
     const edited = ASKED_WITH[n.kind] ? staleAnswers(n) > 0 : n.editedAt && runLog.ranAt && tms(n.editedAt) > tms(runLog.ranAt);
     if (focusReached && !focusReached.has(n.id)) el.classList.add("dim");
-    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "route" ? "route" : n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "source" ? " source" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "cites" ? " cites" : n.kind === "search" ? " search" : n.kind === "citelist" ? " search citelist" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : n.kind === "embed" ? " embed" : n.kind === "dendro" ? " dendro" : n.kind === "oadata" ? " oadata" : n.kind === "plot" ? " plot" : n.kind === "limit" ? " limit" : n.kind === "filter" ? " limit filter" : n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" || isItemSrc(n) ? " limit sets" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (n.kind === "fulltext" ? " fulltext" : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
+    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "route" ? "route" : n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (libk(n.kind) ? " " + (libk(n.kind).cls || n.kind) : n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : n.kind === "embed" ? " embed" : n.kind === "dendro" ? " dendro" : n.kind === "plot" ? " plot" : n.kind === "limit" ? " limit" : n.kind === "filter" ? " limit filter" : n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" || isItemSrc(n) ? " limit sets" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (libk(n.kind) ? " " + (libk(n.kind).cls || n.kind) : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
     el.dataset.id = n.id; el.style.left = n.x + "px"; el.style.top = n.y + "px";
     if (n.w && !n.collapsed) el.style.width = n.w + "px";
     if (n.h && !n.collapsed) el.style.height = n.h + "px";
@@ -4315,8 +4325,8 @@ function bindNode(el, n) {
     if (x.dataset.lazy) ["pointerdown", "focus"].forEach(ev => x.addEventListener(ev, () => loadAttrs(n), { once: true }));   // the Reads list's attributes
     x.addEventListener("input", () => { if (x.tagName === "TEXTAREA") grow(x); edit(() => { n[x.dataset.k] = x.value; });
       if (x.dataset.k === "question" && canWrite) { const b = el.querySelector('.hd [data-act="run"]'); if (b) b.disabled = !x.value.trim(); }
-      const go = x.dataset.k === "query" ? el.querySelector("[data-qrun]") : x.dataset.k === "text" && n.kind === "citelist" ? el.querySelector("[data-bread]") : null;
-      if (go && canWrite && !(n.kind === "citelist" && clBusy[n.id])) { go.disabled = !x.value.trim(); if (n.kind === "citelist") { go.textContent = "Read citations"; go.classList.add("primary"); } } if (x.dataset.k === "open") x.closest(".f").classList.toggle("open", !!x.value.trim()); });
+      if (libk(n.kind) && libk(n.kind).typed) libk(n.kind).typed(x, el, n);
+      if (x.dataset.k === "open") x.closest(".f").classList.toggle("open", !!x.value.trim()); });
     if (x.tagName === "SELECT") x.addEventListener("change", () => edit(() => { n[x.dataset.k] = x.value; }));
   });
   const ttl = el.querySelector(".ttl");                      // the title, edited in place on the card
@@ -4339,74 +4349,7 @@ function bindNode(el, n) {
     if (s) { s.addEventListener("pointerdown", e => e.stopPropagation()); s.addEventListener("change", () => change(() => {
       const a = (loadAttrs(n) || []).find(x => x.id === s.value); n.attribute = s.value; n.attrItems = !!(a && a.items); if (a) { n.attrName = a.name; if (!n.title || n.title === n.attrNameOld) n.title = a.name; n.attrNameOld = a.name; } n.editedAt = now(); })); }
   }
-  if (n.kind === "cites") {
-    el.querySelectorAll(".lc select, .lc button, .lc a, .lc input, .lc summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
-    const titleOf = k => (workInfo[k] || {}).title || ((citeDataBy[(n.direction || "backward") === "backward" ? 0 : 1] || {}).info || {})[k]?.name || k;
-    const reject = (k, reason) => {
-      citeRej[n.id] = null; citeRejDraft[n.id] = "";
-      change(() => { n.rejected = { ...(n.rejected || {}), [k]: { title: titleOf(k), ...(reason ? { reason } : {}), at: now(), by: window.FLOWM_USER || "me" } }; });
-      const t = titleOf(k);
-      setStatusAct(`Rejected “${t.length > 50 ? t.slice(0, 50) + "…" : t}”${reason ? " (" + reason + ")" : ""} · tap to undo`, () => unreject(k));
-    };
-    const unreject = k => { change(() => { const r = { ...(n.rejected || {}) }; delete r[k]; if (Object.keys(r).length) n.rejected = r; else delete n.rejected; }); setStatus("Back on the list"); };
-    el.querySelectorAll("[data-lrej]").forEach(b => b.onclick = () => { citeRej[n.id] = citeRej[n.id] === b.dataset.lrej ? null : b.dataset.lrej; citeRejDraft[n.id] = ""; render();
-      const i = document.querySelector(`.node[data-id="${n.id}"] [data-lrejwhy]`); if (i) i.focus(); });
-    const why = el.querySelector("[data-lrejwhy]");
-    if (why) {
-      why.addEventListener("input", () => { citeRejDraft[n.id] = why.value; });
-      why.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); reject(citeRej[n.id], why.value.trim()); } if (e.key === "Escape") { citeRej[n.id] = null; render(); } });
-    }
-    const ok = el.querySelector("[data-lrejok]"); if (ok) ok.onclick = () => reject(citeRej[n.id], (why ? why.value : "").trim());
-    const no = el.querySelector("[data-lrejno]"); if (no) no.onclick = () => { citeRej[n.id] = null; render(); };
-    el.querySelectorAll("[data-lunrej]").forEach(b => b.onclick = () => unreject(b.dataset.lunrej));
-    const t = el.querySelector("[data-ltop]"); if (t) t.addEventListener("change", () => change(() => { n.topN = +t.value; }));
-    const dsel = el.querySelector("[data-ldir]"); if (dsel) dsel.addEventListener("change", () => change(() => { n.direction = dsel.value; n.editedAt = now(); }));
-    el.querySelectorAll("[data-lw]").forEach(b => b.onclick = () => { citesOpen[n.id] = citesOpen[n.id] === b.dataset.lw ? null : b.dataset.lw; render(); });
-    el.querySelectorAll("[data-ladd]").forEach(b => b.onclick = async () => { const w = b.dataset.ladd; b.disabled = true;
-      try { await addWork(w, "cites", t => { b.textContent = t; }); citeAdded[w] = true; } catch (e) { setStatus("Couldn't add it (" + e.message + ")", true); }
-      render(); });
-  }
-  if (n.kind === "search") {
-    el.querySelectorAll(".qc select, .qc button, .qc a, .qc textarea").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
-    const ta = el.querySelector('.qc textarea'); let tmr;
-    if (ta) ta.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { const c = el.querySelector(".qchk"); if (c) c.innerHTML = searchChkHtml(n); }, 500); });
-    const so = el.querySelector("[data-qsort]"); if (so) so.addEventListener("change", () => change(() => { n.sort = so.value; n.editedAt = now(); }));
-    const tp = el.querySelector("[data-qtop]"); if (tp) tp.addEventListener("change", () => change(() => { n.topN = +tp.value; }));
-    const go = el.querySelector("[data-qrun]");
-    if (go) go.onclick = () => { const key = searchKey(n); searchBusy[key] = "run"; render();
-      fetch("/api/search/run?q=" + encodeURIComponent(n.query.trim()) + "&sort=" + (n.sort || "relevance") + "&n=" + (+(n.topN || 25)))
-        .then(x => x.json()).then(d => { searchRes[key] = d; }).catch(() => { searchRes[key] = { error: "Couldn't reach OpenAlex" }; }).then(() => { delete searchBusy[key]; render(); }); };
-    el.querySelectorAll("[data-qadd]").forEach(b => b.onclick = async () => { b.disabled = true;
-      try { await addWork(b.dataset.qadd, "", t => { b.textContent = t; }); searchAdded[b.dataset.qadd] = true; } catch (e) { setStatus("Couldn't add it (" + e.message + ")", true); }
-      render(); });
-  }
-  if (n.kind === "citelist") {
-    el.querySelectorAll(".qc select, .qc button, .qc a, .qc textarea, .qc .bhl").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
-    const sh = el.querySelector("[data-bshow]"); if (sh) sh.addEventListener("change", () => change(() => { n.show = sh.value; }));
-    const ed = el.querySelector("[data-bedit]"); if (ed) ed.onclick = () => { clEdit[n.id] = !clEdit[n.id]; render(); };
-    const rdb = el.querySelector("[data-bread]");
-    if (rdb) rdb.onclick = () => { const t = n.text || ""; clBusy[n.id] = { reading: true }; render();
-      clPost("/api/citelist/read", { text: t }).then(d => { clRead[t] = d; clEdit[n.id] = false; setStatus(`Read ${nPapers(d.papers.length)}${d.cost ? ` ($${d.cost.toFixed(4)})` : ""}`); return clMatch(n, true); })
-        .then(() => { delete clBusy[n.id]; }).catch(e => { clBusy[n.id] = { error: "Couldn't read it: " + e.message }; }).then(() => render()); };
-    const go = el.querySelector("[data-brun]");
-    if (go) go.onclick = () => { const todo = clCites(n).filter(c => !clRes[c.cite] || clRes[c.cite].status === "pending");
-      clBusy[n.id] = { done: 0, of: todo.length }; render();
-      clMatch(n, false).then(() => { delete clBusy[n.id]; }).catch(e => { clBusy[n.id] = { error: "Lookup stopped: " + e.message }; }).then(() => render()); };
-    const st = el.querySelector("[data-bstop]"); if (st) st.onclick = () => { if (clBusy[n.id]) clBusy[n.id].stop = true; };
-    const add1 = async (wid, show) => { const d = await addWork(wid, "citelist", show); clAdded[wid] = true; return d; };
-    el.querySelectorAll("[data-badd]").forEach(btn => btn.onclick = async () => { btn.disabled = true;
-      try { await add1(btn.dataset.badd, t => { btn.textContent = t; }); } catch (e) { setStatus("Couldn't add it (" + e.message + ")", true); }
-      render(); });
-    const all = el.querySelector("[data-baddall]");
-    if (all) all.onclick = async () => { const ws = [...new Set(clCites(n).map(c => clRes[c.cite]).filter(r => clKind(r) === 1 && r.openalex && !clAdded[r.openalex]).map(r => r.openalex))];
-      all.disabled = true; let k = 0, ab = 0, refs = 0, none = 0;
-      for (const w of ws) { try { const d = await add1(w, t => { all.textContent = `${k + 1} of ${ws.length}: ${t}`; }); k++;
-          if (d.found) { ab += d.found.abstract ? 1 : 0; refs += d.found.refs || 0; none += d.found.refs ? 0 : 1; } }
-        catch (e) { setStatus("Stopped adding (" + e.message + ")", true); break; } }
-      if (k > 1) setStatus(`Added ${k} papers · ${ab} with an abstract · ${refs} references${none ? ` (${none} with none on OpenAlex)` : ""}`);
-      render(); };
-    el.querySelectorAll(".bhl mark").forEach(m => m.onclick = () => { const r = el.querySelector(`.brow[data-row="${m.dataset.bi}"]`); if (r) r.scrollIntoView({ block: "nearest" }); });
-  }
+  if (libk(n.kind) && libk(n.kind).bind) libk(n.kind).bind(el, n);
   if (n.kind === "cluster") {
     el.querySelectorAll(".xc select, .xc button").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
     el.querySelectorAll("[data-combine]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("change", () => change(() => { n.combine = x.value; })); });
@@ -4454,8 +4397,6 @@ function bindNode(el, n) {
   el.querySelectorAll("[data-emhm]").forEach(img => embHover(n, img, el.querySelector("[data-emtip]")));
   el.querySelectorAll("[data-pk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("change", () => change(() => { n[x.dataset.pk] = x.type === "checkbox" ? x.checked : x.value; n.editedAt = now(); })); });
-  const oaGo = el.querySelector("[data-oafetch]");
-  if (oaGo) { oaGo.addEventListener("pointerdown", e => e.stopPropagation()); oaGo.onclick = () => oaFetchNow(n); }
   el.querySelectorAll("[data-lk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("change", () => change(() => { n[x.dataset.lk] = x.value; n.editedAt = now(); })); });
   el.querySelectorAll("[data-itemq]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
@@ -4489,7 +4430,6 @@ function bindNode(el, n) {
     if (a === "addField") change(() => { (n.itemFields = n.itemFields || []).push({ name: "", question: "" }); n.editedAt = now(); });
   });
   el.querySelectorAll("a.pdfl").forEach(a => a.addEventListener("pointerdown", e => e.stopPropagation()));
-  el.querySelectorAll("[data-src]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("change", () => setFocus(x.value)); });
   el.querySelectorAll(".port").forEach(p => p.addEventListener("pointerdown", e => startLink(e, n, portsOf(n).find(x => x.key === p.dataset.port))));
   el.querySelectorAll("[data-chip]").forEach(c => c.onclick = () => {
     const cur = openChip[n.id] === undefined ? focusItem : openChip[n.id];
@@ -4932,6 +4872,100 @@ function manualHtml(n) {
   h += `<div class="ports">${portsOf(n).map(pt => `<span class="port ${pt.cls}${armed && armed.from === n.id && armed.port === pt.key ? " armed" : ""}" data-port="${esc(pt.key)}" title="Drag to a node, or tap then tap a node">${esc(pt.label)}</span>`).join("") || `<span class="muted">add options to get ports</span>`}</div>`;
   return h;
 }
+function citesBind(el, n) {      // its card's controls (bindNode asks for them)
+  el.querySelectorAll(".lc select, .lc button, .lc a, .lc input, .lc summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  const titleOf = k => (workInfo[k] || {}).title || ((citeDataBy[(n.direction || "backward") === "backward" ? 0 : 1] || {}).info || {})[k]?.name || k;
+  const reject = (k, reason) => {
+    citeRej[n.id] = null; citeRejDraft[n.id] = "";
+    change(() => { n.rejected = { ...(n.rejected || {}), [k]: { title: titleOf(k), ...(reason ? { reason } : {}), at: now(), by: window.FLOWM_USER || "me" } }; });
+    const t = titleOf(k);
+    setStatusAct(`Rejected “${t.length > 50 ? t.slice(0, 50) + "…" : t}”${reason ? " (" + reason + ")" : ""} · tap to undo`, () => unreject(k));
+  };
+  const unreject = k => { change(() => { const r = { ...(n.rejected || {}) }; delete r[k]; if (Object.keys(r).length) n.rejected = r; else delete n.rejected; }); setStatus("Back on the list"); };
+  el.querySelectorAll("[data-lrej]").forEach(b => b.onclick = () => { citeRej[n.id] = citeRej[n.id] === b.dataset.lrej ? null : b.dataset.lrej; citeRejDraft[n.id] = ""; render();
+    const i = document.querySelector(`.node[data-id="${n.id}"] [data-lrejwhy]`); if (i) i.focus(); });
+  const why = el.querySelector("[data-lrejwhy]");
+  if (why) {
+    why.addEventListener("input", () => { citeRejDraft[n.id] = why.value; });
+    why.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); reject(citeRej[n.id], why.value.trim()); } if (e.key === "Escape") { citeRej[n.id] = null; render(); } });
+  }
+  const ok = el.querySelector("[data-lrejok]"); if (ok) ok.onclick = () => reject(citeRej[n.id], (why ? why.value : "").trim());
+  const no = el.querySelector("[data-lrejno]"); if (no) no.onclick = () => { citeRej[n.id] = null; render(); };
+  el.querySelectorAll("[data-lunrej]").forEach(b => b.onclick = () => unreject(b.dataset.lunrej));
+  const t = el.querySelector("[data-ltop]"); if (t) t.addEventListener("change", () => change(() => { n.topN = +t.value; }));
+  const dsel = el.querySelector("[data-ldir]"); if (dsel) dsel.addEventListener("change", () => change(() => { n.direction = dsel.value; n.editedAt = now(); }));
+  el.querySelectorAll("[data-lw]").forEach(b => b.onclick = () => { citesOpen[n.id] = citesOpen[n.id] === b.dataset.lw ? null : b.dataset.lw; render(); });
+  el.querySelectorAll("[data-ladd]").forEach(b => b.onclick = async () => { const w = b.dataset.ladd; b.disabled = true;
+    try { await addWork(w, "cites", t => { b.textContent = t; }); citeAdded[w] = true; } catch (e) { setStatus("Couldn't add it (" + e.message + ")", true); }
+    render(); });
+}
+function searchBind(el, n) {      // its card's controls (bindNode asks for them)
+  el.querySelectorAll(".qc select, .qc button, .qc a, .qc textarea").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  const ta = el.querySelector('.qc textarea'); let tmr;
+  if (ta) ta.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { const c = el.querySelector(".qchk"); if (c) c.innerHTML = searchChkHtml(n); }, 500); });
+  const so = el.querySelector("[data-qsort]"); if (so) so.addEventListener("change", () => change(() => { n.sort = so.value; n.editedAt = now(); }));
+  const tp = el.querySelector("[data-qtop]"); if (tp) tp.addEventListener("change", () => change(() => { n.topN = +tp.value; }));
+  const go = el.querySelector("[data-qrun]");
+  if (go) go.onclick = () => { const key = searchKey(n); searchBusy[key] = "run"; render();
+    fetch("/api/search/run?q=" + encodeURIComponent(n.query.trim()) + "&sort=" + (n.sort || "relevance") + "&n=" + (+(n.topN || 25)))
+      .then(x => x.json()).then(d => { searchRes[key] = d; }).catch(() => { searchRes[key] = { error: "Couldn't reach OpenAlex" }; }).then(() => { delete searchBusy[key]; render(); }); };
+  el.querySelectorAll("[data-qadd]").forEach(b => b.onclick = async () => { b.disabled = true;
+    try { await addWork(b.dataset.qadd, "", t => { b.textContent = t; }); searchAdded[b.dataset.qadd] = true; } catch (e) { setStatus("Couldn't add it (" + e.message + ")", true); }
+    render(); });
+}
+function citelistBind(el, n) {      // its card's controls (bindNode asks for them)
+  el.querySelectorAll(".qc select, .qc button, .qc a, .qc textarea, .qc .bhl").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  const sh = el.querySelector("[data-bshow]"); if (sh) sh.addEventListener("change", () => change(() => { n.show = sh.value; }));
+  const ed = el.querySelector("[data-bedit]"); if (ed) ed.onclick = () => { clEdit[n.id] = !clEdit[n.id]; render(); };
+  const rdb = el.querySelector("[data-bread]");
+  if (rdb) rdb.onclick = () => { const t = n.text || ""; clBusy[n.id] = { reading: true }; render();
+    clPost("/api/citelist/read", { text: t }).then(d => { clRead[t] = d; clEdit[n.id] = false; setStatus(`Read ${nPapers(d.papers.length)}${d.cost ? ` ($${d.cost.toFixed(4)})` : ""}`); return clMatch(n, true); })
+      .then(() => { delete clBusy[n.id]; }).catch(e => { clBusy[n.id] = { error: "Couldn't read it: " + e.message }; }).then(() => render()); };
+  const go = el.querySelector("[data-brun]");
+  if (go) go.onclick = () => { const todo = clCites(n).filter(c => !clRes[c.cite] || clRes[c.cite].status === "pending");
+    clBusy[n.id] = { done: 0, of: todo.length }; render();
+    clMatch(n, false).then(() => { delete clBusy[n.id]; }).catch(e => { clBusy[n.id] = { error: "Lookup stopped: " + e.message }; }).then(() => render()); };
+  const st = el.querySelector("[data-bstop]"); if (st) st.onclick = () => { if (clBusy[n.id]) clBusy[n.id].stop = true; };
+  const add1 = async (wid, show) => { const d = await addWork(wid, "citelist", show); clAdded[wid] = true; return d; };
+  el.querySelectorAll("[data-badd]").forEach(btn => btn.onclick = async () => { btn.disabled = true;
+    try { await add1(btn.dataset.badd, t => { btn.textContent = t; }); } catch (e) { setStatus("Couldn't add it (" + e.message + ")", true); }
+    render(); });
+  const all = el.querySelector("[data-baddall]");
+  if (all) all.onclick = async () => { const ws = [...new Set(clCites(n).map(c => clRes[c.cite]).filter(r => clKind(r) === 1 && r.openalex && !clAdded[r.openalex]).map(r => r.openalex))];
+    all.disabled = true; let k = 0, ab = 0, refs = 0, none = 0;
+    for (const w of ws) { try { const d = await add1(w, t => { all.textContent = `${k + 1} of ${ws.length}: ${t}`; }); k++;
+        if (d.found) { ab += d.found.abstract ? 1 : 0; refs += d.found.refs || 0; none += d.found.refs ? 0 : 1; } }
+      catch (e) { setStatus("Stopped adding (" + e.message + ")", true); break; } }
+    if (k > 1) setStatus(`Added ${k} papers · ${ab} with an abstract · ${refs} references${none ? ` (${none} with none on OpenAlex)` : ""}`);
+    render(); };
+  el.querySelectorAll(".bhl mark").forEach(m => m.onclick = () => { const r = el.querySelector(`.brow[data-row="${m.dataset.bi}"]`); if (r) r.scrollIntoView({ block: "nearest" }); });
+}
+// ---- The library's kinds, as the core asks for them (LIBK, near KINDS, lists the hooks)
+Object.assign(KINDS, { source: "Papers", fulltext: "Full text", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", oadata: "OpenAlex data" });
+Object.assign(GATE_CODE, { source: "P", cites: "L", search: "Q", citelist: "B", oadata: "O" });
+GATE_NOTE.source = "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection.";
+function sourceBind(el, n) { el.querySelectorAll("[data-src]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("change", () => setFocus(x.value)); }); }
+function oadataBind(el, n) { const go = el.querySelector("[data-oafetch]"); if (go) { go.addEventListener("pointerdown", e => e.stopPropagation()); go.onclick = () => oaFetchNow(n); } }
+const reachedOrParts = (W, id) => W.ids.has(id) || [...W.ids].some(x => biggerOf(W.type, x) === id);
+Object.assign(LIBK, {
+  source: { gate: true, makes: true, noInput: true, noFilter: true, brief: true, skipFind: true, ports: () => [{ key: "papers", label: "papers", cls: "" }],
+    ids: sourceIds, card: sourceBody, bind: sourceBind,
+    value: (e, src, id, W) => { const p = (PAPERS || []).find(x => x.id === id); return { ok: true, head: p ? p.title : itemTitle(id, W.type), lines: p && p.abstract ? [p.abstract] : [] }; } },
+  search: { gate: true, makes: true, noInput: true, set: "none", ports: () => [], body: searchBody, bind: searchBind,
+    typed: (x, el) => { const go = x.dataset.k === "query" && el.querySelector("[data-qrun]"); if (go && canWrite) go.disabled = !x.value.trim(); },
+    add: n => Object.assign(n, { title: "", query: "", sort: "relevance", topN: 25 }) },
+  citelist: { gate: true, makes: true, noInput: true, set: "none", cls: "search citelist", ports: () => [], body: citelistBody, bind: citelistBind,
+    typed: (x, el, n) => { const go = x.dataset.k === "text" && el.querySelector("[data-bread]"); if (go && canWrite && !clBusy[n.id]) { go.disabled = !x.value.trim(); go.textContent = "Read citations"; go.classList.add("primary"); } },
+    add: n => Object.assign(n, { title: "", text: "" }) },
+  cites: { gate: true, makes: true, set: "alone", ports: () => [], body: citesBody, bind: citesBind },
+  oadata: { gate: true, set: "alone", ports: () => OA_FIELDS.map(([k, l]) => ({ key: "oa:" + k, label: l, cls: "" })), body: oadataBody, bind: oadataBind,
+    value: (e, src, id, W) => { if (!reachedOrParts(W, id)) return null; const v = oaValue(src, id, e.port); return { ok: v != null, head: v == null ? (oaDoc[src.id] && oaDoc[src.id].papers ? "none" : "not fetched yet") : String(v), lines: [] }; } },
+  fulltext: { answered: "full text",
+    answers: put => { for (const n of flow.nodes.filter(n => n.kind === "fulltext")) for (const p of PAPERS || [])
+      if (p.fullText) put(n.id, p.id, { manual: true, value: "got", status: "ready", onFile: true }); },   // on file beats an upload still being converted
+    add: n => Object.assign(n, { code: "F" + (flow.nodes.filter(x => x.kind === "fulltext").length + 1), title: "Get the full text" }) },
+});
+MENU_LIBS.push({ name: "Papers library", items: [["source", "Papers", "join", "Where the papers come from; holds the paper picker"], ["search", "OpenAlex search", "join", "A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add"], ["citelist", "Citation list", "join", "Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added"], ["cites", "Citations", "join", "The works the papers reaching it cite most, outside this review (references in the store)"], ["fulltext", "Full text", "manual", "Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had"], ["oadata", "OpenAlex data", "join", "Each paper's citation count and publication dates, from OpenAlex and arXiv"]] });
 // ============================== end of the papers library ==============================
 // ---------------- adding ----------------
 function addNode(kind, at, link) {
@@ -4941,17 +4975,15 @@ function addNode(kind, at, link) {
   if (kind === "choice") Object.assign(n, { options: [{ name: "option 1", criterion: "" }, { name: "option 2", criterion: "" }], input: "title + abstract", model: MODELS.jev });
   if (kind === "rank") Object.assign(n, { title: "Full-text priority" });
   if (kind === "attr") Object.assign(n, { title: "" });
-  if (kind === "search") Object.assign(n, { title: "", query: "", sort: "relevance", topN: 25 });
   if (kind === "dendro") Object.assign(n, { linkage: "average", cut: "none" });
   if (kind === "plot") Object.assign(n, { geom: "point", label: "none" });
   if (kind === "route") Object.assign(n, { title: "" });
   if (kind === "limit") Object.assign(n, { limit: "10", seed: newSeed() });
   if (kind === "filter") Object.assign(n, { op: "one", picks: [] });
   if (kind === "set") Object.assign(n, { op: "minus" });
-  if (kind === "citelist") Object.assign(n, { title: "", text: "" });
   if (kind === "map") Object.assign(n, { title: "Invert", map: [{ in: "yes", out: "no" }, { in: "no", out: "yes" }] });
   if (kind === "rjoin") n.pairing = "every";   // a new Join pairs every two until told what must agree
-  if (kind === "fulltext") Object.assign(n, { code: "F" + (flow.nodes.filter(x => x.kind === "fulltext").length + 1), title: "Get the full text" });
+  if (libk(kind) && libk(kind).add) libk(kind).add(n);
   if (kind === "sheet") Object.assign(n, { code: "W" + (flow.nodes.filter(x => x.kind === "sheet").length + 1), columns: [{ id: uid("c"), name: "Column 1" }] });
   if (kind === "manual") Object.assign(n, { code: "M" + (flow.nodes.filter(x => x.kind === "manual").length + 1), answerKind: "yes/no" });
   if (kind === "extract") Object.assign(n, { target: "", multi: false, itemFields: [], quotes: true, input: "full text", model: MODELS.extract });
@@ -4978,7 +5010,6 @@ function freeSpot(n) {                // the free place nearest the middle of th
   n.x = Math.round(c[0] - w / 2); n.y = Math.round(c[1] - h / 2); render();
 }
 const MENU_ITEMS = [["noul", "Ask", "jev"], ["concat", "StringFormat", "join"], ["and", "Set", "join"], ["sketch", "Note", "sketch"], ["items", "Items by component", "join"], ["item", "Single item", "join"], ["manual", "Manual", "manual"], ["sheet", "Sheet", "sheet"], ["map", "Recode", "join"], ["rank", "Calculate", "join"], ["attr", "Attribute", "join"], ["match", "Link", "join"], ["cluster", "Cluster", "join"], ["embed", "Embed", "join"], ["dendro", "Dendrogram", "join"], ["plot", "Plot", "join"], ["route", "Route point", "join"], ["limit", "Limit", "join"], ["filter", "Filter", "join"], ["follow", "Follow", "join"], ["set", "Set (rows)", "join"], ["rjoin", "Join", "join"]];
-const LIB_MENU_ITEMS = [["source", "Papers", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"], ["cites", "Citations", "join"], ["fulltext", "Full text", "manual"], ["oadata", "OpenAlex data", "join"]];     // the papers library's kinds, under their own heading
 function closeMenu(redraw = true) {            // closing the menu also drops the arrow left hanging from a port
   const had = document.querySelectorAll(".menu"); had.forEach(m => m.remove());
   if (had.length && redraw && !linkDrag) drawEdges();
@@ -4990,7 +5021,7 @@ function openMenu(cx, cy, link) {
   const m = document.createElement("div"); m.className = "menu"; m.setAttribute("role", "menu");
   const from = link && nodeById(link.from);
   m.innerHTML = `<div class="mh">${link ? `New node after ${esc(from?.code || "")} · ${esc(link.port)}` : "New node here"}</div>` +
-    [MENU_ITEMS, LIB_MENU_ITEMS].map((xs, i) => (i ? `<div class="mh sub">Papers library</div>` : "") + xs.map(([k, label, sw]) => `<button role="menuitem" data-kind="${k}"><i class="sw ${sw}"></i>${label}</button>`).join("")).join("");
+    [{ items: MENU_ITEMS }, ...MENU_LIBS].map((g, i) => (i ? `<div class="mh sub">${esc(g.name)}</div>` : "") + g.items.map(([k, label, sw]) => `<button role="menuitem" data-kind="${k}"><i class="sw ${sw}"></i>${label}</button>`).join("")).join("");
   m.style.left = (cx - r.left) + "px"; m.style.top = (cy - r.top) + "px"; m.style.maxHeight = (r.height - 8) + "px";
   m.addEventListener("pointerdown", e => e.stopPropagation());
   m.addEventListener("pointerup", e => e.stopPropagation());
@@ -5042,7 +5073,7 @@ function findShow() {
   const here = flow.nodes.filter(hit).slice(0, 30);
   let h = here.length ? `<div class="fh">This project</div>` + here.map(n => `<button class="fr" data-fgo="${esc(n.id)}"><span><b>${esc(n.code || "")}</b>${esc(findName(n))}${n.inactive ? " (inactive)" : ""}</span><span class="fs">${esc(sub(n))}</span></button>`).join("") : "";
   for (const [p, ns] of Object.entries(findOthers)) {
-    const m = ns.filter(n => n.kind !== "source" && hit(n)).slice(0, 20); if (!m.length) continue;
+    const m = ns.filter(n => !(libk(n.kind) && libk(n.kind).skipFind) && hit(n)).slice(0, 20); if (!m.length) continue;
     h += `<div class="fh">${esc(p)}</div>` + m.map(n => { const g = groupIn(p, n), mine = g && flow.nodes.find(x => groupIn(SAVE_CUR, x) === g);
       return `<div class="fr"><span><b>${esc(n.code || "")}</b>${esc(findName(n))}</span><span class="fs">${esc(sub(n))}${n.link ? " · linked" : ""}</span>
         ${mine ? `<button class="mini" data-fgo="${esc(mine.id)}">here: ${esc(mine.code)}</button>` : `<button class="mini" data-fcopy="${esc(p)}|${esc(n.id)}"${canWrite ? "" : " disabled"} title="A linked copy: a change to any copy's settings shows a dot on the others">Copy here</button>`}</div>`; }).join("");
@@ -5078,7 +5109,9 @@ async function copyHere(p, id) {
 }
 $("findQ").addEventListener("focus", findLoad);
 $("findQ").addEventListener("input", () => { findLoad(); findShow(); });
-$("addItems").onclick = () => addNode("items"); $("addItem").onclick = () => addNode("item"); $("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addRoute").onclick = () => addNode("route"); $("addLimit").onclick = () => addNode("limit"); $("addFilter").onclick = () => addNode("filter"); $("addFollow").onclick = () => addNode("follow"); $("addSet").onclick = () => addNode("set"); $("addJoinRows").onclick = () => addNode("rjoin"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addSource").onclick = () => addNode("source"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addFulltext").onclick = () => addNode("fulltext"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addMatch").onclick = () => addNode("match");   $("addEmbed").onclick = () => addNode("embed"); $("addDendro").onclick = () => addNode("dendro"); $("addOadata").onclick = () => addNode("oadata"); $("addPlot").onclick = () => addNode("plot"); $("addCites").onclick = () => addNode("cites"); $("addSearch").onclick = () => addNode("search"); $("addCitelist").onclick = () => addNode("citelist");
+$("addItems").onclick = () => addNode("items"); $("addItem").onclick = () => addNode("item"); $("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addRoute").onclick = () => addNode("route"); $("addLimit").onclick = () => addNode("limit"); $("addFilter").onclick = () => addNode("filter"); $("addFollow").onclick = () => addNode("follow"); $("addSet").onclick = () => addNode("set"); $("addJoinRows").onclick = () => addNode("rjoin"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addMatch").onclick = () => addNode("match");   $("addEmbed").onclick = () => addNode("embed"); $("addDendro").onclick = () => addNode("dendro"); $("addPlot").onclick = () => addNode("plot");
+$("libMenus").innerHTML = MENU_LIBS.map(g => `<div class="sec"><span>${esc(g.name)}</span><div class="grid2">${g.items.map(([k, label, , title]) => `<button data-addkind="${k}" title="${esc(title || "")}">${esc(label)}</button>`).join("")}</div></div>`).join("");
+$("libMenus").querySelectorAll("[data-addkind]").forEach(b => b.onclick = () => addNode(b.dataset.addkind));   // a library's kinds
 function inactiveLabel() { const k = flow ? flow.nodes.filter(n => n.inactive).length : 0; $("toggleInactive").textContent = (showInactive ? "Hide" : "Show") + " inactive" + (k ? ` (${k})` : ""); }
 $("toggleInactive").onclick = () => { showInactive = !showInactive; try { localStorage.setItem("flowm-show-inactive", showInactive ? "1" : "0"); } catch {} render(); };
 $("showJson").onclick = () => {
