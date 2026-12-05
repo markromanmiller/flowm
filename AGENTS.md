@@ -8,7 +8,8 @@ to be changed by asking an agent; this file is what that agent needs. README.md 
 ```
 web/flow.html        the whole editor: one hand-written HTML file (CSS + JS, no build, no framework, ~2.3k lines)
 flowm/server.py      HTTP server: serves the page, keeps each project's documents, queues runs, uploads, search
-flowm/runner.py      runs a flow over papers (a subprocess per run): plans calls, asks models, writes results
+flowm/execute.py     makes the calls the page planned for one round (a subprocess per round) and writes the answers
+flowm/runner.py      the model calls themselves: jev_round, extract_round, text_of, sig
 flowm/store.py       papers as Trunky statements in data/sets/*.csv; projects in data/projects/*/project.json
 flowm/config.py      .env + defaults: keys, models, paths, GROBID
 flowm/openalex.py    OpenAlex client with an on-disk cache
@@ -46,33 +47,39 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
 - Every `/api/...` call carries `?project=<name>` (the page's fetch shim adds it).
 - Code paths under `!window.LOCAL_MODE` in flow.html are leftovers from the artifact version (no server; runs were
   requested in a chat). FlowM never takes them; they can be removed.
-- Runs: one at a time across all projects. `server.runner()` starts `python -m flowm.runner --project=P
-  --papers=... [--nodes=...]` and relays its `@progress {...}` lines into `runs/status`.
-- Other endpoints: `/api/projects`, `/api/settings` (GET: which keys are set; POST `{openrouter}`: save a key in `.env` and use it at once; keys never go back to the page), `/api/citers?id=W…`, POST `/api/projects/new` `{name, title, copyFrom?}`, `/api/attrs` and `/api/attr?id=`, `/api/cites?forward=0|1`, `/api/works?ids=`,
+- Runs: one round at a time across all projects. The page plans each round (`askRound()`: which items each Ask must
+  be asked about, and the text it reads) and writes it in `runs/request`; `server.runner()` starts `python -m
+  flowm.execute --project=P --asks=...`, which groups the asks into calls, reuses stored answers, writes new ones as
+  statements, and relays `@progress {...}` lines into `runs/status`; the page then plans the next round.
+- Other endpoints: `/api/projects`, `/api/settings` (GET: which keys are set; POST `{openrouter}`: save a key in `.env` and use it at once; keys never go back to the page), `/api/citers?id=W…`, POST `/api/projects/new` `{name, title, copyFrom?}`, POST `/api/attrs/of` and `/api/attr/of` (attributes and values of the items sent), GET `/api/papers`, POST `/api/embed/sim` and `/api/dendro`, `/api/cites?forward=0|1`, `/api/works?ids=`,
   `/api/search/check|run`, POST `/api/citelist/read|match`, `/api/peer?peer=` (linked nodes), POST `/api/addpaper?id=W…`, `/api/match`,
   `/api/upload?paper=&node=[&token=]`, `/api/queue/remove?at=`, GET `/pdf/<paper id>`.
 
 ## Semantics of a flow
 
-- A flow is evaluated **per paper**. Each node has output **ports**; an edge is `{id, from, port, to}`.
-- A paper **reaches** a node when its incoming arrows fire. Arrows from one node into a question are alternatives
-  (any); arrows from different nodes must all fire. Or (`join`): any. And: all. Concatenate, Map, Rank: any. Attribute,
-  Citations, Sketch: any, or every paper when nothing is wired in. Papers (`source`), Cluster, Search: always.
-  The same rules exist twice, in `reaches()`/`arrowFires()` in flow.html and `reach()`/`passes()` in runner.py:
-  **change both together**.
+- A wire carries **a set of items and a type** (docs/design/edge-grammar.md). Items are whatever the store says they
+  are (aComponent): papers (ResearchPaper), a Sheet's rows (items of the component it minted), an extraction's answers
+  (parts of what it was asked about: `Paper ▹ Measure`), pairs. No kind of item is special outside the papers library,
+  and there is no universe: a set starts only at a node that makes one (Papers, Items by component, a Sheet's own rows,
+  a search). `evalSets()` in flow.html works out every set once per render (`sets().inOf(node)`, `sets().out(wire)`);
+  `wireType()` gives the type. Each node has output **ports**; an edge is `{id, from, port, to}`.
+- What reaches a node: arrows from one node into a question are alternatives (any); arrows from different nodes must
+  all fire. Or (`join`), Concatenate, Map, Rank, Filter, Follow: any (`SET_UNION`). And: all. Set: minus, both or
+  either of its two inputs. The page alone evaluates flows; the server only executes the asks it plans.
 - Route points (`route`) are dots on a wire: a wire out of one means the wire into it. The page's rules read
-  `wires()` (wires as they mean, through `thru()`); only drawing and editing read `flow.edges`. The runner and server
-  collapse them with `flowm/routes.py`. A new rule that looks at incoming wires should use `wires()`.
+  `wires()` (wires as they mean, through `thru()`); only drawing and editing read `flow.edges`. The server collapses them
+  with `flowm/routes.py`. A new rule that looks at incoming wires should use `wires()`.
 - Named inputs: a card can have several input points (`slotsOf()` in flow.html: Set, Join); an edge records which one it
-  arrived at as `edge.slot` (none: the first). A Sheet's own rows travel down wires as `{sid, key}` (`rowUnits()`), through
-  Filter, Follow, Set, Join and boards; this is page-only, since rows aren't papers and never reach the runner.
+  arrived at as `edge.slot` (none: the first). A Sheet's own row is an item like any other (its id is the item); its cells
+  are statements, read as typed through `attrValsAt()` while the store catches up.
 - Ports by kind: yes/no → `yes`, `no`; choice → one per option plus `value` ("answer": any option); extraction →
   `answered` (and `field=value` ports for multi-item option fields); Manual → like its answer kind; Full text → `got`,
   `cannot`; Attribute → `text`; Papers → `papers`; Rank → `order` (sorts a Manual queue, never gates); Map → its
   output values. Cluster, Citations, Search have none.
-- The runner plans in rounds: every Jev question that reads the same text goes in **one** Jev call per paper (even
-  speculatively, before its gates are known; Jev bills the input once). Extraction questions run only where their
-  gates pass, grouped into one call per paper and text. A question reads the title + abstract, the full text
+- A run goes in rounds: every Jev question that reads the same text goes in **one** Jev call per item (a question may
+  ride along on a call made anyway; Jev bills the input once). Extraction questions are asked only about the items on
+  their input wire, grouped into one call per item and text. An Ask makes at most as many calls as there are items on
+  its input wire. A question reads the title + abstract, the full text
   (`data/fulltext/<id8>.txt`, else falls back to the abstract), a Concatenate node's joined text, an Attribute node's
   values, or each item of a multi-answer extraction ("each answer" wire; one Jev call per item).
 - Stored answers are reused when the question's signature (`sig()`: wording, options, input, model) and the input
@@ -91,7 +98,8 @@ In `web/flow.html`:
    menu that opens when you drag a wire to empty canvas).
 3. `addNode()`: default fields.
 4. `portsOf()`: its output ports.
-5. `reaches()`: when a paper reaches it (and in runner.py `reach()`; and `passes()` for what its ports mean).
+5. `evalSets()`: what reaches it (`SET_UNION`, `SET_ALONE`, or its own branch) and what each port carries (`out()`,
+   `portTest()`); `wireType()`: the type of its ports.
 6. Rendering: question kinds go through `nodeHtml()`; structural kinds through `joinHtml()`. Add the body function
    (e.g. `fooBody(n)`), the exclusions that keep per-paper chips and the empty `.bd` off it if it's an aggregate, and
    its class in the `el.className` chain in `render()` (CSS hooks like `.node.join.foo`).
@@ -99,8 +107,8 @@ In `web/flow.html`:
    Use `change(() => { ... })` for edits (undo, save, re-render); text fields with `data-k="field"` bind automatically.
 8. If Cluster should read it: `dimValue()`.
 
-In `flowm/runner.py`: add it to `GATES` if it makes no call; otherwise teach `jev_round`/`extract_round` (and
-`ASKED_WITH` for its signature) and the planning loop in `main()`. If it needs data, add a module and an endpoint in
+If it makes a call: teach the page's `askRoundOf()`/`askTexts()` what it asks, and `flowm/execute.py` and
+`flowm/runner.py` (`jev_round`/`extract_round`, `ASKED_WITH` for its signature) how. If it needs data, add a module and an endpoint in
 `server.py` (`do_GET` for reads; keep API keys server-side).
 
 Then document it in `docs/nodes.md`.
