@@ -5,12 +5,13 @@ The page talks to a small document store (the shim in HEAD below gives it `claud
 began life as a claude.ai artifact). Documents are JSON files in data/projects/<project>/docs/; the page polls them.
     flows/flow        the flow: nodes, edges, panels                   (written by the page)
     flows/additions   nodes/arrows/patches proposed from outside       (written by an agent; merged once each)
-    manual/answers    your answers at Manual nodes: {node: {paper: {...}}}  (written by the page)
+    manual/answers    what the page keeps that isn't statements yet: {node: {item: {...}}}  (written by the page)
     runs/request      a run request; starts a run                       (written by the page)
     runs/status       the current or last run and the queue             (written by the server)
     runs/log          when the last run was, its calls and cost; when each item was last asked  (written by flowm/execute.py)
-    store/changed     a signal: statements or a paper's files changed, read them again  (written by the server)
-The papers and everything said about them (GET /api/statements) are read from the store, not a doc.
+    store/changed     a signal: statements changed, read them again     (written by the server)
+A library adds its own docs (DOCS) and endpoints (flowm/papers_http.py). The items and everything said about them
+(GET /api/statements) are read from the store, not a doc.
 Every request names its project with ?project=<name> (the page adds it); the plain address opens the project opened last (data/last-project), else the default; an unknown name gets a "No project" page.
 Runs go one round at a time across all projects (flowm/execute.py as a subprocess): the page plans each round. API keys
 stay on the server.
@@ -25,11 +26,13 @@ import urllib.error, urllib.request
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import answers, arxiv, config, fulltext, routes, store  # noqa: E402
+from . import answers, config, routes, sources, store  # noqa: E402
+
+LIBS = sources.load()       # the libraries (config.LIBRARIES): their texts, nouns, endpoints, docs
 
 FLOW = "flows/flow"
 ALLOWED = {FLOW, "flows/additions", "runs/request", "runs/status", "runs/plan", "runs/log", "store/changed", "manual/answers",
-           "fulltext/status"}
+           *(d for lib in LIBS for d in getattr(lib, "DOCS", ()))}
 SERVER_ONLY = ("runs/status", "runs/log", "store/changed")   # written by the server and the executor only
 LOCK = threading.Lock()
 RUNS = queue.Queue()
@@ -76,16 +79,16 @@ def embed_sim(project, body):
     """An Embed node's similarity doc for the items it reads now ({node, units: [{id, text | source}]}): each text's
     vector from the cache (flowm/embed.py, by model and text); a text not embedded yet is left out (a run embeds it).
     Nothing is stored."""
-    from . import embed as E, runner as R
+    from . import embed as E
     fl = read_doc(FLOW, project)["data"] or {}
     n = next((x for x in fl.get("nodes", []) if x["id"] == body.get("node") and x["kind"] == "embed"), None)
     if not n:
         return {"error": "No such Embed node."}
-    model, papers, units, label = config.model_of(n), {p["id"]: p for p in store.project_papers(project)}, [], body.get("label")
+    model, units, label = config.model_of(n), [], body.get("label")
     for u in body.get("units") or []:
         if u.get("source"):
-            p = papers.get(u.get("id"))
-            t = R.text_of(p, u["source"])[0] if p else ""
+            got = sources.read(project, u.get("id"), u["source"])
+            t = got[0] if got else ""
         else:
             t = str(u.get("text") or "")
         if t.strip():
@@ -198,59 +201,6 @@ def runner():
                            **rnd, **({"done": done} if done else {}))
 
 
-def ft_status(paper, entry, project):
-    """A paper's PDF conversion while it is under way or after it failed ({status: converting | failed, problem?, at, by,
-    file?}; None clears it), in fulltext/status. Transient, so not statements: on file is theFullTextLocation, and
-    "can't get it" is that location as Trunky's nil (known absent)."""
-    with LOCK:
-        cur = read_doc("fulltext/status", project)
-        data = cur["data"] if cur["exists"] and isinstance(cur["data"], dict) else {}
-        if entry is None:
-            data.pop(paper, None)
-        else:
-            data[paper] = entry
-        write_doc("fulltext/status", data, project)
-
-
-def convert(pdf, node, paper, project, by="upload"):
-    """An uploaded (or fetched) PDF: thePDFLocation is recorded in the store, the text extracted (flowm.fulltext), then
-    theFullTextLocation recorded (replacing a "can't get it"), or the failure kept in fulltext/status."""
-    try:
-        pr = store.project(project)
-        store.write(pr["set"], [(store.PDF, paper, f"pdfs/{pdf.name}", "str")],
-                    "PDF fetched from arXiv at a Full text node." if by == "arxiv" else "PDF uploaded at a Full text node.")
-    except Exception:
-        traceback.print_exc()
-    try:
-        p = subprocess.run([sys.executable, "-m", "flowm.fulltext", str(pdf), paper], capture_output=True, text=True,
-                           timeout=900, cwd=config.ROOT)
-        ok, msg = p.returncode == 0, (p.stdout + p.stderr).strip().splitlines()[-1:] or [""]
-    except Exception as e:
-        ok, msg = False, [str(e)]
-    if ok:                                         # the bridge to the text on disk: present means full text on file
-        try:
-            store.replace_value(store.project(project)["set"], store.FULLTEXT_LOC, paper, str(fulltext.path(paper).relative_to(config.DATA)),
-                                "str", "Full text extracted by GROBID.")
-        except Exception:
-            traceback.print_exc()
-    with LOCK:
-        store_changed(project)
-    ft_status(paper, None if ok else {"status": "failed", "file": pdf.name, "at": now(), "by": by, "problem": msg[0][:300]}, project)
-
-
-def fetch_arxiv(jobs, node, project):
-    """Download each paper's PDF from arXiv, then convert it like an upload; one at a time (arXiv asks for spacing,
-    and GROBID reads them in turn anyway). jobs: [(paper id, arXiv ID)]."""
-    for paper, aid in jobs:
-        pdf = config.PDFS / f"{paper}.pdf"
-        try:
-            arxiv.download(aid, pdf)
-        except Exception as e:
-            ft_status(paper, {"status": "failed", "problem": str(e)[:300], "at": now(), "by": "arxiv"}, project)
-            continue
-        convert(pdf, node, paper, project, by="arxiv")
-
-
 LAST = config.DATA / "last-project"                 # the project the plain address opens: the one opened last
 
 HEAD = """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -356,8 +306,6 @@ class Handler(BaseHTTPRequestHandler):
         pr = self.project()
         if not pr:
             return self.send(404, '{"error": "no such project"}')
-        if u.path.startswith("/pdf/"):
-            return self.local_pdf(u.path[5:])
         if u.path == "/api/doc":
             path = self.doc_path()
             if not path:
@@ -371,20 +319,6 @@ class Handler(BaseHTTPRequestHandler):
             meta = store.project(pr) or {}
             return self.send(200, json.dumps({"version": v, "set": meta.get("set"), "root": meta.get("review"),
                                               "statements": store.project_statements(pr)}))
-        if u.path in ("/api/search/check", "/api/search/run"):    # OpenAlex Search node (Q#)
-            from . import search_oa
-            q = self.arg("q")
-            if u.path == "/api/search/check":
-                return self.send(200, json.dumps(search_oa.check(q, store.project_papers(pr))))
-            try:
-                r = search_oa.run(q, self.arg("sort", "relevance"), max(1, min(200, int(self.arg("n", "25")))),
-                                  cached_only=self.arg("cached") == "1")
-            except (ValueError, RuntimeError) as e:
-                return self.send(400, json.dumps({"error": str(e)[:300]}))
-            if r:
-                have = store.known_openalex(pr)
-                r = {**r, "results": [{**x, "inSave": have.get(x["id"])} for x in r["results"]]}
-            return self.send(200, json.dumps(r))
         if u.path == "/api/peer":                      # another project's nodes and Manual answers (linked nodes)
             other = self.arg("peer")
             if other not in project_names() or other == pr:
@@ -392,41 +326,11 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 f, a = read_doc(FLOW, other), read_doc("manual/answers", other)
             return self.send(200, json.dumps({"project": other, "flow": {"nodes": (f["data"] or {}).get("nodes", [])},
-                                              "answers": answers.project(f["data"], a["data"] or {}, store.current(), papers={x["id"] for x in store.project_papers(other)}),
-                                              "papers": [x["id"] for x in store.project_papers(other)]}))
-        if u.path == "/api/citers":                    # how many works cite one work (OpenAlex, paged; cached for the Citations node)
-            wid = self.arg("id")
-            if not (wid.startswith("W") and wid[1:].isdigit()):
-                return self.send(400, '{"error": "send an OpenAlex work ID"}')
-            from . import openalex
-            try:
-                return self.send(200, json.dumps({"count": len([c for c in openalex.citers(wid) if c != "W4285719527"])}))
-            except Exception as e:
-                return self.send(502, json.dumps({"error": str(e)[:200]}))
-        if u.path in ("/api/cites", "/api/works"):     # references (store) and citing works (OpenAlex): Citations node
-            from . import cites
-            try:
-                if u.path == "/api/cites":
-                    return self.send(200, json.dumps(cites.load(pr, forward=self.arg("forward") == "1")))
-                return self.send(200, json.dumps(cites.works([x for x in self.arg("ids").split(",") if x])))
-            except Exception as e:
-                traceback.print_exc()
-                return self.send(500, json.dumps({"error": str(e)[:200]}))
+                                              "answers": answers.project(f["data"], a["data"] or {}, store.current(), included=set(store.project_items(other)))}))
+        for lib in LIBS:                               # a library's own endpoints (papers: search, citations, PDFs...)
+            if hasattr(lib, "get") and lib.get(self, u, pr, sys.modules[__name__]) is not False:
+                return
         self.send(404, '{"error": "not found"}')
-
-    def local_pdf(self, name):
-        """GET /pdf/<paper id>: an uploaded PDF from data/pdfs/."""
-        pid = name[:-4] if name.endswith(".pdf") else name
-        f = config.PDFS / f"{pid}.pdf"
-        if not all(c.isalnum() or c == "-" for c in pid) or not f.exists():
-            return self.send(404, '{"error": "not found"}')
-        body = f.read_bytes()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/pdf")
-        self.send_header("Content-Disposition", f"inline; filename={pid}.pdf")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
 
     def read_pdf_body(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -437,18 +341,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         """POST /api/projects/new {name, title, copyFrom?}   a new project (empty, or with a copy of another's flow)
-        GET /api/citers?id=W…   how many works cite it (after + add, so the Citations node has them cached)
-        POST /api/addpaper?id=W…[&via=citelist|cites]   an OpenAlex work joins the project ("+ add" on a Search, Citation list or Citations node)
-        POST /api/citelist/read {text, cached}, /api/citelist/match {cites: [{cite, doi, title}], cached}   Citation list node
         POST /api/queue/remove?at=…          take a queued run off the queue
-        POST /api/match (PDF body)           keep the PDF in data/pdfs/inbox and say which paper it looks like
-        POST /api/upload?paper=&node=[&token=]   file a PDF under a paper (body, or a kept one by token); text it
-        POST /api/oadata/fetch?node=         OpenAlex data node: every paper's citation count and dates, fetched fresh
-        POST /api/arxiv?node= {papers: [ids]}  fetch those papers' PDFs from arXiv and text them (Full text node)
         POST /api/embed/sim {node, units}, /api/dendro {node, units, method, cut, v}   Embed similarities, Dendrogram tree
         POST /api/attrs/of {ids}, /api/attr/of {ids, id}   Attribute node: the attributes of the items on its wire, one's values
         POST /api/statements {statements: [[attribute, entity, value, value_type] or [handle, ...]], note}   append to the
-                                             project's set (one ProvenanceInfo for the batch); returns the handles"""
+                                             project's set (one ProvenanceInfo for the batch); returns the handles
+        A library's own endpoints are in its module (flowm/papers_http.py)."""
         u = urlparse(self.path)
         if u.path == "/api/projects/new":
             return self.new_project()
@@ -482,40 +380,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(al))
             v = values.get(str(body.get("id") or ""), {})
             return self.send(200, json.dumps({"values": v, "names": attrs.item_names(v) if any(a["id"] == body.get("id") and a.get("items") for a in al) else {}}))
-        if u.path in ("/api/citelist/read", "/api/citelist/match"):      # Citation list node (B#)
-            from . import citelist
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-            except ValueError:
-                return self.send(400, '{"error": "send JSON"}')
-            cached = bool(body.get("cached"))
-            try:
-                if u.path == "/api/citelist/read":
-                    r = citelist.read(body.get("text") or "", only_cached=cached)
-                    return self.send(200, json.dumps(r or {"papers": None}))
-                cites = (body.get("cites") or [])[:25]
-                rs = [{"cite": c.get("cite") or "", **citelist.match(c.get("cite") or "", c.get("doi") or "", c.get("title") or "", cached)}
-                      for c in cites]
-            except (RuntimeError, OSError) as e:
-                return self.send(502, json.dumps({"error": str(e)[:300]}))
-            return self.send(200, json.dumps({"results": citelist.mark(rs, pr)}))
-        if u.path == "/api/addpaper":
-            wid = self.arg("id")
-            if not (wid.startswith("W") and wid[1:].isdigit()):
-                return self.send(400, '{"error": "send an OpenAlex work ID"}')
-            if wid in store.known_openalex(pr):
-                return self.send(409, '{"error": "already in this project"}')
-            try:
-                from . import search_oa
-                got = search_oa.add(pr, wid, {"citelist": "a Citation list node", "cites": "a Citations node"}.get(self.arg("via"), "an OpenAlex Search node"))
-            except Exception as e:
-                return self.send(502, json.dumps({"error": str(e)[:300]}))
-            with LOCK:
-                store_changed(pr)
-            ps = store.project_papers(pr)
-            pid = got["id"]
-            p = next(x for x in ps if x["id"] == pid)
-            return self.send(200, json.dumps({"ok": True, "paper": {"id": pid, "title": p["title"]}, "number": len(ps), "found": got}))
         if u.path == "/api/statements":                # append statements to the project's set, with provenance
             return self.write_statements(pr)
         if u.path == "/api/queue/remove":
@@ -524,70 +388,10 @@ class Handler(BaseHTTPRequestHandler):
                 k = len(PENDING); PENDING[:] = [r for r in PENDING if not (r.get("at") == at and r.get("project") == pr)]
                 gone = k - len(PENDING); publish_status()
             return self.send(200 if gone else 404, json.dumps({"removed": gone}))
-        if u.path == "/api/match":
-            body, err = self.read_pdf_body()
-            if err:
-                return self.send(400, json.dumps({"error": err}))
-            token = hashlib.sha256(body).hexdigest()[:24]
-            f = config.PDFS / "inbox" / f"{token}.pdf"
-            f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(body)
-            try:
-                from . import pdf_match
-                m = pdf_match.match(f, store.project_papers(pr))
-            except Exception as e:
-                m = {"candidates": [], "sure": False, "pages": False, "problem": str(e)[:200]}
-            return self.send(200, json.dumps({"token": token, **m}))
-        if u.path == "/api/oadata/fetch":              # OpenAlex data node: citation counts and dates, fetched fresh
-            nid = self.arg("node")
-            if not re.fullmatch(r"[A-Za-z0-9_-]+", nid or ""):
-                return self.send(400, '{"error": "say which node"}')
-            from . import oadata
-            try:
-                d = oadata.fetch(pr)
-            except Exception as e:
-                return self.send(502, json.dumps({"error": str(e)[:300]}))
-            n = oadata.record(pr, d)
-            with LOCK:
-                store_changed(pr)
-            return self.send(200, json.dumps({"at": d["at"], "papers": len(d["papers"]), "written": n}))
-        if u.path == "/api/arxiv":
-            node = self.arg("node")
-            try:
-                want = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}").get("papers") or []
-            except (ValueError, AttributeError):
-                return self.send(400, '{"error": "send JSON"}')
-            if not node or not all(c.isalnum() or c == "-" for c in node):
-                return self.send(400, '{"error": "say which node"}')
-            ps = {p["id"]: p for p in store.project_papers(pr)}
-            jobs, none = [], []
-            for pid in want:
-                aid = pid in ps and ps[pid]["arxiv"]
-                (jobs.append((pid, aid)) if aid else none.append(pid))
-            for pid, _ in jobs:
-                ft_status(pid, {"status": "converting", "at": now(), "by": "arxiv"}, pr)
-            if jobs:
-                threading.Thread(target=fetch_arxiv, args=(jobs, node, pr), daemon=True).start()
-            return self.send(200, json.dumps({"fetching": [j[0] for j in jobs], "noArxiv": none}))
-        paper, node, token = self.arg("paper"), self.arg("node"), self.arg("token")
-        if u.path != "/api/upload" or not all(c.isalnum() or c == "-" for c in paper + node + token) or not paper or not node:
-            return self.send(404, '{"error": "not found"}')
-        if paper not in {p["id"] for p in store.project_papers(pr)}:
-            return self.send(404, '{"error": "that paper is not in this project"}')
-        pdf = config.PDFS / f"{paper}.pdf"
-        pdf.parent.mkdir(parents=True, exist_ok=True)
-        if token:
-            kept = config.PDFS / "inbox" / f"{token}.pdf"
-            if not kept.exists():
-                return self.send(404, '{"error": "that PDF is no longer waiting; upload it again"}')
-            os.replace(kept, pdf)
-        else:
-            body, err = self.read_pdf_body()
-            if err:
-                return self.send(400, json.dumps({"error": err}))
-            pdf.write_bytes(body)
-        ft_status(paper, {"status": "converting", "file": pdf.name, "at": now(), "by": "upload"}, pr)
-        threading.Thread(target=convert, args=(pdf, node, paper, pr), daemon=True).start()
-        self.send(200, '{"ok": true}')
+        for lib in LIBS:                               # a library's own endpoints
+            if hasattr(lib, "post") and lib.post(self, u, pr, sys.modules[__name__]) is not False:
+                return
+        self.send(404, '{"error": "not found"}')
 
     def settings(self):
         """Save keys and default models given in Menu → Settings. The page never gets a key back: only whether one is set and
@@ -630,8 +434,8 @@ class Handler(BaseHTTPRequestHandler):
                                           "openalex": bool(config.get("OPENALEX_API_KEY")), **models()}))
 
     def new_project(self):
-        """A new project with a starter flow: a Papers node and an OpenAlex Search node to find papers with, or a copy of
-        another project's flow (nodes and wiring only: no answers, results or links)."""
+        """A new project with a starter flow (each library's starter nodes: for papers, a Papers node and an OpenAlex Search
+        node), or a copy of another project's flow (nodes and wiring only: no answers, results or links)."""
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         except ValueError:
@@ -652,9 +456,7 @@ class Handler(BaseHTTPRequestHandler):
                         "panels": f.get("panels", {}), "applied": [], "updated": stamp}
             else:
                 flow = {"name": meta["title"], "schema": 2, "applied": [], "panels": {}, "updated": stamp, "edges": [],
-                        "nodes": [{"id": "src", "kind": "source", "code": "P1", "title": "Papers", "x": 0, "y": 0, "editedAt": stamp},
-                                  {"id": "search1", "kind": "search", "code": "Q1", "title": "Find papers", "question": "", "query": "",
-                                   "sort": "relevance", "topN": 25, "x": 0, "y": 260, "editedAt": stamp}]}
+                        "nodes": [x for lib in LIBS if hasattr(lib, "starter_nodes") for x in lib.starter_nodes(stamp)]}
             write_doc("flows/flow", flow, name)
             store_changed(name)
         return self.send(200, json.dumps({"ok": True, "project": name, "title": meta["title"]}))

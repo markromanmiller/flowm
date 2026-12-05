@@ -7,9 +7,10 @@ asks them and writes the answers as statements (flowm/calls.py). It decides noth
 The file is a run request whose "asks" list says exactly what to ask: [{node, entity, source | text, label, rider}],
 where
   - node: a Jev (noul, choice) or extraction node of the project's flow; its definition is read from the saved flow;
-  - entity: the item asked about (a paper, an extraction's item, a row, a pair). A pair the page made but nothing has
+  - entity: the item asked about (an included item, an extraction's item, a row, a pair). A pair the page made but nothing has
     been said about yet is "first~next": its FlowMPair item is found or minted when its first answer is written;
-  - source: "title + abstract" or "full text", a paper's own text (the papers library), read here for the entity; or
+  - source: the name of one of the entity's own texts (flowm/sources.py; papers: "title + abstract", "full text"),
+    read here; or
     text: the exact text the page assembled (a StringFormat's text, an item's state, an attribute's values), with label
     naming it;
   - rider: asked only if it can share a call that is being made anyway (Jev bills the text once).
@@ -24,9 +25,9 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import calls as C, config, store, vocab  # noqa: E402
+from . import calls as C, config, sources, store, vocab  # noqa: E402
 from . import embed as E  # noqa: E402
-from . import runner as R  # noqa: E402  the call functions (jev_round, extract_round, text_of)
+from . import runner as R  # noqa: E402  the call functions (jev_round, extract_round)
 
 JEV, EXTRACT = ("noul", "choice"), ("extract",)
 
@@ -44,8 +45,8 @@ def current_answers(rows):
     return out
 
 
-def plan(asks, nodes, papers, call_of, have):
-    """Group the asks into calls: {(family, model, entity, digest): {nodes, text, label, paper, asks}}, dropping asks
+def plan(asks, nodes, project, call_of, have):
+    """Group the asks into calls: {(family, model, entity, digest): {nodes, text, label, asks}}, dropping asks
     already answered and calls only riders would make. Returns (groups, skipped, problems)."""
     groups, skipped, problems = {}, 0, []
     for a in asks:
@@ -55,10 +56,10 @@ def plan(asks, nodes, papers, call_of, have):
         if not str(n.get("question") or n.get("title") or "").strip():
             problems.append(f"{n.get('code') or n['id']}: no question yet"); continue
         if a.get("source"):
-            p = papers.get(a.get("entity"))
-            if not p:
-                problems.append(f"{n.get('code')}: {a.get('source')} of {a.get('entity')}, which isn't one of the project's papers"); continue
-            text, label = R.text_of(p, a["source"])
+            got = sources.read(project, a.get("entity"), a["source"])
+            if not got:
+                problems.append(f"{n.get('code')}: {a.get('source')} of {a.get('entity')}, which has no such text in this project"); continue
+            text, label = got
         else:
             text, label = str(a.get("text") or ""), str(a.get("label") or "text")
         if not text.strip():
@@ -78,7 +79,7 @@ def plan(asks, nodes, papers, call_of, have):
     return groups, skipped, problems
 
 
-def derive(items, nodes, papers):
+def derive(items, nodes, project):
     """The non-question work a round lists ("derive"): {kind: "embed", node, units: [{id, text | source}]}, a vector
     for each text an Embed node reads (cached by model and text: flowm/embed.py). Similarities are worked out when a page
     asks for them (/api/embed/sim), from the cache; nothing else is kept. Returns (cost, calls)."""
@@ -86,8 +87,8 @@ def derive(items, nodes, papers):
     for d in [d for d in items if d.get("kind") == "embed" and d.get("node") in nodes]:
         n, model, texts = nodes[d["node"]], config.model_of(nodes[d["node"]]), {}
         for u in d.get("units") or []:
-            p = papers.get(u.get("id")) if u.get("source") else None
-            t = R.text_of(p, u["source"])[0] if p else str(u.get("text") or "")
+            got = sources.read(project, u.get("id"), u["source"]) if u.get("source") else None
+            t = got[0] if got else ("" if u.get("source") else str(u.get("text") or ""))
             if t.strip():
                 texts[E.key(t)] = t
         try:
@@ -108,7 +109,7 @@ def main():
     for n in nodes.values():                                  # an empty Model field: this FlowM's default
         if n["kind"] in JEV + EXTRACT:
             n["model"] = config.model_of(n)
-    papers = {p["id"]: p for p in store.project_papers(project)}
+    sources.load()
     calls = {}
 
     def call_of(n):                                           # the call the node's text makes now (minted if new)
@@ -119,8 +120,8 @@ def main():
     out = docs / "runs__log.json"
     log = json.loads(out.read_text()) if out.exists() else {}
     log = log.get("data", log) if isinstance(log, dict) else {}
-    cost, made = derive(req.get("derive") or [], nodes, papers) if req.get("derive") else (0.0, 0)
-    groups, skipped, problems = plan(req.get("asks") or [], nodes, papers, call_of, current_answers(store.current(nil=True)))
+    cost, made = derive(req.get("derive") or [], nodes, project) if req.get("derive") else (0.0, 0)
+    groups, skipped, problems = plan(req.get("asks") or [], nodes, project, call_of, current_answers(store.current(nil=True)))
     for x in problems:
         print("  " + x, flush=True)
     total, errors = len(groups), 0
@@ -137,7 +138,8 @@ def main():
     for i, ((fam, _model, entity, digest), g) in enumerate(groups.items()):
         asked = g["nodes"] + g["riders"]
         try:
-            r, c = (R.jev_round if fam == "jev" else R.extract_round)(asked, g["text"], g["label"])
+            r, c = R.jev_round(asked, g["text"], g["label"]) if fam == "jev" else \
+                R.extract_round(asked, g["text"], g["label"], sources.noun(project, entity))
         except Exception as ex:                                # one failed call: the rest still go
             errors += 1
             print(f"  call failed ({', '.join(n.get('code') or n['id'] for n in asked)} on {entity[:8]}): {ex}", flush=True)

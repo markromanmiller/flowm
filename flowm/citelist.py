@@ -19,7 +19,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import config, openalex, store  # noqa: E402
+from . import config, openalex, papers, store  # noqa: E402
 
 CACHE = config.CACHE / "citelist"
 _lock = threading.Lock()                     # Crossref's public pool wants one request at a time
@@ -259,10 +259,10 @@ def match(cite, doi="", title="", only_cached=False):
 def mark(results, project):
     """inProject (paper id) where the project has the work; dupOf (index) where an earlier citation found it too.
     Each result needs "cite" (its text)."""
-    papers = store.project_papers(project)
-    have = store.known_openalex(project)
-    by_doi = {p["doi"].lower(): p["id"] for p in papers if p.get("doi")}
-    by_title = {_n(p["title"]): p["id"] for p in papers if len(_n(p["title"])) >= 15}
+    ps = papers.project_papers(project)
+    have = papers.known_openalex(project)
+    by_doi = {p["doi"].lower(): p["id"] for p in ps if p.get("doi")}
+    by_title = {_n(p["title"]): p["id"] for p in ps if len(_n(p["title"])) >= 15}
     first = {}
     for i, r in enumerate(results):
         c, ok = r.get("cand") or {}, r.get("status") in ("good", "check")

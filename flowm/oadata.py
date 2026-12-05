@@ -9,11 +9,11 @@ own API (one call per 100 papers).
 import datetime as dt, re, urllib.parse, urllib.request, uuid
 import xml.etree.ElementTree as ET
 
-from . import arxiv, openalex, store
+from . import arxiv, openalex, papers, store
 
 
 def fetch(project):
-    ps = store.project_papers(project)
+    ps = papers.project_papers(project)
     out = {p["id"]: {"openalex": (p.get("openalex") or [""])[0]} for p in ps}
     wids = {}
     for p in ps:
@@ -47,7 +47,7 @@ def record(project, d, recorded=None):
     pids = set(d.get("papers") or {})
     cur = {}                                      # (attribute, paper) -> its current statements
     for x in store.current():
-        if x["entity"] in pids and x["attribute"] in (store.CITATION_COUNT, store.DATE, store.ARXIV_DATE):
+        if x["entity"] in pids and x["attribute"] in (papers.CITATION_COUNT, papers.DATE, papers.ARXIV_DATE):
             cur.setdefault((x["attribute"], x["entity"]), []).append(x)
     st, n = [], 0
 
@@ -58,14 +58,14 @@ def record(project, d, recorded=None):
         st.extend((store.REPLACEMENT, x["handle"], h, "uuid") for x in cur.get((attr, pid), []))
 
     for pid, r in (d.get("papers") or {}).items():
-        cc = cur.get((store.CITATION_COUNT, pid))
+        cc = cur.get((papers.CITATION_COUNT, pid))
         if r.get("citations") is not None and (not cc or float(cc[0]["value"]) != float(r["citations"])):
-            put(store.CITATION_COUNT, pid, str(float(r["citations"])), "float")
-        pub, have = r.get("published") or "", (cur.get((store.DATE, pid)) or [{"value": ""}])[0]["value"]
+            put(papers.CITATION_COUNT, pid, str(float(r["citations"])), "float")
+        pub, have = r.get("published") or "", (cur.get((papers.DATE, pid)) or [{"value": ""}])[0]["value"]
         if pub and (not have or (len(have) == 4 and pub.startswith(have) and not pub.endswith("-01-01"))):   # YYYY-01-01: OpenAlex's placeholder
-            put(store.DATE, pid, pub, "str")
-        if r.get("arxiv") and not cur.get((store.ARXIV_DATE, pid)):
-            put(store.ARXIV_DATE, pid, r["arxiv"], "str")
+            put(papers.DATE, pid, pub, "str")
+        if r.get("arxiv") and not cur.get((papers.ARXIV_DATE, pid)):
+            put(papers.ARXIV_DATE, pid, r["arxiv"], "str")
     if st:
         store.write(store.project(project)["set"], st, "Citation counts and dates from OpenAlex and arXiv (an OpenAlex data node).",
                     recorded=recorded)

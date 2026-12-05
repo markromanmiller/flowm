@@ -7,10 +7,16 @@ to be changed by asking an agent; this file is what that agent needs. README.md 
 
 ```
 web/flow.html        the whole editor: one hand-written HTML file (CSS + JS, no build, no framework, ~2.3k lines)
-flowm/server.py      HTTP server: serves the page, keeps each project's documents, queues runs, uploads, search
+flowm/server.py      HTTP server: serves the page, keeps each project's documents, queues runs; a library's routes after its own
 flowm/execute.py     makes the calls the page planned for one round (a subprocess per round) and writes the answers
-flowm/runner.py      the model calls themselves: jev_round, extract_round, text_of, sig
-flowm/store.py       papers as Trunky statements in data/sets/*.csv; projects in data/projects/*/project.json
+flowm/runner.py      the model calls themselves: jev_round, extract_round, sig
+flowm/sources.py     an item's own texts by name, and what the item is called in a prompt: filled by libraries
+                     (config.LIBRARIES); the core reads texts only through it
+flowm/store.py       Trunky statements in data/sets/*.csv; projects (a root item and what it includes) in
+                     data/projects/*/project.json
+flowm/papers.py      the papers library, server side: paper constants and records, add_paper, cited works, a paper's
+                     texts and noun (registered in sources), its vocabulary; papers_http.py: its endpoints and jobs
+                     (search, citations, citation list, PDFs: upload, match, arXiv, GROBID; OpenAlex data)
 flowm/config.py      .env + defaults: keys, models, paths, GROBID
 flowm/openalex.py    OpenAlex client with an on-disk cache
 flowm/attrs.py       Attribute node data       flowm/cites.py      Citations node data
@@ -54,9 +60,17 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
   be asked about, and the text it reads) and writes it in `runs/request`; `server.runner()` starts `python -m
   flowm.execute --project=P --asks=...`, which groups the asks into calls, reuses stored answers, writes new ones as
   statements, and relays `@progress {...}` lines into `runs/status`; the page then plans the next round.
-- Other endpoints: `/api/projects`, `/api/settings` (GET: which keys are set; POST `{openrouter}`: save a key in `.env` and use it at once; keys never go back to the page), `/api/citers?id=W…`, POST `/api/projects/new` `{name, title, copyFrom?}`, POST `/api/attrs/of` and `/api/attr/of` (attributes and values of the items sent), GET `/api/papers`, POST `/api/embed/sim` and `/api/dendro`, `/api/cites?forward=0|1`, `/api/works?ids=`,
-  `/api/search/check|run`, POST `/api/citelist/read|match`, `/api/peer?peer=` (linked nodes), POST `/api/addpaper?id=W…`, `/api/match`,
-  `/api/upload?paper=&node=[&token=]`, `/api/queue/remove?at=`, GET `/pdf/<paper id>`.
+- Other endpoints: `/api/projects`, `/api/settings` (GET: which keys are set; POST `{openrouter}`: save a key in `.env`
+  and use it at once; keys never go back to the page), POST `/api/projects/new` `{name, title, copyFrom?}` (a new
+  project's starter nodes come from the libraries), POST `/api/attrs/of` and `/api/attr/of` (attributes and values of
+  the items sent), POST `/api/embed/sim` and `/api/dendro`, `/api/peer?peer=` (linked nodes), `/api/queue/remove?at=`.
+  The papers library's endpoints (search, citations, citation list, add a paper, PDF match/upload/arXiv, OpenAlex data,
+  GET `/pdf/<paper id>`) are listed at the top of `flowm/papers_http.py`; the server tries a library's `get`/`post`
+  for any path it doesn't serve itself.
+- **A library** (server side) is a module named in `config.LIBRARIES` (`flowm/papers.py`). It registers its items' texts,
+  default texts and noun in `flowm/sources.py`, and may define `get(h, u, project, S)` / `post(...)` (return False for a
+  path that isn't its own), `DOCS` (documents it adds), `starter_nodes(stamp)`, `VOCAB_NEW` / `VOCAB_SLOTS` (its terms,
+  written by `flowm.vocab`). The core modules (store, server, execute, runner, calls, answers) never name a paper.
 
 ## Semantics of a flow
 

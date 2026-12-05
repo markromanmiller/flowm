@@ -15,9 +15,9 @@ import argparse, csv, json, sys, uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from flowm import config, store  # noqa: E402
+from flowm import config, papers, store  # noqa: E402
 
-SKIP = {store.PDF}
+SKIP = {papers.PDF}
 
 
 def read_ids(path):

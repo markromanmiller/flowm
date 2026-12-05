@@ -62,7 +62,7 @@ def row(w):
 
 
 def paper_fields(w):
-    """A work as the fields store.add_paper takes."""
+    """A work as the fields papers.add_paper takes."""
     return {"title": (w.get("display_name") or "").rstrip("."), "abstract": abstract(w), "year": w.get("publication_year"),
             "authors": [a.get("author", {}).get("display_name", "") for a in w.get("authorships") or [] if a.get("author")],
             "venue": ((w.get("primary_location") or {}).get("source") or {}).get("display_name") or "",

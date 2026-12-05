@@ -1,4 +1,4 @@
-"""Papers and their attributes, kept as Trunky statements in data/sets/*.csv.
+"""Items and what is said about them, kept as Trunky statements in data/sets/*.csv.
 
 A statement is one CSV row: handle, attribute, entity, value, value_type (str or uuid). The handle is the statement's
 own id; attribute and entity are item ids (UUIDs); the value is text or another item's id. Attributes are items too,
@@ -9,7 +9,8 @@ The current view follows Trunky: every row, minus rows named as the entity of an
 whose theRemovalTime has passed, and rows with an empty value. To change a value, write the new statement plus
 "aReplacement of <old handle> is <new handle>".
 
-A project is a review item; its papers are the values of its anInclusion statements, in the order written.
+A project has a root item (project.json's "review"); its items are the values of the root's anInclusion statements, in the
+order written. What the items are (research papers, ...) is a library's business (flowm/papers.py).
 """
 import csv, datetime as dt, fcntl, json, threading, uuid
 from pathlib import Path
@@ -18,19 +19,7 @@ from . import config
 
 # Trunky attribute and class ids
 NAME = "acf5cebb-8d80-45ad-9a1f-a3dd48682ef6"           # theName
-AUTHOR = "b6d0e1e4-7472-47df-935d-ecdecef92345"         # anAuthor (in order)
-DATE = "d610fcca-8f7f-48bd-a14c-fa744e5de8a6"           # thePublicationDate
-VENUE = "0edf762a-9a26-4849-8002-bc071fb74d9c"          # theVenue
-DOI = "a8aecffd-c667-46e3-8f4f-ad3a642d31fe"            # theDOI
-OPENALEX = "5fab6903-91fa-46a3-8322-6f7ec954f4bb"       # theOpenAlexID
-ABSTRACT = "8da56a78-03af-4a22-b119-e052f686e3fb"       # theAbstract
-CITED = "db8bbae7-7691-4746-b170-565341f3698a"          # aCitedWork (a work this paper cites: its item, else its OpenAlex ID)
-INCLUSION = "a320ff74-4942-4de1-9fe9-876803331d26"      # anInclusion (review -> paper)
-PDF = "8df284b1-73e5-4c52-ba1a-8c556c2554d8"            # thePDFLocation
-FULLTEXT_LOC = "070e17fe-4ec7-4895-8e70-20dcfd644fe0"   # theFullTextLocation (GROBID text on disk)
-ARXIV = "958c4f11-e733-4e1a-b245-022895c98a20"          # theArXivID
-CITATION_COUNT = "fb99c9e3-4076-48d1-b549-dc636cffe7ad"   # theCitationCount (OpenAlex's, as of its statement's recorded time)
-ARXIV_DATE = "7dfb3205-b8f0-4d51-a228-587180615dc3"       # theArXivFirstVersionDate
+INCLUSION = "a320ff74-4942-4de1-9fe9-876803331d26"      # anInclusion (a project's root -> one of its items)
 COMPONENT = "90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a"      # aComponent (an item's kind)
 NOTE = "29a25e0e-3f32-4787-965e-3ecc917d6fef"           # aNote
 REPLACEMENT = "8f9dc95b-c4d3-4500-9a6c-9ddc63cdecf9"    # aReplacement (old handle -> new handle)
@@ -38,7 +27,6 @@ ERRATUM = "1c260a46-c907-4efc-adb2-9345aebd9500"        # anErratum
 REMOVAL = "7ede6e59-945b-4a85-94d8-cce67bf154cc"        # theRemovalTime
 PROVENANCE = "d9496c5d-6e55-43ca-84bf-72d565c33419"     # theProvenance (statement -> ProvenanceInfo item)
 RECORDED = "a1e6a161-773d-4011-aaa6-13869931f59f"       # theRecordedTime
-RESEARCH_PAPER = "efe2d554-61f9-4931-9514-7a3bc2bc0d17"  # class: ResearchPaper
 PROVENANCE_INFO = "622966de-0519-4a9b-a2d5-95a99850ba42"  # class: ProvenanceInfo
 NIL = "00000000-0000-0000-0000-000000000000"
 COLUMNS = ["handle", "attribute", "entity", "value", "value_type"]
@@ -163,33 +151,19 @@ def values(entity_ids=None):
     return out
 
 
-def _oa(v):
-    return v.strip().rstrip("/").rsplit("/", 1)[-1]
-
-
-def paper_ids(review):
+def included(root):
+    """The root's items (its anInclusion values), in the order written, each once."""
     seen = []
     for r in current():
-        if r["entity"] == review and r["attribute"] == INCLUSION and r["value"] not in seen:
+        if r["entity"] == root and r["attribute"] == INCLUSION and r["value"] not in seen:
             seen.append(r["value"])
     return seen
 
 
-def papers(review):
-    """The review's papers, in inclusion order: [{id, title, abstract, who, year, venue, doi, openalex, arxiv}]."""
-    ids = paper_ids(review)
-    vals = values(ids)
-    out = []
-    for i in ids:
-        v = vals.get(i, {})
-        au = v.get(AUTHOR, [])
-        who = (au[0].split()[-1] + (" et al." if len(au) > 2 else f" & {au[1].split()[-1]}" if len(au) == 2 else "")) if au else ""
-        date = (v.get(DATE) or [""])[0]
-        out.append({"id": i, "title": (v.get(NAME) or [""])[0], "abstract": (v.get(ABSTRACT) or [""])[0], "who": who,
-                    "year": int(date[:4]) if date[:4].isdigit() else None, "venue": (v.get(VENUE) or [""])[0],
-                    "doi": (v.get(DOI) or [""])[0], "openalex": [_oa(x) for x in v.get(OPENALEX, [])],
-                    "arxiv": (v.get(ARXIV) or [""])[0]})
-    return out
+def project_items(name):
+    """A project's items, in order."""
+    p = project(name)
+    return included(p["review"]) if p else []
 
 
 def write(set_name, statements, note, recorded=None):
@@ -228,55 +202,12 @@ def write(set_name, statements, note, recorded=None):
     return handles
 
 
-def add_paper(review, set_name, p, note):
-    """A new ResearchPaper item with title, authors, date, venue, DOI, OpenAlex ID and abstract, included in the review.
-    p: {title, authors: [...], year, venue, doi, openalex, abstract}. Returns the new item id."""
-    pid = str(uuid.uuid4())
-    st = [(COMPONENT, pid, RESEARCH_PAPER, "uuid"), (NAME, pid, p["title"], "str")]
-    st += [(AUTHOR, pid, a, "str") for a in p.get("authors") or []]
-    for attr, k in ((DATE, "year"), (VENUE, "venue"), (DOI, "doi"), (OPENALEX, "openalex"), (ABSTRACT, "abstract")):
-        if p.get(k):
-            st.append((attr, pid, str(p[k]), "str"))
-    st.append((INCLUSION, review, pid, "uuid"))
-    write(set_name, st, note)
-    if p.get("openalex"):
-        cited_to_items({_oa(p["openalex"]): pid})
-    return pid
-
-
 def replace_value(set_name, attr, entity, value, value_type, note):
     """Write `attr of entity is value`, replacing every current statement of attr about entity (nil ones too)."""
     h = str(uuid.uuid4())
     old = [r["handle"] for r in current(nil=True) if r["attribute"] == attr and r["entity"] == entity]
     write(set_name, [(h, attr, entity, value, value_type)] + [(REPLACEMENT, o, h, "uuid") for o in old], note)
     return h
-
-
-def oa_items():
-    """{OpenAlex ID (short): the item that has it} across the store (the first, where two items share one)."""
-    out = {}
-    for r in current():
-        if r["attribute"] == OPENALEX:
-            out.setdefault(_oa(r["value"]), r["entity"])
-    return out
-
-
-def cited_value(w, items):
-    """An aCitedWork value for OpenAlex work w: (its item, "uuid") when it is one, else (w, "str")."""
-    return (items[w], "uuid") if w in items else (w, "str")
-
-
-def cited_to_items(found):
-    """found: {OpenAlex ID: item}. Every aCitedWork still naming one of those works by its OpenAlex ID now names the item:
-    a new statement in the same set, the old one replaced (so readers that follow replacements see only the item)."""
-    by_set = {}
-    for r in current():
-        if r["attribute"] == CITED and r["value_type"] == "str" and _oa(r["value"]) in found:
-            h = str(uuid.uuid4())
-            by_set.setdefault(r["set"], []).extend([(h, CITED, r["entity"], found[_oa(r["value"])], "uuid"), (REPLACEMENT, r["handle"], h, "uuid")])
-    for s, st in by_set.items():
-        write(s, st, "FlowM: cited works that are now items in the store (aCitedWork names the item, not its OpenAlex ID).")
-    return sum(len(st) // 2 for st in by_set.values())
 
 
 # ---------------- projects ----------------
@@ -294,7 +225,7 @@ NAME_OK = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,47}")
 
 
 def new_project(name, title):
-    """A new, empty project: data/projects/<name>/project.json with a fresh review item; its papers and FlowM's writes
+    """A new, empty project: data/projects/<name>/project.json with a fresh root item; what it includes and FlowM's writes
     go in sets/<name>.csv. Raises ValueError with a message for the person if the name is unusable or taken."""
     if not NAME_OK.fullmatch(name or ""):
         raise ValueError("Use lowercase letters, digits and dashes (up to 48), starting with a letter or digit.")
@@ -316,13 +247,3 @@ def default_project():
     if config.DEFAULT_PROJECT and any(p["name"] == config.DEFAULT_PROJECT for p in ps):
         return config.DEFAULT_PROJECT
     return ps[0]["name"] if ps else None
-
-
-def project_papers(name):
-    p = project(name)
-    return papers(p["review"]) if p else []
-
-
-def known_openalex(name):
-    """{OpenAlex ID: paper id} for a project's papers."""
-    return {w: p["id"] for p in project_papers(name) for w in p["openalex"]}

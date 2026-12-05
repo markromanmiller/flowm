@@ -10,7 +10,7 @@ itself are copied with Trunky's ids. Every UUID FlowM's code hardcodes is listed
 """
 import re, sys
 
-from . import config, store
+from . import config, sources, store
 
 SET = "flowm-vocabulary.csv"
 INTENT = "9ca34038-1a65-4ede-88c5-1492ab4bc249"            # theIntention
@@ -46,10 +46,6 @@ THE_INPUT_DIGEST = "d528eaa5-6d23-4d80-844c-b83b18872288"
 FLOWM_NODE = "f69b4321-0364-4ae4-b81a-5b6b8fa4d794"       # FlowMNode
 LINK_ADDED = "98280d16-f047-438a-8f45-c073777f9f8c"       # Added (a Link's: from nothing)
 LINK_DELETED = "ab14daa5-b5f8-43a6-9d59-f47d5546f430"     # Deleted (a Link's: to nothing)
-FULLTEXT_LOC = store.FULLTEXT_LOC                          # theFullTextLocation
-ARXIV = store.ARXIV                                        # theArXivID
-CITATION_COUNT = store.CITATION_COUNT                      # theCitationCount
-ARXIV_DATE = store.ARXIV_DATE                              # theArXivFirstVersionDate
 
 NEW = [   # (id, name, intention)
     (FLOWM_SHEET_COMPONENT, "FlowMSheetComponent",
@@ -78,19 +74,6 @@ NEW = [   # (id, name, intention)
     (LINK_DELETED, "Deleted",
      "Used with a FlowM Link node's attribute: `{attr} of {item} is Deleted` says the old item became nothing among the "
      "new items it was matched against."),
-    (FULLTEXT_LOC, "theFullTextLocation",
-     "Where the plain text of this item's full text is kept, as a path under FlowM's data folder (e.g. "
-     "fulltext/0123abcd.txt): the text GROBID extracted from its PDF. The text is too large to keep as a statement; "
-     "this is the bridge to it. Written when a conversion succeeds; present means the full text is on file."),
-    (ARXIV, "theArXivID",
-     "This work's arXiv identifier (e.g. 2301.01234), without a version and without \"arXiv:\", found from its DOI or "
-     "its OpenAlex record."),
-    (CITATION_COUNT, "theCitationCount",
-     "How many works cite this one, as OpenAlex counted them (cited_by_count) when it was fetched: the statement's "
-     "recorded time. The count changes, so a newer fetch that differs replaces the older statement; the chain of "
-     "replacements is the count's history."),
-    (ARXIV_DATE, "theArXivFirstVersionDate",
-     "The day version 1 of this work appeared on arXiv (YYYY-MM-DD), from arXiv's own API."),
     (FLOWM_CODE, "FlowM's code",
      "FlowM's source code (flowm/*.py, web/flow.html, tools/). Every UUID it hardcodes is listed as aReferencedUUID of "
      "this item, so a data steward can find where an item is used."),
@@ -101,8 +84,6 @@ SLOTS = [   # (component, slot kind, attribute): by id, never by name (names cha
     (JEV_CHOICE_CALL_CHOICE, SLOT_REQ, store.NAME), (JEV_CHOICE_CALL_CHOICE, SLOT_OPT, OPTION_CRITERION),
     (JEV_NOUL_CALL, SLOT_REQ, INSTRUCTIONS), (JEV_NOUL_CALL, SLOT_REQ, TRUE_CRIT), (JEV_NOUL_CALL, SLOT_REQ, FALSE_CRIT),
     (JEV_NOUL_CALL, SLOT_REQ, MODEL), (JEV_NOUL_CALL, SLOT_REQ, INPUT_TEXT),
-    (store.RESEARCH_PAPER, SLOT_OPT, FULLTEXT_LOC), (store.RESEARCH_PAPER, SLOT_OPT, ARXIV),
-    (store.RESEARCH_PAPER, SLOT_OPT, CITATION_COUNT), (store.RESEARCH_PAPER, SLOT_OPT, ARXIV_DATE),
 ]
 COMPONENTS = [(JEV_CHOICE_CALL, FLOWM_QUESTION)]   # aComponent of x is y
 COPIED = [   # Trunky's own terms, copied with Trunky's ids (the intention as Trunky has it, or widened where noted)
@@ -162,10 +143,13 @@ def plan():
     has = lambda a, e, v=None: any(r["attribute"] == a and r["entity"] == e and (v is None or r["value"] == v) for r in rows)
     cur = lambda a, e: next((r for r in rows if r["attribute"] == a and r["entity"] == e), None)
     out, said = [], []
-    for i, n, t in NEW + COPIED:
+    libs = sources.load()                         # each library's own terms and slots (VOCAB_NEW, VOCAB_SLOTS)
+    lib_new = [t for lib in libs for t in getattr(lib, "VOCAB_NEW", ())]
+    lib_slots = [t for lib in libs for t in getattr(lib, "VOCAB_SLOTS", ())]
+    for i, n, t in NEW + COPIED + lib_new:
         if not has(store.NAME, i):
             out += [(store.NAME, i, n, "str"), (INTENT, i, t, "str")]; said.append(f"term {n}")
-    for c, kind, a in SLOTS:
+    for c, kind, a in SLOTS + lib_slots:
         if not has(kind, c, a):
             out.append((kind, c, a, "uuid")); said.append(f"slot {c[:8]} -> {a[:8]}")
     for x, y in COMPONENTS:

@@ -268,7 +268,7 @@ def main():
         sys.exit("That's the live data folder. Run this on a copy.")
     os.environ["FLOWM_DATA"] = str(data)
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from flowm import config, store, vocab
+    from flowm import config, papers, store, vocab
     store.config = config
     if a.cmd == "check":
         return check(a, store, vocab)
@@ -308,13 +308,13 @@ def main():
                 continue
             inner = man.get("data", man) if isinstance(man, dict) else {}
             ft = [x["id"] for x in fl.get("nodes", []) if x["kind"] == "fulltext" or (x["kind"] == "manual" and x.get("answerKind") == "full text")]
-            have = {r["entity"] for r in store.current(nil=True) if r["attribute"] == store.FULLTEXT_LOC}
+            have = {r["entity"] for r in store.current(nil=True) if r["attribute"] == papers.FULLTEXT_LOC}
             for nid in ft:
                 for pid, ans in (inner.get(nid) or {}).items():
                     if ans.get("value") == "cannot" and pid not in have:
                         n += 1; have.add(pid)
                         if a.write:
-                            store.write(pr["set"], [(store.FULLTEXT_LOC, pid, store.NIL, "uuid")],
+                            store.write(pr["set"], [(papers.FULLTEXT_LOC, pid, store.NIL, "uuid")],
                                         f"Can't get its full text (said by {ans.get('by') or 'someone'} at {nid}; moved from manual/answers).",
                                         recorded=ans.get("at"))
                 if nid in inner:
@@ -330,27 +330,27 @@ def main():
         n = {"pdf": 0, "fulltext": 0, "arxiv": 0}
         for pr in store.projects():
             vals = {}
-            ps = store.project_papers(pr["name"])
+            ps = papers.project_papers(pr["name"])
             vals = store.values([p["id"] for p in ps])
             st = []
             for p in ps:
                 v = vals.get(p["id"], {})
                 pdf = config.PDFS / f"{p['id']}.pdf"
-                if pdf.exists() and not v.get(store.PDF):
-                    st.append((store.PDF, p["id"], f"pdfs/{pdf.name}", "str")); n["pdf"] += 1; v[store.PDF] = [1]
-                if fulltext.has(p["id"]) and not v.get(store.FULLTEXT_LOC):
-                    st.append((store.FULLTEXT_LOC, p["id"], str(fulltext.path(p["id"]).relative_to(config.DATA)), "str")); n["fulltext"] += 1
-                    v[store.FULLTEXT_LOC] = [1]
-                aid = not v.get(store.ARXIV) and arxiv.arxiv_id(p)
+                if pdf.exists() and not v.get(papers.PDF):
+                    st.append((papers.PDF, p["id"], f"pdfs/{pdf.name}", "str")); n["pdf"] += 1; v[papers.PDF] = [1]
+                if fulltext.has(p["id"]) and not v.get(papers.FULLTEXT_LOC):
+                    st.append((papers.FULLTEXT_LOC, p["id"], str(fulltext.path(p["id"]).relative_to(config.DATA)), "str")); n["fulltext"] += 1
+                    v[papers.FULLTEXT_LOC] = [1]
+                aid = not v.get(papers.ARXIV) and arxiv.arxiv_id(p)
                 if aid:
-                    st.append((store.ARXIV, p["id"], aid, "str")); n["arxiv"] += 1; v[store.ARXIV] = [aid]
+                    st.append((papers.ARXIV, p["id"], aid, "str")); n["arxiv"] += 1; v[papers.ARXIV] = [aid]
             if st and a.write:
                 store.write(pr["set"], st, "FlowM: files and arXiv IDs already on hand, as statements (tools/migrate.py paper-files).")
         print(f"to write: {n}" + ("" if a.write else " (nothing written; --write to write)"))
         return
     if a.cmd == "cited-items":
-        items = store.oa_items()
-        n = store.cited_to_items(items) if a.write else sum(1 for r in store.current() if r["attribute"] == store.CITED and r["value_type"] == "str" and store._oa(r["value"]) in items)
+        items = papers.oa_items()
+        n = papers.cited_to_items(items) if a.write else sum(1 for r in store.current() if r["attribute"] == papers.CITED and r["value_type"] == "str" and papers._oa(r["value"]) in items)
         print(f"aCitedWork naming an item by its OpenAlex ID: {n}" + ("" if a.write else " (nothing written; --write to write)"))
         return
     if a.cmd == "link-ends":
@@ -801,7 +801,7 @@ def check(a, store, vocab):
         strip = lambda a: {**keep(a), **({"items": {i: keep(x) for i, x in a["items"].items()}} if "items" in a else {}),
                            **({"cells": {c: v for c, v in a["cells"].items() if str(v or "").strip() and c in col_ids.get(nid, ())}} if "cells" in a else {})}
         col_ids = {n["id"]: {c["id"] for c in n.get("columns") or []} for n in nodes.values()}
-        mine = {x["id"] for x in store.project_papers(p["name"])}
+        mine = {x["id"] for x in papers.project_papers(p["name"])}
         proj = answers.project(flow, man, rows, papers=mine)
         pdiff = 0
         for nid in [i for i in man if (nodes.get(i) or {}).get("terms")]:

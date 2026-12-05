@@ -13,7 +13,7 @@ import argparse, concurrent.futures as cf, datetime as dt, json, sys, urllib.req
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from flowm import config, store  # noqa: E402
+from flowm import config, papers, store  # noqa: E402
 
 
 def ask(spec, p):
@@ -47,7 +47,7 @@ def main():
     labels = {pid: x["value"] for pid, x in (m.get(a.node) or {}).items() if x.get("value")}
     if not labels:
         raise SystemExit(f"no answers at node {a.node} in project {a.project}")
-    papers = store.project_papers(a.project)
+    papers = papers.project_papers(a.project)
     num = {p["id"]: i + 1 for i, p in enumerate(papers)}
     missing = sorted(set(labels.values()) - {o["name"] for o in spec["options"]})
     if missing:

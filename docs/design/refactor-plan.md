@@ -507,6 +507,14 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   `migrate.py oadata` writes each doc as statements dated by its fetch and patches `oaAt` in through additions
   (test data: 1 doc, 99 statements; the card is the same).
 
+- **The core Python is paper-free (done, 8d):** paper constants and records, `add_paper` and the cited-work rules
+  moved from `store.py` to `flowm/papers.py`; the library's endpoints and jobs (search, citations, citation list, PDFs,
+  arXiv, GROBID, OpenAlex data) to `flowm/papers_http.py`, which the server calls for any path it doesn't serve. The
+  core reads an item's texts through `flowm/sources.py` (`read`, `noun`, `default_text`), filled by the libraries in
+  `config.LIBRARIES`; prompts take their noun from it (papers: word for word as before, checked by capturing the
+  request). `calls.py`'s own-text input kind is `"own"`; `answers.project` takes `included`; `/api/peer` no longer
+  lists papers; new projects' starter nodes and the library's vocabulary come from the library.
+
 **What stays outside Trunky** (Mark, 2026-12-05): only (a) state that changes a lot and whose history isn't wanted
 (board card positions, layout, transient status like "converting"; may be tracked later), and (b) single very large
 blobs (PDFs, embeddings, GROBID text) kept elsewhere behind a bridge statement (`thePDFLocation`, a full-text location).

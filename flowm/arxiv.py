@@ -15,7 +15,7 @@ _lock, _last = threading.Lock(), [0.0]
 
 
 def arxiv_id(paper):
-    """The arXiv ID of a paper as store.papers gives it ({doi, openalex: [W…]}), or None. Never calls OpenAlex."""
+    """The arXiv ID of a paper as papers.papers gives it ({doi, openalex: [W…]}), or None. Never calls OpenAlex."""
     m = IN_DOI.search(paper.get("doi") or "")
     if m:
         return m.group(1)

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""The model calls FlowM makes, and the text a question reads from a paper. The page plans each run and
-flowm/execute.py asks what it lists, through these:
+"""The model calls FlowM makes. The page plans each run and flowm/execute.py asks what it lists, through these:
 
   - jev_round: one Jev call for every Jev question (noul, choice) that reads the same text about the same item; Jev
     bills the text once and output is free.
   - extract_round: one extraction call for every extraction question that reads the same text, answered in a strict
     JSON shape with verbatim passages, each scored against the text (flowm/quotes.py).
-  - text_of: a paper's title + abstract, or its full text (data/fulltext/), else the title + abstract.
+The texts themselves come from flowm/sources.py (a library's readers) or from the page.
 
 ASKED_WITH and sig() are the signature runs/latest stored with each answer before answers were statements
 (tools/migrate.py reads them). Models: each question node's own Model field; an empty one uses this FlowM's default
@@ -17,13 +16,15 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import config, fulltext  # noqa: E402
+from . import config, sources  # noqa: E402
 from . import quotes as Q  # noqa: E402  fuzzy matcher for quoted passages
 
-RULE = ("Each passage must be one continuous stretch of the paper's text, copied exactly, character for character, with "
-        "no paraphrasing and no \"...\". If the support comes from several places in the paper, give each place as its own "
-        "item in the list; never join separate stretches into one string. At most three passages per answer, each at most "
-        "two sentences.")
+def rule(short):
+    """How to quote, in the words of what is being read (short: "paper" for a research paper)."""
+    return (f"Each passage must be one continuous stretch of the {short}'s text, copied exactly, character for character, with "
+            f"no paraphrasing and no \"...\". If the support comes from several places in the {short}, give each place as its own "
+            "item in the list; never join separate stretches into one string. At most three passages per answer, each at most "
+            "two sentences.")
 
 
 def post(url, body):
@@ -31,14 +32,6 @@ def post(url, body):
                                  headers={"Authorization": f"Bearer {config.openrouter_key()}", "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=300) as r:
         return json.load(r)
-
-
-def text_of(p, which):
-    ab = f"Title: {p['title']}\n\nAbstract: {p['abstract']}"
-    if which == "title + abstract":
-        return ab, "title + abstract"
-    f = fulltext.path(p["id"])
-    return (f.read_text(), "full text") if f.exists() else (ab, "title + abstract (no full text)")
 
 
 def jev_round(nodes, state, used):        # nodes: all asked with one model (groups are split by model)
@@ -83,7 +76,8 @@ def answer_schema(nodes):
     return obj(props)
 
 
-def extract_round(nodes, text, used):
+def extract_round(nodes, text, used, noun=("item", "item")):
+    """One extraction call. noun: what the text is about, (noun, short), from flowm/sources.py."""
     lines = []
     for n in nodes:
         def field_desc(f):
@@ -97,9 +91,9 @@ def extract_round(nodes, text, used):
                  "".join(field_desc(f) for f in n.get("itemFields", []) if f.get("name")) +
                  "}, ...]}") if n.get("multi") else '{"answer": <text>, "quotes": [<passage>, ...]}'
         lines.append(f'{n["id"]}: {n.get("question") or n.get("title")}\n   reply shape: {shape}')
-    what = "research paper" if not used.startswith("concatenated") else "set of earlier answers about a research paper"
-    prompt = (f"Below is a {what}. Answer each question from it only, in plain descriptive sentences; if it does not say, "
-              "answer \"not stated\" with no passages. Support each answer with passages from it. " + RULE +
+    what = noun[0] if not used.startswith("concatenated") else "set of earlier answers about " + sources.article(noun[0])
+    prompt = (f"Below is {sources.article(what)}. Answer each question from it only, in plain descriptive sentences; if it does not say, "
+              "answer \"not stated\" with no passages. Support each answer with passages from it. " + rule(noun[1]) +
               " Reply with one JSON object whose keys are the question ids.\n\nQUESTIONS:\n" + "\n".join(lines) +
               "\n\nTEXT:\n" + text)
     data, spent, err = None, 0.0, None

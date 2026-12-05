@@ -15,7 +15,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import config, store  # noqa: E402
+from . import config, papers, store  # noqa: E402
 
 GROBID = config.GROBID_URL
 
@@ -121,7 +121,7 @@ def match(pdf, ps):
             "candidates": top, "sure": sure}
 
 if __name__ == "__main__":
-    ps = store.project_papers(store.default_project())
+    ps = papers.project_papers(store.default_project())
     for a in sys.argv[1:]:
         m = match(a, ps)
         print(f"{a}  sure={m['sure']}  text={m['pages']}  GROBID title={m['grobid'].get('title')!r}")

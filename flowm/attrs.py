@@ -1,4 +1,4 @@
-"""The Attribute node's data: the attributes things have in the store, and their values. Things are the project's papers,
+"""The Attribute node's data: the attributes things have in the store, and their values. Things are the project's items,
 or, when the node is wired from a multi-answer extraction, that extraction's items (each its own entity in the store)."""
 from . import store
 
@@ -43,7 +43,7 @@ def listing(values, with_ids=False):
 
 
 def of_items(ids):
-    """The Attribute node's view of the items on its input wire (any items: papers, parts, rows): [{id, name, papers,
+    """The Attribute node's view of the items on its input wire (any items: included items, parts, rows): [{id, name, count,
     items?}] most-covered first, "items" marking an attribute whose values are items."""
     rows = list(store.current())
     values = values_of(ids, rows, items=True)

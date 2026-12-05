@@ -6,25 +6,25 @@ component, quote policy and item fields. The node lists every call it has had (a
 (theCurrentCall) and the one whose answers it shows (theLastRunCall). Calls are made when answers go through: a run
 with text no call of the node has had makes a new call, and text an earlier call had reuses that call.
 
-Answers use the call as the attribute: "<call> of <paper> is <answer text>", or, for a many-answer extraction,
-"<call> of <paper> is <item>" for each item, the item carrying its fields, theAnswerText and its supporting quotes
-(VerbatimFromPaper items with theQuoteMatchScore). Asking the same call of a paper again ends its earlier answers there
+Answers use the call as the attribute: "<call> of <item> is <answer text>", or, for a many-answer extraction,
+"<call> of <item> is <part>" for each part, which carries its fields, theAnswerText and its supporting quotes
+(VerbatimFromPaper items with theQuoteMatchScore). Asking the same call of an item again ends its earlier answers there
 (theRemovalTime); a new call leaves the old call's answers in place.
 """
 import hashlib
 import datetime as dt, uuid
 
-from . import config, store, vocab
+from . import config, sources, store, vocab
 
 VOCAB = "flowm-vocabulary.csv"
 MINTED = {   # FlowM's own terms that this module mints in the vocabulary set the first time it needs them
     "aFieldOption": "Placed on an anItemField statement (by its handle): one option the field's value must be, by name. "
                     "Its criterion sits on this statement as theOptionCriterion.",
     "theOptionCriterion": "Placed on an aFieldOption statement (by its handle): what counts as that option, verbatim.",
-    "FlowMPair": "An ordered pair of two different papers, made by a FlowM Pairs node: theFirst, then theNext. The same two "
-                 "papers the other way round are another pair.",
-    "theFirst": "Placed on a FlowMPair: the pair's first paper.",
-    "theNext": "Placed on a FlowMPair: the pair's second paper (the one after theFirst).",
+    "FlowMPair": "An ordered pair of two items, made by a FlowM Join (pairs): theFirst, then theNext. The same two items "
+                 "the other way round are another pair.",
+    "theFirst": "Placed on a FlowMPair: the pair's first item (any item: a paper, a Sheet's row, a part of something).",
+    "theNext": "Placed on a FlowMPair: the pair's second item (the one after theFirst).",
 }
 u = lambda: str(uuid.uuid4())
 utc_now = lambda: dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
@@ -89,7 +89,7 @@ def shared(rows, component, same):
 
 
 def source_of(nodes, edges, n):
-    """What a question reads (runner.py source_of; askInput() in flow.html): ("paper", input), ("concat", id),
+    """What a question reads (askInput() in flow.html): ("own", text name or "attr:<id>"), ("concat", id),
     ("fill", id), ("attr", id), ("attritems", id), ("items" | "olditems", extraction id). edges: with route points
     collapsed (routes.through) and inactive nodes' edges dropped."""
     ins = [(e, nodes[e["from"]]) for e in edges if e["to"] == n["id"] and e["from"] in nodes]
@@ -118,15 +118,15 @@ def source_of(nodes, edges, n):
     mm = next((m["id"] for e, m in ins if jev and m["kind"] == "match" and match_src(m["id"])), None)
     if mm:
         return ("items", match_src(mm))
-    return ("paper", n.get("input") or ("full text" if n["kind"] == "extract" else "title + abstract"))
+    return ("own", n.get("input") or sources.default_text("extract" if n["kind"] == "extract" else "jev"))   # one of the item's own texts
 
 
 def input_desc(src, nodes, project):
-    """A call's theInputText: what its question reads. The same in every project where the text is (a paper's text, an
+    """A call's theInputText: what its question reads. The same in every project where the text is (an item's own text, an
     attribute, each answer of an extraction); tied to the node that builds it where the text depends on the flow (a
     Concatenate or Fill node), so two projects never share a call that reads different text. inputDesc() in flow.html."""
-    kind, key = src   # ("paper", "attr:<id>"): an attribute picked on the card, read as an Attribute node wired in would be
-    return {"paper": lambda: f"the attribute {key[5:]}" if str(key).startswith("attr:") else key, "attr": lambda: f"the attribute {nodes[key].get('attribute')}",
+    kind, key = src   # ("own", "attr:<id>"): an attribute picked on the card, read as an Attribute node wired in would be
+    return {"own": lambda: f"the attribute {key[5:]}" if str(key).startswith("attr:") else key, "attr": lambda: f"the attribute {nodes[key].get('attribute')}",
             "attritems": lambda: f"the attribute {nodes[key].get('attribute')} of each answer", "items": lambda: "each answer",
             "olditems": lambda: "each old answer", "concat": lambda: f"concatenated at {project}/{key}",
             "fill": lambda: f"filled in at {project}/{key}"}[kind]()
@@ -278,7 +278,7 @@ def digest_of(text):
 
 
 def record(project, n, call, pid, answer, recorded=None, note=None, digest=None):
-    """Write one paper's fresh answer to the call. Returns the new item ids, in the answer's order (many-answer), or [].
+    """Write one item's fresh answer to the call. Returns the new item ids, in the answer's order (many-answer), or [].
     recorded, note: when it was asked and what to say, if not now (moving earlier answers in). digest: of the text read."""
     rows, by_ent, ids = _index()
     st = [(store.REMOVAL, r["handle"], recorded or utc_now(), "str") for r in store.current(nil=True) if r["attribute"] == call and r["entity"] == pid]
@@ -321,7 +321,7 @@ def record(project, n, call, pid, answer, recorded=None, note=None, digest=None)
             st.append((h, call, pid, text, "str"))
             quotes(h, answer.get("quotes"))
     if st:
-        store.write(store.project(project)["set"], digested(st, call, pid, digest), note or f"FlowM: {n.get('code') or n['id']}'s answer for one paper.", recorded=recorded)
+        store.write(store.project(project)["set"], digested(st, call, pid, digest), note or f"FlowM: {n.get('code') or n['id']}'s answer for one item.", recorded=recorded)
     return made
 
 
@@ -399,7 +399,7 @@ def jev_call_for(project, n, want=None, note=None):
 
 
 def record_jev(project, n, call, answers, recorded=None, note=None, digests=None):
-    """Write Jev answers to one call, one write for all: answers [(item, answer)], the item a paper, a part or a pair.
+    """Write Jev answers to one call, one write for all: answers [(item, answer)], the item an included item, a part or a pair.
     Noul: `<call> of <item> is <probability>`; choice: each option's probability under its JevChoiceCallChoice, and
     `<call> of <item> is <best option>`. Asking the same call of an item again ends its earlier answers there.
     digests: {item: digest of the text read}."""
@@ -426,7 +426,7 @@ def record_jev(project, n, call, answers, recorded=None, note=None, digests=None
 
 
 def pair_ids(project, pairs):
-    """The FlowMPair item for each (first, next) of papers, in order: the one already in the sets, or a new one written
+    """The FlowMPair item for each (first, next) of items, in order: the one already in the sets, or a new one written
     to the project's set. A pair is the same item in every project."""
     rows, by_ent, ids = _index()
     comp, first, nxt = (_term(x, ids, "") for x in ("FlowMPair", "theFirst", "theNext"))
@@ -443,5 +443,5 @@ def pair_ids(project, pairs):
             st += [(store.COMPONENT, m, comp, "uuid"), (first, m, f, "uuid"), (nxt, m, x, "uuid")]
         out.append(have[(f, x)])
     if st:
-        store.write(store.project(project)["set"], st, f"FlowM: {len(st) // 3} new pair{'s' if len(st) > 3 else ''} of papers.")
+        store.write(store.project(project)["set"], st, f"FlowM: {len(st) // 3} new pair{'s' if len(st) > 3 else ''} of items.")
     return out

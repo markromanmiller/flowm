@@ -1,7 +1,7 @@
 """FlowM settings: one .env file at the repo root (see .env.example), overridable by real environment variables.
 
 Everything else has a default. Paths are under the data directory (FLOWM_DATA, default ./data):
-    data/sets/*.csv                Trunky-format statement sets: papers, their attributes, citations, PDF locations
+    data/sets/*.csv                Trunky-format statement sets: items, what is said about them, answers
     data/projects/<name>/          one project (a review): project.json, docs/ (flow, answers, results), history/
     data/fulltext/<id8>.txt        full text of a paper, from its PDF (GROBID)
     data/pdfs/<paper id>.pdf       uploaded PDFs
@@ -66,6 +66,7 @@ PROJECTS = DATA / "projects"
 FULLTEXT = DATA / "fulltext"
 PDFS = DATA / "pdfs"
 CACHE = DATA / "cache"
+LIBRARIES = ("papers",)        # modules that add kinds of item (flowm/sources.py load()): texts, nouns, routes, docs
 WEB = ROOT / "web"
 
 HOST = get("FLOWM_HOST", "127.0.0.1")

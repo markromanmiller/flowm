@@ -13,7 +13,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import openalex, store  # noqa: E402
+from . import openalex, papers, store  # noqa: E402
 
 
 def _words(s):
@@ -118,27 +118,27 @@ def add(project, wid, where="an OpenAlex Search node"):
     {id, reused, abstract: bool, refs: count}."""
     pr = store.project(project)
     for r in store.current():              # already an item (another project has it): include that one, no copy
-        if r["attribute"] == store.OPENALEX and openalex.short(r["value"]) == wid:
+        if r["attribute"] == papers.OPENALEX and openalex.short(r["value"]) == wid:
             pid = r["entity"]
             store.write(pr["set"], [(store.INCLUSION, pr["review"], pid, "uuid")],
                         f"Added from {where} ({wid}); already an item in the store.")
             v = store.values([pid]).get(pid, {})
-            return {"id": pid, "reused": True, "abstract": bool(v.get(store.ABSTRACT)), "refs": len(set(v.get(store.CITED, [])))}
+            return {"id": pid, "reused": True, "abstract": bool(v.get(papers.ABSTRACT)), "refs": len(set(v.get(papers.CITED, [])))}
     w = openalex.get(f"works/{wid}")
     f = openalex.paper_fields(w)
-    pid = store.add_paper(pr["review"], pr["set"], f, f"Added from {where} ({wid}).")
+    pid = papers.add_paper(pr["review"], pr["set"], f, f"Added from {where} ({wid}).")
     from . import arxiv
     aid = arxiv.arxiv_id({"doi": f.get("doi"), "openalex": [wid]})     # from the record just fetched (cached)
     if aid:
-        store.write(pr["set"], [(store.ARXIV, pid, aid, "str")], f"arXiv ID from OpenAlex ({wid}).")
+        store.write(pr["set"], [(papers.ARXIV, pid, aid, "str")], f"arXiv ID from OpenAlex ({wid}).")
     refs = list(dict.fromkeys(openalex.short(x) for x in w.get("referenced_works") or []))
     if refs:                               # its references, from the same record (as tools/fetch_openalex.py writes them)
-        items = store.oa_items()             # a reference that is already an item is written as that item
-        store.write(pr["set"], [(store.CITED, pid, *store.cited_value(x, items)) for x in refs], f"References from OpenAlex ({wid}).")
+        items = papers.oa_items()             # a reference that is already an item is written as that item
+        store.write(pr["set"], [(papers.CITED, pid, *papers.cited_value(x, items)) for x in refs], f"References from OpenAlex ({wid}).")
     return {"id": pid, "reused": False, "abstract": bool(f.get("abstract")), "refs": len(refs)}
 
 
 if __name__ == "__main__":
-    ps = store.project_papers(sys.argv[2] if len(sys.argv) > 2 else store.default_project())
+    ps = papers.project_papers(sys.argv[2] if len(sys.argv) > 2 else store.default_project())
     r = check(sys.argv[1], ps)
     print(r.get("error") or f"hits {len(r['hit'])}/{len(ps)}; misses: " + "; ".join(p["title"][:50] for p in ps if p["id"] in r["miss"]))

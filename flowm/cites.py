@@ -5,7 +5,7 @@ References to the project's own papers (by any of their OpenAlex IDs) are left o
 review. W4285719527 is left out everywhere: it has no record but millions of works "cite" it (a catch-all for
 references OpenAlex couldn't resolve, seen 2026-11).
 """
-from . import openalex, store
+from . import openalex, papers, store
 
 SINKS = {"W4285719527"}
 
@@ -13,17 +13,17 @@ SINKS = {"W4285719527"}
 def load(project, forward=True):
     """{"refs": {paper: [W…]}, "citedBy": {paper: [W…]}, "info": {W: {item, name, oa}}, "missing": [papers with no
     references on file], "noOpenAlex": [papers with no OpenAlex ID]}."""
-    ps = store.project_papers(project)
+    ps = papers.project_papers(project)
     ids = {p["id"] for p in ps}
     own = {w for p in ps for w in p["openalex"]}
-    by_oa = store.oa_items()                     # OpenAlex ID -> an item in the store that has it (any project)
+    by_oa = papers.oa_items()                     # OpenAlex ID -> an item in the store that has it (any project)
     oa_of = {}
     for w, item in by_oa.items():
         oa_of.setdefault(item, w)
     names = store.names()
     raw = {}
     for r in store.current():                    # aCitedWork: the cited work's item, or (not an item yet) its OpenAlex ID
-        if r["attribute"] == store.CITED and r["entity"] in ids:
+        if r["attribute"] == papers.CITED and r["entity"] in ids:
             if r["value_type"] == "uuid":
                 if r["value"] in ids:
                     continue                     # one of this project's papers
