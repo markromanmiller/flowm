@@ -446,6 +446,12 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   flowm/answers.py read either. `tools/migrate.py link-ends --write` rewrites the old ones (ismar: 7) with
   replacements; on a copy, ismar's answers check stays 152 same. Checked on a copy of paug-meta: a Link from W2's rows
   to W3's, one link and one Deleted, both stored and read back. Only the "all together" grouping is exercised there.
+- **Step 7a, 7b: the papers library's menu and code.** The Add menu and the menu a dragged wire opens list the 21 core
+  kinds, then a "Papers library" heading with its 6 (Papers, OpenAlex search, Citation list, Citations, Full text,
+  OpenAlex data); Link joins the wire menu, where it was missing. Everything that knows about papers moved, unchanged,
+  into one section of flow.html ("Papers library", before "adding"): the paper list (`loadPapers`, `sourceIds`,
+  `paperNum`, `paperTitle`, `libType`), adding a work, the Papers card, OpenAlex data, Citations, OpenAlex search,
+  Citation list and Full text upload. Snapshot: same.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:

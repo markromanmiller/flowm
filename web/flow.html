@@ -573,6 +573,7 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 .menu { position: absolute; z-index: 20; min-width: 190px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
   box-shadow: 0 8px 24px rgba(0,0,0,.25); padding: 5px; display: grid; gap: 2px; }
 .menu .mh { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 8px 2px; }
+.menu .mh.sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 6px; }
 .menu button { text-align: left; border: 0; background: transparent; padding: 7px 9px; border-radius: 6px; display: flex; gap: 8px; align-items: center; }
 .menu button:hover, .menu button:focus-visible { background: var(--chip); }
 .menu .sw { flex: 0 0 auto; }
@@ -592,9 +593,11 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
         <div class="findres" id="findRes"></div></div>
       <div class="sec"><span>Add a node</span><div class="grid2">
         <button id="addNoul" title="A model answers about each item: yes/no, a choice, or an extraction (pick on the card)">Ask</button><button hidden id="addChoice">Jev choice</button>
-        <button hidden id="addExtract">Extraction</button><button id="addConcat" title="A text for each item: the answers wired in one after another, or a template ({N3}, {title}, {first.title}…)">StringFormat</button><button id="addSketch" title="A placeholder: title and free notes, no call">Note</button><button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addItems" title="Every item of one component in the store: pairs, coded measures…">Items by component</button><button id="addItem" title="One item from the store, by name or UUID">Single item</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the papers that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Recode</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Calculate</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addMatch" title="Link an extraction's old results to its current items, paper by paper: which old item became which, and what was added or deleted">Link</button><button id="addEmbed" title="A vector for each text reaching it (e.g. each abstract), and the cosine similarity of every pair">Embed</button><button id="addDendro" title="A tree of what an Embed node compared: hierarchical clustering, with a choice of linkage">Dendrogram</button><button id="addOadata" title="Each paper's citation count and publication dates, from OpenAlex and arXiv">OpenAlex data</button><button id="addPlot" title="A scatter or line plot of values wired in: pick what goes on x, y and color">Plot</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
+        <button hidden id="addExtract">Extraction</button><button id="addConcat" title="A text for each item: the answers wired in one after another, or a template ({N3}, {title}, {first.title}…)">StringFormat</button><button id="addSketch" title="A placeholder: title and free notes, no call">Note</button><button id="addItems" title="Every item of one component in the store: pairs, coded measures…">Items by component</button><button id="addItem" title="One item from the store, by name or UUID">Single item</button><button id="addManual" title="A question for you: each paper that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the papers that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Recode</button><button id="addRank" title="Orders all papers by the product of the probabilities wired in">Calculate</button><button id="addAttr" title="One attribute of each paper from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addMatch" title="Link an extraction's old results to its current items, paper by paper: which old item became which, and what was added or deleted">Link</button><button id="addEmbed" title="A vector for each text reaching it (e.g. each abstract), and the cosine similarity of every pair">Embed</button><button id="addDendro" title="A tree of what an Embed node compared: hierarchical clustering, with a choice of linkage">Dendrogram</button><button id="addPlot" title="A scatter or line plot of values wired in: pick what goes on x, y and color">Plot</button><button id="addCluster" title="A table: papers sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
         <button id="addAnd" title="The items in every input (and) or in any input (or): pick on the card">Set</button><button hidden id="addJoin" title="Passes when any arrow into it fires">Or</button><button id="addFollow" title="Rows of a Sheet → the rows one of their reference columns points at">Follow</button><button id="addSet" title="Two sets of rows: minus, in both, in either">Set (rows)</button><button id="addJoinRows" title="Pairs of items: every pair of one set, or of two sets, or only those whose attributes agree">Join</button><button id="addFilter" title="Passes or fails each paper by a value wired in: an attribute is one of…, a number is at least…">Filter</button><button id="addLimit" title="Passes only the first N papers or items: by a value wired in, or a seeded shuffle">Limit</button><button id="addRoute" title="A point to bend a wire around: it carries whatever its one wire in carries. Right-click a wire to put one there">Route point</button></div>
         <span style="text-transform:none;letter-spacing:0;font:12px var(--sans)">Or double-tap empty canvas, or drag from a port to empty canvas.</span></div>
+      <div class="sec"><span>Papers library</span><div class="grid2">
+        <button id="addSource" title="Where the papers come from; holds the paper picker">Papers</button><button id="addSearch" title="A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add">OpenAlex search</button><button id="addCitelist" title="Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added">Citation list</button><button id="addCites" title="The works the papers reaching it cite most, outside this review (references in the store)">Citations</button><button id="addFulltext" title="Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had">Full text</button><button id="addOadata" title="Each paper's citation count and publication dates, from OpenAlex and arXiv">OpenAlex data</button></div></div>
       <div class="sec"><span>View</span><div class="grid2"><button id="toggleInactive" title="Inactive nodes are not run; show them to edit or reactivate">Show inactive</button></div></div>
       <div class="sec"><span>Edit</span><div class="grid2"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div></div>
       <div class="sec" id="saveSec" hidden><span>Project</span><select class="savepick" id="savePick" aria-label="Switch to another project" hidden></select>
@@ -1365,39 +1368,6 @@ function limitBody(n) {
   return h + `</div>`;
 }
 GATE_NOTE.limit = "Passes only the first N of what reaches it: papers, or items when an extraction's answers come in. With an order wired in (pick it above), it sorts by that value (numbers as numbers, anything else as text); without one, a seeded shuffle: the same seed always keeps the same ones.";
-// ---------------- OpenAlex data node: citation counts and dates (flowm/oadata.py), fetched when you ask ----------------
-GATE_NOTE.oadata = "Each paper's citation count (OpenAlex), publication date (OpenAlex: often the venue's date for a preprint later published) and the day it first appeared on arXiv. Fetched when you press Get, about $0.001 per 50 papers; counts change, so it says when. Wire its ports into a Plot or a Sheet.";
-const OA_FIELDS = [["citations", "citations"], ["published", "published"], ["arxiv", "first on arXiv"]];
-const oaDoc = {}, oaAsked = {}, oaBusy = {};
-function oaLoad(n) {
-  if (oaAsked[n.id]) return; oaAsked[n.id] = true;
-  fetch("/api/oadata?node=" + encodeURIComponent(n.id) + "&project=" + encodeURIComponent(SAVE_CUR)).then(r => r.ok ? r.json() : null)
-    .then(d => { oaDoc[n.id] = d || { papers: null }; if (!busy) render(); }).catch(() => {});
-}
-async function oaFetchNow(n) {
-  oaBusy[n.id] = true; render(); setStatus("Asking OpenAlex and arXiv…");
-  try {
-    const r = await fetch("/api/oadata/fetch?node=" + encodeURIComponent(n.id), { method: "POST" }), j = await r.json().catch(() => ({}));
-    if (r.ok) { oaDoc[n.id] = j; setStatus("Citation counts and dates fetched"); } else setStatus("Fetch failed: " + (j.error || r.status), true);
-  } catch (e) { setStatus("Couldn't reach the server", true); }
-  oaBusy[n.id] = false; render();
-}
-function oaValue(n, pid, port) {     // one paper's value on one port, or null
-  oaLoad(n); const d = oaDoc[n.id], r = d && d.papers && d.papers[pid]; if (!r) return null;
-  const v = r[String(port || "").replace(/^oa:/, "")]; return v === undefined || v === "" ? null : v;
-}
-function oadataBody(n) {
-  oaLoad(n);
-  const ro = canWrite ? "" : " disabled", d = oaDoc[n.id], ps = ((PAPERS || [])).filter(p => reachedFor(p.id).has(n.id));
-  let h = `<div class="od"><div class="pl-ctl"><button class="run" data-oafetch${ro}${oaBusy[n.id] ? " disabled" : ""}>${oaBusy[n.id] ? "Fetching…" : d && d.papers ? "↻ Fetch again" : "Get from OpenAlex"}</button>
-    <span class="muted">${d && d.at ? `as of ${esc(new Date(d.at).toLocaleString())}` : "not fetched yet"}</span></div>`;
-  if (!d || !d.papers) return h + `</div>`;
-  const all = (PAPERS || []), num = pid => all.findIndex(p => p.id === pid) + 1;
-  const rows = ps.map(p => ({ p, r: d.papers[p.id] || {} })).sort((a, b) => (b.r.citations ?? -1) - (a.r.citations ?? -1));
-  h += `<div class="muted">${nPapers(ps.length)}, most cited first</div><table><tr><th></th><th>cited</th><th>published</th><th>on arXiv</th><th>title</th></tr>${rows.slice(0, 12).map(({ p, r }) =>
-    `<tr><td>P${num(p.id)}</td><td>${r.citations ?? "–"}</td><td>${esc(r.published || "–")}</td><td>${esc(r.arxiv || "–")}</td><td class="t" title="${esc(p.title)}">${esc(p.title)}</td></tr>`).join("")}</table>${rows.length > 12 ? `<div class="muted">and ${rows.length - 12} more</div>` : ""}`;
-  return h + `</div>`;
-}
 // ---------------- Plot node: a made-to-order chart of values wired in (x, y, color), drawn as SVG ----------------
 GATE_NOTE.plot = "Plots the papers reaching it. Every value wired in (citations, a date, an answer, a Sheet column…) is a variable: pick which goes on x, y and color. Numbers, dates and categories each get their own kind of axis. No call.";
 function plotVars(n) {        // the wires coming in, each a variable
@@ -1900,14 +1870,6 @@ function portTest(e, src, res, pick) {
 // Read again when the store changes (its version), after a run, and after the page writes.
 let stmts = null;                // {version, set, rows: [[handle, attribute, entity, value, value_type, set]], byEntity, byAttr: Map}
 let stmtsLoading = null;
-let papersLoading = null;
-function loadPapers() {           // the project's papers (the papers library: the store, and which files each has)
-  if (!window.LOCAL_MODE) return Promise.resolve();
-  if (papersLoading) return papersLoading;
-  return papersLoading = fetch("/api/papers", { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status))
-    .then(ps => { if (JSON.stringify(ps) !== JSON.stringify(PAPERS)) { PAPERS = ps; remerge(); if (flow && !busy) render(); } })
-    .catch(() => { PAPERS = PAPERS || []; }).then(() => { papersLoading = null; });
-}
 function loadStatements() {       // resolves once the page has the store's current statements
   if (!window.LOCAL_MODE) return Promise.resolve();
   if (stmtsLoading) return stmtsLoading;
@@ -2096,7 +2058,6 @@ function pairIdOf(a, b) {        // the FlowMPair item of (a, b) if one exists, 
 // Pairs and Fill, worked out here (step 6e): every ordered pair of the papers reaching a Pairs node, none with itself;
 // a Fill node's template filled in for each, from the store (as the server's runner did, so the texts and their
 // digests are the same). Nothing is written: a pair gets its item when an answer about it is.
-const paperTitle = id => (((PAPERS || [])).find(p => p.id === id) || {}).title || "";
 let namedMemo = null;
 function attrByName(k) {         // store.names() then {name.lower(): item}: an item's first name; for a shared name, the last item
   if (!namedMemo || namedMemo.v !== stmts) { const first = new Map(); for (const r of stmtsUnder(TID.name)) if (!first.has(r[2])) first.set(r[2], String(r[3]));
@@ -2630,9 +2591,6 @@ function linkFrom(id) {          // the old items a Link node joined to this cur
 }
 let narrowTo = null;   // narrowTo: a run on some items sends only them from the source that has them (askRound)
 const narrowed = ids => !narrowTo || !ids.some(id => narrowTo.has(id)) ? ids : ids.filter(id => narrowTo.has(id));   // a source without them sends all
-function sourceIds(n) {          // what the Papers node sends: the project's papers (only the run's, while one is narrowed)
-  return narrowed(((PAPERS || [])).map(p => p.id));
-}
 // ---------------- Sets: what each wire carries (docs/design/edge-grammar.md) ----------------
 // Worked out once for the whole flow, set by set, and kept until the next render, change or new answers (setsStale).
 // A set is {ids, type, rows}: the items' ids, the type they share (wireType), and whether they came in as a Sheet's or
@@ -2772,11 +2730,6 @@ const limitKeep = n => sets().limitOf(n);     // {grain, items (in order), keep:
 // ---------------- Items on cards (step 6e) ----------------
 // A card lists the items on its input set, each with its own answer (ansOf), and the items asked about ahead that
 // didn't reach it, shown inactive. A gate lists what came in and marks what passed. Nothing lists "every paper".
-let numMemo = null;
-function paperNum(id) {          // P1, P2…: the paper's place in the project
-  if (!numMemo || numMemo.papers !== (PAPERS)) numMemo = { papers: PAPERS, m: new Map(((PAPERS || [])).map((p, i) => [p.id, i + 1])) };
-  return numMemo.m.get(id) || 0;
-}
 function knownIds() {            // every item on any wire or node of the flow, and the project's papers
   const S = sets(); if (S.known && S.done) return S.known;
   const k = new Set(((PAPERS || [])).map(p => p.id));
@@ -3006,14 +2959,6 @@ const T_ITEM = tC("Item");
 const compType = c => (x => tC(x && x !== "item" ? x : "Item"))(c && compName(c));
 const sheetType = S => compType(S && S.terms && S.terms.component);    // a Sheet's rows: items of the component it minted
 function itemComps(id) { return stmtValues(id, TID.component).map(compName).filter(x => x && x !== "item"); }   // what the store says it is
-let libMemo = null;
-function libType() {              // the papers' component (ResearchPaper), as their aComponent statements say; Item until read
-  const ps = PAPERS || [], k = ((stmts && stmts.version) || "") + ":" + ps.length + ":" + (ps.length ? ps[0].id : "");
-  if (libMemo && libMemo.k === k) return libMemo.t;
-  const cs = new Map(); ps.forEach(p => itemComps(p.id).forEach(c => cs.set(c, (cs.get(c) || 0) + 1)));
-  const top = [...cs.entries()].sort((a, b) => b[1] - a[1])[0];
-  libMemo = { k, t: tC(top ? top[0] : "Item") }; return libMemo.t;
-}
 function wireType(e) {          // what one unit on this wire is
   const src = nodeById(e.from);
   if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return wireType(w); }
@@ -3232,36 +3177,10 @@ function focusHtml(n) {
   }
   return `<div class="focus ${f.c}">${esc(f.t)}</div>`;
 }
-const pdfHref = u => String(u || "");        // uploaded PDFs are served by the server at /pdf/<paper id>
-async function addWork(wid, via, show) {   // "+ add": the paper, then the works citing it; says what it found
-  show("Getting the paper from OpenAlex…");
-  const x = await fetch("/api/addpaper?id=" + encodeURIComponent(wid) + (via ? "&via=" + via : ""), { method: "POST" }), d = await x.json();
-  if (x.status === 409) return { already: true };
-  if (!x.ok) throw new Error(d.error || x.status);
-  show("Looking up works that cite it…");
-  let citers = null; try { const c = await fetch("/api/citers?id=" + encodeURIComponent(wid)); if (c.ok) citers = (await c.json()).count; } catch (e) {}
-  const f = d.found || {}, bits = [f.abstract ? "abstract ✓" : "no abstract on OpenAlex", f.refs ? `${f.refs} references` : "no references on OpenAlex",
-    citers == null ? "citing works not checked" : citers ? `cited by ${citers}` : "not cited yet"];
-  setStatus(`Added P${d.number}: ${d.paper.title.slice(0, 60)}${f.reused ? " (already in another project: that item)" : ""} · ${bits.join(" · ")}`);
-  return { ...d, citers };
-}
 const nPapers = k => k + (k === 1 ? " paper" : " papers");
 function grainName(g, k) {     // a grain as words, for k of it: "paper"/"papers", "call"/"calls", HumanSubjectsDataSource → "Human Subjects Data Sources"
   const s = g === "call" || g === "item" || g === "row" ? g : String(g).replace(/([a-z0-9])([A-Z])/g, "$1 $2");
   return k === 1 || /s$/.test(s) ? s : s + "s";
-}
-const paperLinks = p => { const d = (p.doi || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""), w = (p.openalex || "").replace(/^https?:\/\/openalex\.org\//, "");
-  return [w ? `<a href="https://openalex.org/${esc(w)}" target="_blank" rel="noopener" title="This work's record on OpenAlex: authors, venue, references, citing works">OpenAlex ↗</a>` : "",
-    d ? `<a href="https://doi.org/${esc(d)}" target="_blank" rel="noopener" title="The publisher's page, by DOI">Publisher ↗</a>` : "",
-    p.arxiv ? `<a href="https://arxiv.org/abs/${esc(p.arxiv)}" target="_blank" rel="noopener" title="This paper on arXiv">arXiv ↗</a>` : ""].filter(Boolean).join(" · "); };
-const pdfLink = (p, label) => `<a class="pdfl" href="${esc(pdfHref(p.pdf))}" target="_blank" rel="noopener" title="The uploaded PDF">${label || "PDF ↗"}</a>`;
-function sourceBody(n) {
-  const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
-  const opts = `<option value="">All papers (${papers.length})</option>` + papers.map(p => `<option value="${p.id}"${p.id === focusItem ? " selected" : ""}>${esc(itemTag(p.id, null))} · ${esc(p.id.slice(0, 8))} · ${esc(p.title)}</option>`).join("");
-  const cur = papers.find(p => p.id === focusItem);
-  return `<label class="src-pick"><span>Selected</span><select data-src="pick">${opts}</select></label>
-    <div class="src-row"><span class="muted">${cur ? (cur.fullText ? "full text" : "abstract only") : "results for all papers; tap a wire's viewer to see each one"}</span>${cur && cur.pdf ? pdfLink(cur, "Open PDF ↗") : ""}<span class="sp"></span>
-    <button class="run" data-act="runAll"${ro}>${runLabel(null, "▶ Run flow")}</button></div>`;
 }
 let runSeen;                                    // the run state last seen: say in the status line when a run ends, and how
 function announceRun(st) {
@@ -3460,289 +3379,6 @@ function clusterBody(n) {
   const body = F.length ? fk.map(f => `<div class="xfacet"><div class="xft">${F.map((d, i) => `${nodeName(nodeById(d.id))} = <b>${esc(f.split(SEP)[i])}</b>`).join(" · ")} <span class="muted">(${papers.filter(p => keyOf(p.id, F) === f).length})</span></div>${table(f)}</div>`).join("") : table("");
   const ok = clusterOpen[n.id] && clusterOpen[n.id].split("\u00a7"), open = ok && papers.filter(p => keyOf(p.id, F) === ok[0] && keyOf(p.id, R) === ok[1] && keyOf(p.id, C) === ok[2]);
   return `<div class="xc">${cfg}${body}${open ? `<div class="alist">${open.map(p => `<div><b>${esc(nums[p.id])}</b> ${esc(p.title)}</div>`).join("") || "None."}</div>` : ""}</div>`;
-}
-// ---------------- Citations node: the works most cited by the papers reaching it, outside this review ----------------
-// References come from the store (aCitedWork statements, written by tools/fetch_openalex.py); references to the
-// project's own papers are left out on the server. Titles: the store's name, else OpenAlex (cached on the server).
-GATE_NOTE.cites = "Lists the works most linked to the papers reaching it (all papers when nothing is wired in) that aren't in this review: backward, the works they cite (references in the store, from tools/fetch_openalex.py); forward, the works citing them (OpenAlex); or both, counting each link. Tap a work for its papers; + add puts it into this project. No call.";
-const citeDataBy = {}, citeAsked = {}, citeAdded = {}, citeUpd = {}, citeRej = {}, citeRejDraft = {}; const workInfo = {}, workAsked = new Set(), citesOpen = {};
-function loadCites(fw) {                   // fw: also the works citing these papers (OpenAlex; one call per 200)
-  papersFresh(); if (citeAsked[fw]) return; citeAsked[fw] = true;
-  fetch("/api/cites?forward=" + fw).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { citeDataBy[fw] = d; }, () => { citeDataBy[fw] = { refs: {}, info: {}, missing: [], failed: true }; }).then(() => { delete citeUpd[fw]; if (!busy) render(); });
-}
-function askWorks(keys) {
-  const need = keys.filter(k => /^W\d+$/.test(k) && !workAsked.has(k)); if (!need.length) return;
-  need.forEach(k => workAsked.add(k));
-  fetch("/api/works?ids=" + need.join(",")).then(r => r.ok ? r.json() : {}).then(w => { Object.assign(workInfo, w); need.forEach(k => { if (!workInfo[k]) workInfo[k] = { gone: true }; }); if (!busy) render(); }).catch(() => {});
-}
-GATE_NOTE.citelist = "Paste text with references in it (a reference list, notes, an email). Read citations asks the extraction model (about $0.001) to split it into papers; each paper's stretch of your text gets a color. Find papers looks each one up in Crossref (the whole citation) and OpenAlex, free; the candidate whose real title, authors, year, venue and DOI best agree with the citation is shown, its agreeing fields in the same color, with a confidence. Marked: already in this project, a repeat, or check (a likely match to look at). + add puts a work into this project. Not run with the flow.";
-const clRead = {}, clRes = {}, clBusy = {}, clAdded = {}, clEdit = {};      // text -> reading; cite -> match; node id -> progress
-const clHue = i => (i * 137.508 + 200) % 360, clCol = (i, a) => `hsl(${clHue(i).toFixed(0)} 70% 55% / ${a})`;
-const clKind = r => !r || r.status === "pending" ? 0 : r.inProject ? 4 : r.dupOf != null ? 5 : r.status === "good" ? 1 : r.status === "check" ? 2 : 3;
-function clCites(n) {
-  const t = n.text || "", rd = clRead[t];
-  return rd && rd.papers ? rd.papers.map(p => ({ cite: p.span ? t.slice(p.span[0], p.span[1]) : p.title, doi: p.doi, title: p.title })) : [];
-}
-function clPost(url, body) {
-  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-    .then(x => x.json().then(d => { if (!x.ok) throw new Error(d.error || x.status); return d; }));
-}
-function clMatch(n, cached) {
-  const cs = clCites(n), todo = cs.filter(c => !clRes[c.cite] || (!cached && clRes[c.cite].status === "pending")), size = cached ? 25 : 4;
-  let chain = Promise.resolve();
-  for (let i = 0; i < todo.length; i += size) chain = chain.then(() => {
-    if (!cached && clBusy[n.id] && clBusy[n.id].stop) return;
-    return clPost("/api/citelist/match", { cites: todo.slice(i, i + size), cached }).then(d => {
-      d.results.forEach(r => { clRes[r.cite] = r; }); if (!cached && clBusy[n.id]) clBusy[n.id].done = Math.min(todo.length, i + size); if (!busy) render(); });
-  });
-  return chain.then(() => {                                   // in-project and repeat marks span the whole list: ask once more, from the cache
-    if (!cached) return clPost("/api/citelist/match", { cites: cs.slice(0, 25), cached: true }).then(d => d.results.forEach(r => { clRes[r.cite] = r; }));
-  });
-}
-function clHighlight(n) {                                     // the pasted text, each paper's stretch in its color
-  const t = n.text || "", ps = (clRead[t] || {}).papers || [];
-  let h = "", at = 0;
-  ps.forEach((p, i) => { if (!p.span || p.span[0] < at) return;
-    h += esc(t.slice(at, p.span[0])) + `<mark style="--c:${clCol(i, .26)};--b:${clCol(i, .9)}" data-bi="${i}"><sup>${i + 1}</sup>${esc(t.slice(p.span[0], p.span[1]))}</mark>`; at = p.span[1]; });
-  return h + esc(t.slice(at));
-}
-function citelistBody(n) {
-  const ro = canWrite ? "" : " disabled", t = n.text || "", rd = clRead[t], papers = (PAPERS || []), b = clBusy[n.id];
-  const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
-  if (t.trim() && rd === undefined) {                         // already read? (cached on the server; no call)
-    clRead[t] = null;
-    clPost("/api/citelist/read", { text: t, cached: true }).then(d => { clRead[t] = d.papers ? d : false; if (d.papers) return clMatch(n, true); })
-      .then(() => { if (!busy) render(); }).catch(() => { delete clRead[t]; });
-  }
-  const read = rd && rd.papers, editing = !read || clEdit[n.id];
-  const ps = read ? rd.papers : [], cs = clCites(n), rs = cs.map(c => clRes[c.cite]);
-  const c = k => rs.filter(r => clKind(r) === k).length, left = read ? c(0) : 0, filt = n.show || "all";
-  const addable = [...new Set(rs.filter(r => clKind(r) === 1 && r.openalex && !clAdded[r.openalex]).map(r => r.openalex))];
-  const hit = (v, txt) => v == null ? esc(txt) : `<span class="${v >= 0.85 ? "hit" : v >= 0.6 ? "part" : "miss"}">${esc(txt)}</span>`;
-  const row = i => { const p = ps[i], r = rs[i], k = clKind(r), cand = r && r.cand, f = (r && r.fields) || {}, done = r && r.openalex && clAdded[r.openalex];
-    const tag = k === 0 ? `<span class="ltag">not looked up</span>` : k === 4 ? `<span class="ltag" title="Already in this project">P${num[r.inProject] || "?"}</span>`
-      : k === 5 ? `<span class="ltag" title="The same work as citation ${r.dupOf + 1}">= ${r.dupOf + 1}</span>` : k === 3 ? `<span class="ltag">no match</span>`
-      : !r.openalex ? `<span class="ltag" title="Found in Crossref, but OpenAlex doesn't have it, so it can't be added yet">not in OpenAlex</span>` : done ? `<span class="ltag">added</span>`
-      : `${k === 2 ? `<span class="ltag chk" title="Some fields don't agree with the citation: check it">check</span> ` : ""}<button class="mini" data-badd="${esc(r.openalex)}"${ro} title="Add this work to this project's papers">+ add</button>`;
-    const au = cand ? cand.authors.slice(0, 6).map(a => hit(cand.authors.length && f.authorsFound ? (f.authorsFound.includes(a.last) ? 1 : 0) : null, a.last)).join(", ") + (cand.authors.length > 6 ? " et al." : "") : "";
-    return `<div class="brow" data-row="${i}" style="--c:${clCol(i, .26)};--b:${clCol(i, .9)}"><span class="bn">${i + 1}</span>
-      <span class="bt">${p.note ? `<span class="ltag">${esc(p.note)}</span> ` : ""}${esc(p.title || (p.span ? t.slice(p.span[0], p.span[1]) : ""))}${p.span ? "" : ` <span class="warn" title="The model's words for this paper weren't found in the text">(not located)</span>`}</span><span class="bx">${tag}</span>
-      ${cand && k !== 3 ? `<span class="bw"><a href="${r.openalex ? "https://openalex.org/" + esc(r.openalex) : "https://doi.org/" + esc(cand.doi)}" target="_blank" rel="noopener">${hit(f.title, cand.title)}</a>
-        <span class="bm">${au}${cand.year ? " · " + hit(f.year, String(cand.year)) : ""}${cand.venue ? " · " + hit(f.venue, cand.venue) : ""}${cand.doi ? " · " + hit(f.doi, cand.doi) : ""} · <b title="How well this record's title, authors, year and venue agree with the citation">${Math.round(r.conf * 100)}%</b> <span class="muted">${esc(cand.source)}</span></span></span>`
-        : k === 3 && cand ? `<span class="bw muted">Closest: ${esc(cand.title)} (${Math.round((r.conf || 0) * 100)}%)</span>` : ""}</div>`; };
-  const shown = ps.map((_, i) => i).filter(i => { const k = clKind(rs[i]); return filt === "all" || (filt === "new" ? k === 1 || k === 2 : filt === "check" ? k === 2 : filt === "none" ? k === 3 : k >= 4); });
-  return `<div class="qc">${editing ? `<textarea data-k="text" spellcheck="false" placeholder="Paste text with references in it: a reference list, notes, an email…"${ro}>${esc(t)}</textarea>`
-      : `<div class="bhl" title="Each paper's text in its color">${clHighlight(n)}</div>`}
-    <div class="qbar">${read ? `<button class="mini" data-bedit${ro}>${editing ? "Done editing" : "Edit text"}</button>` : ""}<span class="sp"></span>
-      <button class="mini${read ? "" : " primary"}" data-bread${ro}${t.trim() && !read && !(b && b.reading) ? "" : " disabled"} title="Ask the extraction model to split the text into papers (about $0.001)">${b && b.reading ? "Reading…" : read ? `Read: ${ps.length} papers` : "Read citations"}</button>
-      ${read ? `<button class="mini primary" data-brun${ro}${left && !b ? "" : " disabled"} title="Look each paper up in Crossref and OpenAlex (free)">${b && b.of ? `Looking up ${b.done || 0} of ${b.of}…` : left ? `Find papers (${left})` : "All looked up"}</button>${b && b.of ? `<button class="mini" data-bstop>Stop</button>` : ""}` : ""}</div>
-    ${b && b.error ? `<div class="warn">${esc(b.error)}</div>` : ""}
-    ${read ? `<div class="qchk">${nPapers(ps.length)}${rd.cost ? ` <span class="muted">(read for $${rd.cost.toFixed(4)})</span>` : ""} · ${c(1)} found · ${c(2)} to check · ${c(3)} no match · ${c(4)} in this project · ${c(5)} repeats${left ? ` · <b>${left}</b> not looked up yet` : ""}</div>
-    <div class="qbar"><label>Show <select data-bshow>${[["all", "all"], ["new", "new matches"], ["check", "to check"], ["none", "no match"], ["have", "in project or repeats"]].map(([v, l]) => `<option value="${v}"${v === filt ? " selected" : ""}>${l}</option>`).join("")}</select></label><span class="sp"></span>
-      ${addable.length ? `<button class="mini" data-baddall${ro} title="Add every new match marked found (not the ones marked check)">Add ${addable.length} found</button>` : ""}</div>
-    <div class="bl">${shown.map(row).join("")}</div>` : ""}</div>`;
-}
-function citesBody(n) {
-  const fw = (n.direction || "backward") === "backward" ? 0 : 1; loadCites(fw); const citeData = citeDataBy[fw];
-  const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
-  if (!citeData) return `<div class="lc muted">Reading references${fw ? " and citing works (OpenAlex)" : ""}…</div>`;
-  if (citeData.failed) return `<div class="lc warn">Couldn't read the references.</div>`;
-  const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
-  const ps = papers.filter(p => reachedFor(p.id).has(n.id)), dir = n.direction || "backward";
-  const back = {}, fwd = {};          // work -> papers it is cited by / papers it cites
-  if (dir !== "forward") ps.forEach(p => (citeData.refs[p.id] || []).forEach(k => (back[k] = back[k] || []).push(p.id)));
-  if (dir !== "backward") ps.forEach(p => ((citeData.citedBy || {})[p.id] || []).forEach(k => (fwd[k] = fwd[k] || []).push(p.id)));
-  const rej = n.rejected || {}, keys = [...new Set([...Object.keys(back), ...Object.keys(fwd)])].filter(k => !rej[k]), links = k => (back[k] || []).length + (fwd[k] || []).length;
-  const top = +(n.topN || 10), rows = keys.sort((a, b) => links(b) - links(a) || ((workInfo[b] || {}).citedBy || 0) - ((workInfo[a] || {}).citedBy || 0)).slice(0, top).map(k => [k, [...new Set([...(back[k] || []), ...(fwd[k] || [])])]]);
-  askWorks([...rows.map(r => r[0]), ...Object.keys(rej)]);
-  const miss = new Set(dir === "backward" ? citeData.missing || [] : dir === "forward" ? citeData.noOpenAlex || [] : (citeData.missing || []).filter(x => (citeData.noOpenAlex || []).includes(x)));
-  const noRefs = ps.filter(p => miss.has(p.id)), onlyIn = dir === "backward" ? ps.filter(p => !miss.has(p.id) && !(citeData.refs[p.id] || []).length) : [];
-  return `<div class="lc"><div class="lhead">From <b>${ps.length}</b> paper${ps.length === 1 ? "" : "s"}${noRefs.length ? ` <span class="muted">(${noRefs.map(p => "P" + num[p.id]).join(", ")} ${noRefs.length === 1 ? "has" : "have"} ${dir === "forward" ? "no OpenAlex ID" : dir === "both" ? "neither" : "no references on file"})</span>` : ""}${onlyIn.length ? ` <span class="muted">(${onlyIn.map(p => "P" + num[p.id]).join(", ")} cite${onlyIn.length === 1 ? "s" : ""} only papers in this review)</span>` : ""} · ${keys.length} works ${dir === "backward" ? "cited" : dir === "forward" ? "citing them" : "linked"} outside this review${citeUpd[fw] ? ` <span class="muted">· updating for the new paper…</span>` : ""}
-    <span class="sp"></span><select data-ldir${ro} title="Backward: works these papers cite. Forward: works that cite these papers. Both: either, counting each link">${[["backward", "← works they cite"], ["forward", "→ works citing them"], ["both", "↔ both"]].map(([v, l]) => `<option value="${v}"${v === dir ? " selected" : ""}>${l}</option>`).join("")}</select><label>Show <select data-ltop${ro}>${[10, 20, 50].map(x => `<option${x === top ? " selected" : ""}>${x}</option>`).join("")}</select></label></div>
-    <ol class="lrows">${rows.map(([k, pids]) => { const w = workInfo[k] || {}, i = citeData.info[k] || {}, open = citesOpen[n.id] === k;
-      const title = w.title || i.name || (w.gone ? "OpenAlex no longer has this record" : k.startsWith("W") ? "…" : k.slice(0, 8));
-      return `<li class="${open ? "on" : ""}"><button class="lrow" data-lw="${esc(k)}"><span class="lnum" title="${dir === "both" ? `cited by ${(back[k] || []).length}, cites ${(fwd[k] || []).length}` : ""}">${dir === "both" ? links(k) : pids.length}</span><span class="lt">${esc(title)}${w.year || w.authors ? ` <span class="muted">${esc([w.authors, w.year].filter(Boolean).join(", "))}</span>` : ""}${i.item ? ` <span class="ltag" title="Already an item in the store">in store</span>` : ""}</span>${dir === "both" ? `<span class="muted ldir">${(back[k] || []).length}← ${(fwd[k] || []).length}→</span>` : ""}</button>${k.startsWith("W") ? (citeAdded[k] ? `<span class="ltag ladd">added</span>` : `<button class="mini ladd" data-ladd="${esc(k)}"${ro} title="Add this work to this project's papers${i.item ? " (it is already an item in the store: that item joins this project)" : ""}">+ add</button>`) : ""}${citeAdded[k] ? "" : `<button class="mini ladd" data-lrej="${esc(k)}"${ro} title="Reject: not for this review. It leaves the list; you can give a reason">reject</button>`}
-        ${citeRej[n.id] === k ? `<div class="lrej"><input type="text" data-lrejwhy placeholder="Reason (optional)" value="${esc(citeRejDraft[n.id] || "")}" aria-label="Reason for rejecting (optional)"${ro}><button class="mini primary" data-lrejok${ro}>Reject</button><button class="mini" data-lrejno>Cancel</button></div>` : ""}
-        ${open ? `<div class="lwho">${(back[k] || []).length ? `Cited by ${back[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${(back[k] || []).length && (fwd[k] || []).length ? " · " : ""}${(fwd[k] || []).length ? `Cites ${fwd[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${k.startsWith("W") ? ` · <a href="https://openalex.org/${esc(k)}" target="_blank" rel="noopener">OpenAlex ↗</a>` : ""}</div>` : ""}</li>`; }).join("")}</ol>
-    ${Object.keys(rej).length ? `<details class="lrejd"><summary>Rejected · ${Object.keys(rej).length}</summary><ul class="lrows">${Object.entries(rej).map(([k, r]) => `<li><span class="lt">${esc((workInfo[k] || {}).title || r.title || k)}${r.reason ? ` <span class="muted">· ${esc(r.reason)}</span>` : ""}</span><button class="mini ladd" data-lunrej="${esc(k)}"${ro} title="Put it back on the list">Undo</button></li>`).join("")}</ul></details>` : ""}</div>`;
-}
-GATE_NOTE.search = "A title-and-abstract query (words, \"phrases\", AND, OR, NOT, brackets). As you type it is checked against this project's papers (an approximation: OpenAlex stems words a little more). Search asks OpenAlex once (about $0.001) how many works match and for the top ones; + add puts a work into this project. Not run with the flow.";
-const searchChk = {}, searchRes = {}, searchBusy = {}, searchAdded = {};
-const searchKey = n => JSON.stringify([(n.query || "").trim(), n.sort || "relevance", +(n.topN || 25)]);
-function searchChkHtml(n) {
-  const q = (n.query || "").trim(), papers = (PAPERS || []), k = q + "|" + papers.length;
-  if (!q) return `<span class="muted">Type a query to check it against this project's ${nPapers(papers.length)}.</span>`;
-  const c = searchChk[k];
-  if (c === undefined) { searchChk[k] = null; fetch("/api/search/check?q=" + encodeURIComponent(q)).then(r => r.json()).then(d => { searchChk[k] = d; const el = document.querySelector(`.node[data-id="${n.id}"] .qchk`); if (el) el.innerHTML = searchChkHtml(n); }).catch(() => { delete searchChk[k]; }); }
-  if (!c) return `<span class="muted">Checking…</span>`;
-  if (!c.ok) return `<span class="warn">Can't read the query: ${esc(c.error)}</span>`;
-  const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1])), miss = papers.filter(p => c.miss.includes(p.id));
-  return `Hits <b>${c.hit.length} of ${papers.length}</b> papers in this project${miss.length ? `; misses ${miss.map(p => `<span title="${esc(p.title)}">P${num[p.id]}</span>`).join(", ")}` : ""}.`;
-}
-function searchBody(n) {
-  const ro = canWrite ? "" : " disabled", key = searchKey(n), r = searchRes[key], top = +(n.topN || 25), papers = (PAPERS || []);
-  const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
-  if (r === undefined && (n.query || "").trim() && !searchBusy[key]) {           // a search already made with these settings (cached; no call)
-    searchBusy[key] = "cache"; fetch("/api/search/run?cached=1&q=" + encodeURIComponent(n.query.trim()) + "&sort=" + (n.sort || "relevance") + "&n=" + top)
-      .then(x => x.ok ? x.json() : null).then(d => { searchRes[key] = d; delete searchBusy[key]; if (!busy) render(); }).catch(() => { delete searchBusy[key]; });
-  }
-  const rows = r && r.results ? r.results.map(w => { const inS = w.inSave || (papers.find(p => p.id === w.id) || {}).id, done = searchAdded[w.id];
-    return `<div class="qrow"><span class="lt"><a href="https://openalex.org/${esc(w.id)}" target="_blank" rel="noopener">${esc(w.title || w.id)}</a> <span class="muted">${esc([w.authors, w.year, w.venue].filter(Boolean).join(", "))}${w.citedBy != null ? ` · cited by ${w.citedBy}` : ""}</span></span>
-      ${inS ? `<span class="ltag" title="Already in this project">P${num[inS] || "?"}</span>` : done ? `<span class="ltag">added</span>` : `<button class="mini" data-qadd="${esc(w.id)}"${ro} title="Add this work to this project's papers">+ add</button>`}</div>`; }).join("") : "";
-  return `<div class="qc"><textarea data-k="query" spellcheck="false" placeholder='("virtual reality" OR "augmented reality") AND (triad OR "small group")'${ro}>${esc(n.query || "")}</textarea>
-    <div class="qchk">${searchChkHtml(n)}</div>
-    <div class="qbar"><label>Order <select data-qsort${ro}><option value="relevance"${(n.sort || "relevance") === "relevance" ? " selected" : ""}>most relevant</option><option value="cited"${n.sort === "cited" ? " selected" : ""}>most cited</option></select></label>
-      <label>Show <select data-qtop${ro}>${[25, 50, 100, 200].map(x => `<option${x === top ? " selected" : ""}>${x}</option>`).join("")}</select></label><span class="sp"></span>
-      <button class="mini primary" data-qrun${ro}${(n.query || "").trim() ? "" : " disabled"} title="Ask OpenAlex (one call, about $0.001)">${searchBusy[key] === "run" ? "Searching…" : r ? "Search again" : "Search OpenAlex"}</button></div>
-    ${r && r.error ? `<div class="warn">${esc(r.error)}</div>` : ""}
-    ${r && r.results ? `<div><b>${(r.count || 0).toLocaleString()}</b> works match in OpenAlex · top ${r.results.length} ${(n.sort || "relevance") === "cited" ? "most cited" : "most relevant"} <span class="muted">(searched ${esc(new Date(r.at).toLocaleString())})</span></div><div>${rows}</div>` : ""}</div>`;
-}
-const MANUAL_KINDS = ["yes/no", "choice", "text", "full text"];
-function manualQueue(n) {        // papers that reach this Manual node: waiting (no answer yet) and answered
-  const papers = (PAPERS || []), got = p => ansOf(n.id, p.id), mine = manualAns[n.id] || {};
-  const pending = p => { const a = got(p); return !a || a.status === "converting" || a.status === "failed" || (mine[p.id] && mine[p.id].status === "converting"); };
-  const k = orderOf(n), sc = {}, I = sets().inOf(n.id), byId = new Map(papers.map(p => [p.id, p]));
-  const here = [...I.ids].sort(itemOrder(I.type)).map(id => byId.get(id) || { id, title: itemTitle(id, I.type) });   // what reaches it
-  const waiting = here.filter(p => pending(p));
-  if (k) { waiting.forEach(p => sc[p.id] = rankScore(k, p.id).score); waiting.sort((a, b) => (sc[b.id] ?? -1) - (sc[a.id] ?? -1)); }   // stable: unscored keep paper order
-  return { node: n.id, waiting, rankedBy: k, score: sc,
-           answered: [...here, ...(n.kind === "fulltext" ? papers.filter(p => !I.ids.has(p.id) && mine[p.id])   // your answers about items that don't reach it now
-             : [...((AN.get(n.id) || new Map()).keys())].filter(id => !I.ids.has(id) && knownIds().has(id)).map(id => byId.get(id) || { id, title: itemTitle(id) }))].filter(p => !pending(p)) };
-}
-function whyHtml(n, pid) {        // what came in on each wire, so you can see why this paper is here
-  return wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => {
-    const src = nodeById(e.from); let v = "";
-    if (isValuePort(e.port)) { const ev = edgeValue(e, src, pid); v = ev.head + (ev.lines.length ? ": " + ev.lines.slice(0, 4).join("; ") : ""); }
-    else if (!GATE(src.kind)) { const f = focusFor(src, pid); v = f.list ? f.list.slice(0, 4).join("; ") : f.t; }
-    else v = e.port;
-    return `<div class="why"><b>${esc(src.code || "")}</b> ${esc(src.title || "")} <span class="muted">→</span> ${esc(v)}</div>`;
-  }).join("");
-}
-function answerControls(n, p) {
-  const k = mkind(n), a = (manualAns[n.id] || {})[p.id], ro = canWrite ? "" : " disabled";
-  if (k === "full text") {
-    if (a && a.status === "converting") return `<div class="mrow"><span>Converting the PDF to text…</span></div>`;
-    return `${a && a.status === "failed" ? `<div class="mrow warn">The last PDF didn't convert: ${esc(a.problem || "")}</div>` : ""}
-      <div class="mrow"><label class="mbtn yes">Upload PDF<input type="file" accept="application/pdf,.pdf" data-mfile="${p.id}" hidden${ro}></label>
-      ${p.arxiv ? `<button class="mbtn yes" data-marxiv="${p.id}"${ro} title="Download arXiv ${esc(p.arxiv)}'s PDF and convert it to text">From arXiv</button>` : ""}
-      <button class="mbtn no" data-mans="${p.id}" data-val="cannot"${ro}>Can't get it</button>
-      <a class="mlink" href="https://scholar.google.com/scholar?q=${encodeURIComponent(p.title)}" target="_blank" rel="noopener">Find it ↗</a></div>`;
-  }
-  if (k === "text") return `<div class="mrow"><textarea data-mtext="${p.id}" rows="2" placeholder="Your answer"${ro}></textarea><button class="mbtn yes" data-msave="${p.id}"${ro}>Save</button></div>`;
-  const opts = k === "yes/no" ? [["yes", "Yes", "yes"], ["no", "No", "no"]] : (n.options || []).filter(o => o.name).map(o => [o.name, o.name, ""]);
-  return `<div class="mrow">${opts.map(([v, l, c]) => `<button class="mbtn ${c}" data-mans="${p.id}" data-val="${esc(v)}"${ro}>${esc(l)}</button>`).join("")}</div>
-    <input type="text" class="mnote" data-mnote="${p.id}" placeholder="Note (optional)"${ro}>`;
-}
-// Full text node: papers on arXiv can be fetched there by the server instead of uploaded (flowm/arxiv.py)
-const arxivWaiting = q => q.waiting.filter(p => p.arxiv && ((manualAns[q.node] || {})[p.id] || {}).status !== "converting");
-function arxivAllHtml(q) {
-  const ps = arxivWaiting(q), ro = canWrite ? "" : " disabled";
-  return ps.length ? `<div class="mrow"><button class="mbtn yes" data-marxivall${ro} title="Download each one's PDF from arXiv and convert it to text, one at a time">Get ${ps.length} from arXiv</button>
-    <span class="muted">${ps.length === q.waiting.length ? "Every paper waiting here is on arXiv." : `${ps.length} of the ${q.waiting.length} waiting are on arXiv.`}</span></div>` : "";
-}
-async function fetchArxiv(n, pids) {
-  setStatus(`Asking for ${pids.length} PDF${pids.length > 1 ? "s" : ""} from arXiv…`);
-  try {
-    const r = await fetch(`/api/arxiv?node=${encodeURIComponent(n.id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ papers: pids }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) return setStatus("arXiv fetch refused: " + (j.error || r.status), true);
-    const k = (j.fetching || []).length;
-    setStatus(k ? `Fetching ${k} from arXiv; each is converted to text as it arrives (about 3 s apart, then GROBID)` : "None of those are on arXiv", !k);
-  } catch (e) { setStatus("Couldn't reach the server", true); }
-}
-// ---------------- Full text node: batch upload. Each PDF is kept on the server and matched to a paper (GROBID's title,
-// abstract and authors, plus the page text: pdf_match.py); sure matches are picked for you, the rest wait for a pick.
-const BATCH = {};      // node id -> [{name, token, candidates, sure, pick, state, problem}]
-function batchHtml(n, q, num) {
-  const ro = canWrite ? "" : " disabled", rows = BATCH[n.id] || [], papers = (PAPERS || []);
-  const waiting = new Set(q.waiting.map(p => p.id)), byId = Object.fromEntries(papers.map(p => [p.id, p]));
-  const picked = rows.filter(r => r.pick && !r.state).map(r => r.pick), dup = new Set(picked.filter((x, i) => picked.indexOf(x) !== i));
-  const opt = (p, sel) => `<option value="${p.id}"${p.id === sel ? " selected" : ""}>P${num(p.id)} ${esc(p.title.slice(0, 70))}${waiting.has(p.id) ? "" : p.fullText ? " (full text on file)" : " (not waiting here)"}</option>`;
-  const list = sel => `<option value="">— skip this PDF —</option>` + papers.filter(p => waiting.has(p.id)).map(p => opt(p, sel)).join("") +
-    `<optgroup label="Not waiting here">${papers.filter(p => !waiting.has(p.id)).map(p => opt(p, sel)).join("")}</optgroup>`;
-  const go = rows.filter(r => r.pick && !r.state).length, matching = rows.some(r => r.state === "matching");
-  return `<div class="mbatch"><div class="mrow"><label class="mbtn yes">Upload several PDFs<input type="file" accept="application/pdf,.pdf" multiple data-mbatch hidden${ro}></label>
-    <span class="muted">Drop in any number; each is matched to its paper for you to check.</span></div>
-    ${rows.map((r, i) => { const c = (r.candidates || [])[0], p = byId[r.pick];
-      return `<div class="mitem${r.state === "done" ? " done" : ""}"><div class="mt"><b>${esc(r.name)}</b></div>
-      ${r.state === "matching" ? `<div class="mrow muted">Reading it…</div>` : r.state === "done" ? (st => st === "ready" ? `<div class="mrow">✓ <b>P${num(r.pick)}</b>: full text ready.</div>` : st === "failed" ? `<div class="mrow warn">P${num(r.pick)}: the PDF didn't convert: ${esc(((manualAns[n.id] || {})[r.pick] || {}).problem || "")}</div>` : `<div class="mrow">Uploaded as <b>P${num(r.pick)}</b>; converting to text…</div>`)(((manualAns[n.id] || {})[r.pick] || {}).status) :
-        r.state === "failed" ? `<div class="mrow warn">${esc(r.problem || "Failed")}</div>` : `
-      <div class="mrow ${r.sure && r.pick === (c && c.id) ? "" : "warn"}">${!c || !c.score ? "No paper looks like it." : r.sure ? `Looks like P${num(c.id)} (${esc(c.why)}).` : `Not sure. Best guess P${num(c.id)}, ${Math.round(c.score * 100)}% (${esc(c.why)}).`}${r.grobid && r.grobid.title ? ` <span class="muted">Its title: “${esc(r.grobid.title)}”</span>` : ""}</div>
-      <select data-bpick="${i}"${ro}>${list(r.pick)}</select>
-      ${p && p.fullText ? `<div class="mrow warn">P${num(p.id)} already has full text; this replaces it.</div>` : ""}${dup.has(r.pick) ? `<div class="mrow warn">Two PDFs are picked for this paper.</div>` : ""}`}</div>`; }).join("")}
-    ${rows.length ? `<div class="mrow">${go ? `<button class="mbtn yes" data-bgo${ro}${dup.size || matching ? " disabled" : ""}>Upload ${go} as picked</button>` : ""}<button class="mini" data-bclear>Clear list</button></div>` : ""}</div>`;
-}
-// The attribute a Manual node writes (step 6g; docs/design/trunky-vocabulary.md): new (a fresh one, minted now; the
-// answers here start empty), fork (a fresh one with a copy of the answers about the items shown here, sharing the
-// options), or an existing attribute (its answers show here at once; the node uses it, so renaming the card doesn't
-// rename it). The old attribute and its answers stay in the store.
-function attrChoices(n) {         // [[id, name]]: attributes this node could write instead (what its items have, what other nodes write)
-  const t = n.terms || {}, calls = callIdsAll(), seen = new Set([t.attr, TID.name, TID.component, TID.inclusion]), out = [];
-  const add = (a, nm) => { if (!a || seen.has(a) || calls.has(a)) return; seen.add(a); out.push([a, nm || String(oneValue(a, TID.name) || a.slice(0, 8))]); };
-  for (const m of flow.nodes) if (m !== n && m.terms && m.terms.attr) add(m.terms.attr, `${oneValue(m.terms.attr, TID.name) || m.title || "?"} (${m.code || "node"})`);
-  for (const a of itemAttrs(sets().inOf(n.id).ids)) if (!sheetOfRow(a.key)) add(a.key, a.name);
-  return out;
-}
-function attrRow(n, ro) {
-  const t = n.terms || {}, a = t.attr, nm = a && (oneValue(a, TID.name) || "(unnamed)");
-  const what = a ? `the attribute “${esc(nm)}”${definesTerm(n, a) ? "" : " (made elsewhere: renaming this card won't rename it)"}` : `a new attribute named “${esc(attrNameFor(n))}”, made with the first answer`;
-  const ch = attrChoices(n);
-  return `<div class="row full"><label class="f"><span>Writes</span><span class="entity-note">${what}</span>
-    <select data-mattr${ro} title="Which attribute these answers are statements of"><option value="" selected>change…</option>
-      ${a ? `<option value="new">a new attribute (answers here start empty)</option><option value="fork">a fork: a new attribute with a copy of the answers shown here</option>` : ""}
-      ${ch.length ? `<optgroup label="an existing attribute (its answers show here)">${ch.map(([id, l]) => `<option value="use:${id}">${esc(l)}</option>`).join("")}</optgroup>` : ""}
-    </select></label></div>`;
-}
-async function switchAttr(n, how) {   // "new" | "fork" | "use:<attribute>"
-  if (!canWrite || !window.LOCAL_MODE) return;
-  if (answerChanges().length || syncing) await saveManual(true);    // yours first, under the attribute they were given for
-  const t = n.terms || {}, old = t.attr, defs = [];
-  pushHistory();
-  if (how.startsWith("use:")) {
-    const a = how.slice(4), opts = {};
-    for (const r of stmtsAbout(a)) if (r[1] === TID.enumOption && r[4] === "uuid") { const nm = String(oneValue(r[3], TID.name) || "").trim(); if (nm) opts[nm] = r[3]; }
-    n.terms = { ...t, attr: a, options: Object.keys(opts).length ? opts : undefined, optionOrder: undefined, named: {} };
-    if (Object.keys(opts).length && (n.answerKind === "choice")) n.options = Object.keys(opts).map(name => ({ name, criterion: String(oneValue(opts[name], TID.optionCrit) || "") }));
-  } else {
-    const keepOpts = how === "fork" && t.options ? t.options : null;
-    n.terms = { ...t, attr: undefined, options: keepOpts ? { ...keepOpts } : undefined, optionOrder: undefined, named: {} };
-    ensureTerms(n, defs);                                     // mints the attribute (and fresh options, for new)
-    if (keepOpts) { defs.push([TID.component, n.terms.attr, TID.enumerated, "uuid"]); for (const o of Object.values(keepOpts)) defs.push([TID.enumOption, n.terms.attr, o, "uuid"]); }
-    if (how === "fork" && old) for (const id of sets().inOf(n.id).ids) for (const r of stmtsAbout(id)) if (r[1] === old) defs.push([n.terms.attr, id, r[3], r[4]]);
-  }
-  if (defs.length) await writeStatements(defs, `FlowM: ${n.code || "a node"} writes ${how === "new" ? "a new attribute" : how === "fork" ? "a fork of its attribute" : "an existing attribute"} (by ${window.FLOWM_USER || "me"}).`);
-  await loadStatements(); reproject(); remerge(); setsStale();
-  n.editedAt = now(); flow.updated = now(); queueSave(); render();
-  setStatus(`${n.code || "The node"} now writes ${oneValue(n.terms.attr, TID.name) || "its attribute"}`);
-}
-function manualHtml(n) {
-  const ro = canWrite ? "" : " disabled", k = mkind(n), q = manualQueue(n), papers = (PAPERS || []), ft = n.kind === "fulltext";
-  const num = pid => papers.findIndex(p => p.id === pid) + 1, board = n.view === "board" && canBoard(n);
-  const iw = !ft && itemWire(n), U = iw ? boardCards(n).units : [], left = U.filter(u => !(cardAnswer(n, u) || {}).value).length;   // one card per item
-  let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${ft ? "Full text" : "Manual"}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
-    ${canBoard(n) ? `<button class="mini mview" data-mview${ro} title="${board ? "Back to the queue: one paper at a time" : "Board: sticky cards you circle into groups"}">${board ? "☰ Queue" : "▦ Board"}</button>` : ""}
-    <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
-    <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
-    <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
-    <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
-    <div class="mcount${(iw ? left : q.waiting.length && !defaultOf(n)) ? "" : " none"}">${iw ? (left ? `${left} of ${U.length} ${esc(nodeById(iw.from).target || "item")}s waiting for you` : U.length ? "all sorted" : "nothing waiting") : q.waiting.length ? q.waiting.length + (defaultOf(n) ? ` to check · passing as “${esc(defaultOf(n))}” until you do` : " waiting for you") : "nothing waiting"}</div>${board ? boardSummary(n) + `<div class="bd">
-    <div class="btool">${n.question ? `<span class="mq-q">${esc(n.question)}</span>` : ""}<span class="muted">Drag on the board to circle cards, then name the group. Drag a card into a group, or back to the unsorted strip. Tap a card to read all of it, a group's name to rename it. Pan with two fingers. The groups are this node's answers and ports.</span></div>
-    ${boardHtml(n)}</div>` : `<div class="bd">
-    <label class="f full"><span>Question to you</span>${ta("question", n.question, "What should you decide or provide for each paper?")}</label>
-    ${ft ? `<p class="muted full">Papers that already have full text on file pass straight through on “full text”. The rest wait here: upload the PDF (it's converted to text in a minute or two), or mark that you can't get it.</p>` : `<div class="row full"><label class="f"><span>You answer with</span><select data-mkind${ro}>${MANUAL_KINDS.filter(x => x !== "full text" || k === "full text").map(x => `<option${x === k ? " selected" : ""}>${x}</option>`).join("")}</select></label></div>${k === "full text" ? `<p class="muted full">Better as a Full text node, which also sees full text already on file.</p>` : ""}`}
-    ${k === "choice" ? `<label class="f full"><span>Options, one per line (each is a port)</span><textarea data-mopts rows="2"${ro}>${esc((n.options || []).map(o => o.name).join("\n"))}</textarea></label>` : ""}
-    ${!ft && window.LOCAL_MODE && stmts ? attrRow(n, ro) : ""}
-    ${!ft && (k === "choice" || k === "yes/no") ? `<label class="f full"><span>Until you answer a paper</span><select data-mdef${ro}><option value=""${defaultOf(n) ? "" : " selected"}>it waits here: nothing passes</option>${portsOf(n).filter(p => p.key !== "value").map(p => `<option value="${esc(p.key)}"${defaultOf(n) === p.key ? " selected" : ""}>it passes as “${esc(p.label)}”</option>`).join("")}</select></label>` : ""}
-    ${itemWire(n) && !ft ? `<p class="warn full">One ${esc(nodeById(itemWire(n).from).target || "item")} at a time comes in here, not one paper: ${canBoard(n) ? "switch to the board (▦) to sort them" : "answer with yes/no or a choice and use the board (▦) to sort them"}. The queue below still lists papers.</p>` : ""}
-    <div class="mq full">${ft ? arxivAllHtml(q) + batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
-    ${q.waiting.map(p => `<div class="mitem${p.id === focusItem ? " picked" : ""}"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}${paperLinks(p) ? ` <span class="plinks">${paperLinks(p)}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
-      ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!((PAPERS || [])).length ? "This project has no papers yet." : wires().some(e => e.to === n.id && !isOrderWire(e)) ? "No paper is waiting here. Papers arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every paper comes here, and each has an answer." : "No paper is waiting here."}</p>`}
-    ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = ansOf(n.id, p.id) || {};
-      return `<div class="mitem done"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}</div><div class="mrow"><b>${esc(a.onFile ? "full text on file" : a.value === "got" ? "full text uploaded" : a.value === "cannot" ? "can't get it" : a.value)}</b>${a.note ? ` · ${esc(a.note)}` : ""}<span class="sp"></span>${a.onFile ? "" : `<button class="mini" data-mundo="${p.id}"${ro}>Undo</button>`}</div></div>`; }).join("")}</details>` : ""}
-    </div>
-    <label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label></div>`}`;
-  h += `<div class="ports">${portsOf(n).map(pt => `<span class="port ${pt.cls}${armed && armed.from === n.id && armed.port === pt.key ? " armed" : ""}" data-port="${esc(pt.key)}" title="Drag to a node, or tap then tap a node">${esc(pt.label)}</span>`).join("") || `<span class="muted">add options to get ports</span>`}</div>`;
-  return h;
 }
 // ---------------- Manual node, board view: sticky cards you circle into named groups ----------------
 // The board is another view of the same answers: a group is a choice option (and a port), and a card in a group is
@@ -4922,6 +4558,381 @@ function showRuns(on) {
   if (on) { $("hudMenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); runPanel(); }
 }
 
+// ================================ Papers library ================================
+// Everything here knows about research papers; the core above and below doesn't. The papers come from /api/papers (the
+// store's anInclusion items of the project's review, with which files each has: PDF, full text) and are Trunky items of
+// their component (ResearchPaper, as their aComponent statements say). The library's kinds: Papers (source), OpenAlex
+// search (search), Citation list (citelist), Citations (cites), Full text (fulltext), OpenAlex data (oadata). The core
+// reaches papers only through what this section defines (LIB_KINDS, LIB_MAKES, libIds, libNum, libTitle, libType, the
+// texts in INPUTS), never through PAPERS or a paper kind's name.
+let papersLoading = null;
+function loadPapers() {           // the project's papers (the papers library: the store, and which files each has)
+  if (!window.LOCAL_MODE) return Promise.resolve();
+  if (papersLoading) return papersLoading;
+  return papersLoading = fetch("/api/papers", { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(ps => { if (JSON.stringify(ps) !== JSON.stringify(PAPERS)) { PAPERS = ps; remerge(); if (flow && !busy) render(); } })
+    .catch(() => { PAPERS = PAPERS || []; }).then(() => { papersLoading = null; });
+}
+const paperTitle = id => (((PAPERS || [])).find(p => p.id === id) || {}).title || "";
+function sourceIds(n) {          // what the Papers node sends: the project's papers (only the run's, while one is narrowed)
+  return narrowed(((PAPERS || [])).map(p => p.id));
+}
+let numMemo = null;
+function paperNum(id) {          // P1, P2…: the paper's place in the project
+  if (!numMemo || numMemo.papers !== (PAPERS)) numMemo = { papers: PAPERS, m: new Map(((PAPERS || [])).map((p, i) => [p.id, i + 1])) };
+  return numMemo.m.get(id) || 0;
+}
+let libMemo = null;
+function libType() {              // the papers' component (ResearchPaper), as their aComponent statements say; Item until read
+  const ps = PAPERS || [], k = ((stmts && stmts.version) || "") + ":" + ps.length + ":" + (ps.length ? ps[0].id : "");
+  if (libMemo && libMemo.k === k) return libMemo.t;
+  const cs = new Map(); ps.forEach(p => itemComps(p.id).forEach(c => cs.set(c, (cs.get(c) || 0) + 1)));
+  const top = [...cs.entries()].sort((a, b) => b[1] - a[1])[0];
+  libMemo = { k, t: tC(top ? top[0] : "Item") }; return libMemo.t;
+}
+const pdfHref = u => String(u || "");        // uploaded PDFs are served by the server at /pdf/<paper id>
+async function addWork(wid, via, show) {   // "+ add": the paper, then the works citing it; says what it found
+  show("Getting the paper from OpenAlex…");
+  const x = await fetch("/api/addpaper?id=" + encodeURIComponent(wid) + (via ? "&via=" + via : ""), { method: "POST" }), d = await x.json();
+  if (x.status === 409) return { already: true };
+  if (!x.ok) throw new Error(d.error || x.status);
+  show("Looking up works that cite it…");
+  let citers = null; try { const c = await fetch("/api/citers?id=" + encodeURIComponent(wid)); if (c.ok) citers = (await c.json()).count; } catch (e) {}
+  const f = d.found || {}, bits = [f.abstract ? "abstract ✓" : "no abstract on OpenAlex", f.refs ? `${f.refs} references` : "no references on OpenAlex",
+    citers == null ? "citing works not checked" : citers ? `cited by ${citers}` : "not cited yet"];
+  setStatus(`Added P${d.number}: ${d.paper.title.slice(0, 60)}${f.reused ? " (already in another project: that item)" : ""} · ${bits.join(" · ")}`);
+  return { ...d, citers };
+}
+const paperLinks = p => { const d = (p.doi || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""), w = (p.openalex || "").replace(/^https?:\/\/openalex\.org\//, "");
+  return [w ? `<a href="https://openalex.org/${esc(w)}" target="_blank" rel="noopener" title="This work's record on OpenAlex: authors, venue, references, citing works">OpenAlex ↗</a>` : "",
+    d ? `<a href="https://doi.org/${esc(d)}" target="_blank" rel="noopener" title="The publisher's page, by DOI">Publisher ↗</a>` : "",
+    p.arxiv ? `<a href="https://arxiv.org/abs/${esc(p.arxiv)}" target="_blank" rel="noopener" title="This paper on arXiv">arXiv ↗</a>` : ""].filter(Boolean).join(" · "); };
+const pdfLink = (p, label) => `<a class="pdfl" href="${esc(pdfHref(p.pdf))}" target="_blank" rel="noopener" title="The uploaded PDF">${label || "PDF ↗"}</a>`;
+function sourceBody(n) {
+  const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
+  const opts = `<option value="">All papers (${papers.length})</option>` + papers.map(p => `<option value="${p.id}"${p.id === focusItem ? " selected" : ""}>${esc(itemTag(p.id, null))} · ${esc(p.id.slice(0, 8))} · ${esc(p.title)}</option>`).join("");
+  const cur = papers.find(p => p.id === focusItem);
+  return `<label class="src-pick"><span>Selected</span><select data-src="pick">${opts}</select></label>
+    <div class="src-row"><span class="muted">${cur ? (cur.fullText ? "full text" : "abstract only") : "results for all papers; tap a wire's viewer to see each one"}</span>${cur && cur.pdf ? pdfLink(cur, "Open PDF ↗") : ""}<span class="sp"></span>
+    <button class="run" data-act="runAll"${ro}>${runLabel(null, "▶ Run flow")}</button></div>`;
+}
+// ---------------- OpenAlex data node: citation counts and dates (flowm/oadata.py), fetched when you ask ----------------
+GATE_NOTE.oadata = "Each paper's citation count (OpenAlex), publication date (OpenAlex: often the venue's date for a preprint later published) and the day it first appeared on arXiv. Fetched when you press Get, about $0.001 per 50 papers; counts change, so it says when. Wire its ports into a Plot or a Sheet.";
+const OA_FIELDS = [["citations", "citations"], ["published", "published"], ["arxiv", "first on arXiv"]];
+const oaDoc = {}, oaAsked = {}, oaBusy = {};
+function oaLoad(n) {
+  if (oaAsked[n.id]) return; oaAsked[n.id] = true;
+  fetch("/api/oadata?node=" + encodeURIComponent(n.id) + "&project=" + encodeURIComponent(SAVE_CUR)).then(r => r.ok ? r.json() : null)
+    .then(d => { oaDoc[n.id] = d || { papers: null }; if (!busy) render(); }).catch(() => {});
+}
+async function oaFetchNow(n) {
+  oaBusy[n.id] = true; render(); setStatus("Asking OpenAlex and arXiv…");
+  try {
+    const r = await fetch("/api/oadata/fetch?node=" + encodeURIComponent(n.id), { method: "POST" }), j = await r.json().catch(() => ({}));
+    if (r.ok) { oaDoc[n.id] = j; setStatus("Citation counts and dates fetched"); } else setStatus("Fetch failed: " + (j.error || r.status), true);
+  } catch (e) { setStatus("Couldn't reach the server", true); }
+  oaBusy[n.id] = false; render();
+}
+function oaValue(n, pid, port) {     // one paper's value on one port, or null
+  oaLoad(n); const d = oaDoc[n.id], r = d && d.papers && d.papers[pid]; if (!r) return null;
+  const v = r[String(port || "").replace(/^oa:/, "")]; return v === undefined || v === "" ? null : v;
+}
+function oadataBody(n) {
+  oaLoad(n);
+  const ro = canWrite ? "" : " disabled", d = oaDoc[n.id], ps = ((PAPERS || [])).filter(p => reachedFor(p.id).has(n.id));
+  let h = `<div class="od"><div class="pl-ctl"><button class="run" data-oafetch${ro}${oaBusy[n.id] ? " disabled" : ""}>${oaBusy[n.id] ? "Fetching…" : d && d.papers ? "↻ Fetch again" : "Get from OpenAlex"}</button>
+    <span class="muted">${d && d.at ? `as of ${esc(new Date(d.at).toLocaleString())}` : "not fetched yet"}</span></div>`;
+  if (!d || !d.papers) return h + `</div>`;
+  const all = (PAPERS || []), num = pid => all.findIndex(p => p.id === pid) + 1;
+  const rows = ps.map(p => ({ p, r: d.papers[p.id] || {} })).sort((a, b) => (b.r.citations ?? -1) - (a.r.citations ?? -1));
+  h += `<div class="muted">${nPapers(ps.length)}, most cited first</div><table><tr><th></th><th>cited</th><th>published</th><th>on arXiv</th><th>title</th></tr>${rows.slice(0, 12).map(({ p, r }) =>
+    `<tr><td>P${num(p.id)}</td><td>${r.citations ?? "–"}</td><td>${esc(r.published || "–")}</td><td>${esc(r.arxiv || "–")}</td><td class="t" title="${esc(p.title)}">${esc(p.title)}</td></tr>`).join("")}</table>${rows.length > 12 ? `<div class="muted">and ${rows.length - 12} more</div>` : ""}`;
+  return h + `</div>`;
+}
+// ---------------- Citations node: the works most cited by the papers reaching it, outside this review ----------------
+// References come from the store (aCitedWork statements, written by tools/fetch_openalex.py); references to the
+// project's own papers are left out on the server. Titles: the store's name, else OpenAlex (cached on the server).
+GATE_NOTE.cites = "Lists the works most linked to the papers reaching it (all papers when nothing is wired in) that aren't in this review: backward, the works they cite (references in the store, from tools/fetch_openalex.py); forward, the works citing them (OpenAlex); or both, counting each link. Tap a work for its papers; + add puts it into this project. No call.";
+const citeDataBy = {}, citeAsked = {}, citeAdded = {}, citeUpd = {}, citeRej = {}, citeRejDraft = {}; const workInfo = {}, workAsked = new Set(), citesOpen = {};
+function loadCites(fw) {                   // fw: also the works citing these papers (OpenAlex; one call per 200)
+  papersFresh(); if (citeAsked[fw]) return; citeAsked[fw] = true;
+  fetch("/api/cites?forward=" + fw).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { citeDataBy[fw] = d; }, () => { citeDataBy[fw] = { refs: {}, info: {}, missing: [], failed: true }; }).then(() => { delete citeUpd[fw]; if (!busy) render(); });
+}
+function askWorks(keys) {
+  const need = keys.filter(k => /^W\d+$/.test(k) && !workAsked.has(k)); if (!need.length) return;
+  need.forEach(k => workAsked.add(k));
+  fetch("/api/works?ids=" + need.join(",")).then(r => r.ok ? r.json() : {}).then(w => { Object.assign(workInfo, w); need.forEach(k => { if (!workInfo[k]) workInfo[k] = { gone: true }; }); if (!busy) render(); }).catch(() => {});
+}
+GATE_NOTE.citelist = "Paste text with references in it (a reference list, notes, an email). Read citations asks the extraction model (about $0.001) to split it into papers; each paper's stretch of your text gets a color. Find papers looks each one up in Crossref (the whole citation) and OpenAlex, free; the candidate whose real title, authors, year, venue and DOI best agree with the citation is shown, its agreeing fields in the same color, with a confidence. Marked: already in this project, a repeat, or check (a likely match to look at). + add puts a work into this project. Not run with the flow.";
+const clRead = {}, clRes = {}, clBusy = {}, clAdded = {}, clEdit = {};      // text -> reading; cite -> match; node id -> progress
+const clHue = i => (i * 137.508 + 200) % 360, clCol = (i, a) => `hsl(${clHue(i).toFixed(0)} 70% 55% / ${a})`;
+const clKind = r => !r || r.status === "pending" ? 0 : r.inProject ? 4 : r.dupOf != null ? 5 : r.status === "good" ? 1 : r.status === "check" ? 2 : 3;
+function clCites(n) {
+  const t = n.text || "", rd = clRead[t];
+  return rd && rd.papers ? rd.papers.map(p => ({ cite: p.span ? t.slice(p.span[0], p.span[1]) : p.title, doi: p.doi, title: p.title })) : [];
+}
+function clPost(url, body) {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then(x => x.json().then(d => { if (!x.ok) throw new Error(d.error || x.status); return d; }));
+}
+function clMatch(n, cached) {
+  const cs = clCites(n), todo = cs.filter(c => !clRes[c.cite] || (!cached && clRes[c.cite].status === "pending")), size = cached ? 25 : 4;
+  let chain = Promise.resolve();
+  for (let i = 0; i < todo.length; i += size) chain = chain.then(() => {
+    if (!cached && clBusy[n.id] && clBusy[n.id].stop) return;
+    return clPost("/api/citelist/match", { cites: todo.slice(i, i + size), cached }).then(d => {
+      d.results.forEach(r => { clRes[r.cite] = r; }); if (!cached && clBusy[n.id]) clBusy[n.id].done = Math.min(todo.length, i + size); if (!busy) render(); });
+  });
+  return chain.then(() => {                                   // in-project and repeat marks span the whole list: ask once more, from the cache
+    if (!cached) return clPost("/api/citelist/match", { cites: cs.slice(0, 25), cached: true }).then(d => d.results.forEach(r => { clRes[r.cite] = r; }));
+  });
+}
+function clHighlight(n) {                                     // the pasted text, each paper's stretch in its color
+  const t = n.text || "", ps = (clRead[t] || {}).papers || [];
+  let h = "", at = 0;
+  ps.forEach((p, i) => { if (!p.span || p.span[0] < at) return;
+    h += esc(t.slice(at, p.span[0])) + `<mark style="--c:${clCol(i, .26)};--b:${clCol(i, .9)}" data-bi="${i}"><sup>${i + 1}</sup>${esc(t.slice(p.span[0], p.span[1]))}</mark>`; at = p.span[1]; });
+  return h + esc(t.slice(at));
+}
+function citelistBody(n) {
+  const ro = canWrite ? "" : " disabled", t = n.text || "", rd = clRead[t], papers = (PAPERS || []), b = clBusy[n.id];
+  const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
+  if (t.trim() && rd === undefined) {                         // already read? (cached on the server; no call)
+    clRead[t] = null;
+    clPost("/api/citelist/read", { text: t, cached: true }).then(d => { clRead[t] = d.papers ? d : false; if (d.papers) return clMatch(n, true); })
+      .then(() => { if (!busy) render(); }).catch(() => { delete clRead[t]; });
+  }
+  const read = rd && rd.papers, editing = !read || clEdit[n.id];
+  const ps = read ? rd.papers : [], cs = clCites(n), rs = cs.map(c => clRes[c.cite]);
+  const c = k => rs.filter(r => clKind(r) === k).length, left = read ? c(0) : 0, filt = n.show || "all";
+  const addable = [...new Set(rs.filter(r => clKind(r) === 1 && r.openalex && !clAdded[r.openalex]).map(r => r.openalex))];
+  const hit = (v, txt) => v == null ? esc(txt) : `<span class="${v >= 0.85 ? "hit" : v >= 0.6 ? "part" : "miss"}">${esc(txt)}</span>`;
+  const row = i => { const p = ps[i], r = rs[i], k = clKind(r), cand = r && r.cand, f = (r && r.fields) || {}, done = r && r.openalex && clAdded[r.openalex];
+    const tag = k === 0 ? `<span class="ltag">not looked up</span>` : k === 4 ? `<span class="ltag" title="Already in this project">P${num[r.inProject] || "?"}</span>`
+      : k === 5 ? `<span class="ltag" title="The same work as citation ${r.dupOf + 1}">= ${r.dupOf + 1}</span>` : k === 3 ? `<span class="ltag">no match</span>`
+      : !r.openalex ? `<span class="ltag" title="Found in Crossref, but OpenAlex doesn't have it, so it can't be added yet">not in OpenAlex</span>` : done ? `<span class="ltag">added</span>`
+      : `${k === 2 ? `<span class="ltag chk" title="Some fields don't agree with the citation: check it">check</span> ` : ""}<button class="mini" data-badd="${esc(r.openalex)}"${ro} title="Add this work to this project's papers">+ add</button>`;
+    const au = cand ? cand.authors.slice(0, 6).map(a => hit(cand.authors.length && f.authorsFound ? (f.authorsFound.includes(a.last) ? 1 : 0) : null, a.last)).join(", ") + (cand.authors.length > 6 ? " et al." : "") : "";
+    return `<div class="brow" data-row="${i}" style="--c:${clCol(i, .26)};--b:${clCol(i, .9)}"><span class="bn">${i + 1}</span>
+      <span class="bt">${p.note ? `<span class="ltag">${esc(p.note)}</span> ` : ""}${esc(p.title || (p.span ? t.slice(p.span[0], p.span[1]) : ""))}${p.span ? "" : ` <span class="warn" title="The model's words for this paper weren't found in the text">(not located)</span>`}</span><span class="bx">${tag}</span>
+      ${cand && k !== 3 ? `<span class="bw"><a href="${r.openalex ? "https://openalex.org/" + esc(r.openalex) : "https://doi.org/" + esc(cand.doi)}" target="_blank" rel="noopener">${hit(f.title, cand.title)}</a>
+        <span class="bm">${au}${cand.year ? " · " + hit(f.year, String(cand.year)) : ""}${cand.venue ? " · " + hit(f.venue, cand.venue) : ""}${cand.doi ? " · " + hit(f.doi, cand.doi) : ""} · <b title="How well this record's title, authors, year and venue agree with the citation">${Math.round(r.conf * 100)}%</b> <span class="muted">${esc(cand.source)}</span></span></span>`
+        : k === 3 && cand ? `<span class="bw muted">Closest: ${esc(cand.title)} (${Math.round((r.conf || 0) * 100)}%)</span>` : ""}</div>`; };
+  const shown = ps.map((_, i) => i).filter(i => { const k = clKind(rs[i]); return filt === "all" || (filt === "new" ? k === 1 || k === 2 : filt === "check" ? k === 2 : filt === "none" ? k === 3 : k >= 4); });
+  return `<div class="qc">${editing ? `<textarea data-k="text" spellcheck="false" placeholder="Paste text with references in it: a reference list, notes, an email…"${ro}>${esc(t)}</textarea>`
+      : `<div class="bhl" title="Each paper's text in its color">${clHighlight(n)}</div>`}
+    <div class="qbar">${read ? `<button class="mini" data-bedit${ro}>${editing ? "Done editing" : "Edit text"}</button>` : ""}<span class="sp"></span>
+      <button class="mini${read ? "" : " primary"}" data-bread${ro}${t.trim() && !read && !(b && b.reading) ? "" : " disabled"} title="Ask the extraction model to split the text into papers (about $0.001)">${b && b.reading ? "Reading…" : read ? `Read: ${ps.length} papers` : "Read citations"}</button>
+      ${read ? `<button class="mini primary" data-brun${ro}${left && !b ? "" : " disabled"} title="Look each paper up in Crossref and OpenAlex (free)">${b && b.of ? `Looking up ${b.done || 0} of ${b.of}…` : left ? `Find papers (${left})` : "All looked up"}</button>${b && b.of ? `<button class="mini" data-bstop>Stop</button>` : ""}` : ""}</div>
+    ${b && b.error ? `<div class="warn">${esc(b.error)}</div>` : ""}
+    ${read ? `<div class="qchk">${nPapers(ps.length)}${rd.cost ? ` <span class="muted">(read for $${rd.cost.toFixed(4)})</span>` : ""} · ${c(1)} found · ${c(2)} to check · ${c(3)} no match · ${c(4)} in this project · ${c(5)} repeats${left ? ` · <b>${left}</b> not looked up yet` : ""}</div>
+    <div class="qbar"><label>Show <select data-bshow>${[["all", "all"], ["new", "new matches"], ["check", "to check"], ["none", "no match"], ["have", "in project or repeats"]].map(([v, l]) => `<option value="${v}"${v === filt ? " selected" : ""}>${l}</option>`).join("")}</select></label><span class="sp"></span>
+      ${addable.length ? `<button class="mini" data-baddall${ro} title="Add every new match marked found (not the ones marked check)">Add ${addable.length} found</button>` : ""}</div>
+    <div class="bl">${shown.map(row).join("")}</div>` : ""}</div>`;
+}
+function citesBody(n) {
+  const fw = (n.direction || "backward") === "backward" ? 0 : 1; loadCites(fw); const citeData = citeDataBy[fw];
+  const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
+  if (!citeData) return `<div class="lc muted">Reading references${fw ? " and citing works (OpenAlex)" : ""}…</div>`;
+  if (citeData.failed) return `<div class="lc warn">Couldn't read the references.</div>`;
+  const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
+  const ps = papers.filter(p => reachedFor(p.id).has(n.id)), dir = n.direction || "backward";
+  const back = {}, fwd = {};          // work -> papers it is cited by / papers it cites
+  if (dir !== "forward") ps.forEach(p => (citeData.refs[p.id] || []).forEach(k => (back[k] = back[k] || []).push(p.id)));
+  if (dir !== "backward") ps.forEach(p => ((citeData.citedBy || {})[p.id] || []).forEach(k => (fwd[k] = fwd[k] || []).push(p.id)));
+  const rej = n.rejected || {}, keys = [...new Set([...Object.keys(back), ...Object.keys(fwd)])].filter(k => !rej[k]), links = k => (back[k] || []).length + (fwd[k] || []).length;
+  const top = +(n.topN || 10), rows = keys.sort((a, b) => links(b) - links(a) || ((workInfo[b] || {}).citedBy || 0) - ((workInfo[a] || {}).citedBy || 0)).slice(0, top).map(k => [k, [...new Set([...(back[k] || []), ...(fwd[k] || [])])]]);
+  askWorks([...rows.map(r => r[0]), ...Object.keys(rej)]);
+  const miss = new Set(dir === "backward" ? citeData.missing || [] : dir === "forward" ? citeData.noOpenAlex || [] : (citeData.missing || []).filter(x => (citeData.noOpenAlex || []).includes(x)));
+  const noRefs = ps.filter(p => miss.has(p.id)), onlyIn = dir === "backward" ? ps.filter(p => !miss.has(p.id) && !(citeData.refs[p.id] || []).length) : [];
+  return `<div class="lc"><div class="lhead">From <b>${ps.length}</b> paper${ps.length === 1 ? "" : "s"}${noRefs.length ? ` <span class="muted">(${noRefs.map(p => "P" + num[p.id]).join(", ")} ${noRefs.length === 1 ? "has" : "have"} ${dir === "forward" ? "no OpenAlex ID" : dir === "both" ? "neither" : "no references on file"})</span>` : ""}${onlyIn.length ? ` <span class="muted">(${onlyIn.map(p => "P" + num[p.id]).join(", ")} cite${onlyIn.length === 1 ? "s" : ""} only papers in this review)</span>` : ""} · ${keys.length} works ${dir === "backward" ? "cited" : dir === "forward" ? "citing them" : "linked"} outside this review${citeUpd[fw] ? ` <span class="muted">· updating for the new paper…</span>` : ""}
+    <span class="sp"></span><select data-ldir${ro} title="Backward: works these papers cite. Forward: works that cite these papers. Both: either, counting each link">${[["backward", "← works they cite"], ["forward", "→ works citing them"], ["both", "↔ both"]].map(([v, l]) => `<option value="${v}"${v === dir ? " selected" : ""}>${l}</option>`).join("")}</select><label>Show <select data-ltop${ro}>${[10, 20, 50].map(x => `<option${x === top ? " selected" : ""}>${x}</option>`).join("")}</select></label></div>
+    <ol class="lrows">${rows.map(([k, pids]) => { const w = workInfo[k] || {}, i = citeData.info[k] || {}, open = citesOpen[n.id] === k;
+      const title = w.title || i.name || (w.gone ? "OpenAlex no longer has this record" : k.startsWith("W") ? "…" : k.slice(0, 8));
+      return `<li class="${open ? "on" : ""}"><button class="lrow" data-lw="${esc(k)}"><span class="lnum" title="${dir === "both" ? `cited by ${(back[k] || []).length}, cites ${(fwd[k] || []).length}` : ""}">${dir === "both" ? links(k) : pids.length}</span><span class="lt">${esc(title)}${w.year || w.authors ? ` <span class="muted">${esc([w.authors, w.year].filter(Boolean).join(", "))}</span>` : ""}${i.item ? ` <span class="ltag" title="Already an item in the store">in store</span>` : ""}</span>${dir === "both" ? `<span class="muted ldir">${(back[k] || []).length}← ${(fwd[k] || []).length}→</span>` : ""}</button>${k.startsWith("W") ? (citeAdded[k] ? `<span class="ltag ladd">added</span>` : `<button class="mini ladd" data-ladd="${esc(k)}"${ro} title="Add this work to this project's papers${i.item ? " (it is already an item in the store: that item joins this project)" : ""}">+ add</button>`) : ""}${citeAdded[k] ? "" : `<button class="mini ladd" data-lrej="${esc(k)}"${ro} title="Reject: not for this review. It leaves the list; you can give a reason">reject</button>`}
+        ${citeRej[n.id] === k ? `<div class="lrej"><input type="text" data-lrejwhy placeholder="Reason (optional)" value="${esc(citeRejDraft[n.id] || "")}" aria-label="Reason for rejecting (optional)"${ro}><button class="mini primary" data-lrejok${ro}>Reject</button><button class="mini" data-lrejno>Cancel</button></div>` : ""}
+        ${open ? `<div class="lwho">${(back[k] || []).length ? `Cited by ${back[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${(back[k] || []).length && (fwd[k] || []).length ? " · " : ""}${(fwd[k] || []).length ? `Cites ${fwd[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${k.startsWith("W") ? ` · <a href="https://openalex.org/${esc(k)}" target="_blank" rel="noopener">OpenAlex ↗</a>` : ""}</div>` : ""}</li>`; }).join("")}</ol>
+    ${Object.keys(rej).length ? `<details class="lrejd"><summary>Rejected · ${Object.keys(rej).length}</summary><ul class="lrows">${Object.entries(rej).map(([k, r]) => `<li><span class="lt">${esc((workInfo[k] || {}).title || r.title || k)}${r.reason ? ` <span class="muted">· ${esc(r.reason)}</span>` : ""}</span><button class="mini ladd" data-lunrej="${esc(k)}"${ro} title="Put it back on the list">Undo</button></li>`).join("")}</ul></details>` : ""}</div>`;
+}
+GATE_NOTE.search = "A title-and-abstract query (words, \"phrases\", AND, OR, NOT, brackets). As you type it is checked against this project's papers (an approximation: OpenAlex stems words a little more). Search asks OpenAlex once (about $0.001) how many works match and for the top ones; + add puts a work into this project. Not run with the flow.";
+const searchChk = {}, searchRes = {}, searchBusy = {}, searchAdded = {};
+const searchKey = n => JSON.stringify([(n.query || "").trim(), n.sort || "relevance", +(n.topN || 25)]);
+function searchChkHtml(n) {
+  const q = (n.query || "").trim(), papers = (PAPERS || []), k = q + "|" + papers.length;
+  if (!q) return `<span class="muted">Type a query to check it against this project's ${nPapers(papers.length)}.</span>`;
+  const c = searchChk[k];
+  if (c === undefined) { searchChk[k] = null; fetch("/api/search/check?q=" + encodeURIComponent(q)).then(r => r.json()).then(d => { searchChk[k] = d; const el = document.querySelector(`.node[data-id="${n.id}"] .qchk`); if (el) el.innerHTML = searchChkHtml(n); }).catch(() => { delete searchChk[k]; }); }
+  if (!c) return `<span class="muted">Checking…</span>`;
+  if (!c.ok) return `<span class="warn">Can't read the query: ${esc(c.error)}</span>`;
+  const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1])), miss = papers.filter(p => c.miss.includes(p.id));
+  return `Hits <b>${c.hit.length} of ${papers.length}</b> papers in this project${miss.length ? `; misses ${miss.map(p => `<span title="${esc(p.title)}">P${num[p.id]}</span>`).join(", ")}` : ""}.`;
+}
+function searchBody(n) {
+  const ro = canWrite ? "" : " disabled", key = searchKey(n), r = searchRes[key], top = +(n.topN || 25), papers = (PAPERS || []);
+  const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
+  if (r === undefined && (n.query || "").trim() && !searchBusy[key]) {           // a search already made with these settings (cached; no call)
+    searchBusy[key] = "cache"; fetch("/api/search/run?cached=1&q=" + encodeURIComponent(n.query.trim()) + "&sort=" + (n.sort || "relevance") + "&n=" + top)
+      .then(x => x.ok ? x.json() : null).then(d => { searchRes[key] = d; delete searchBusy[key]; if (!busy) render(); }).catch(() => { delete searchBusy[key]; });
+  }
+  const rows = r && r.results ? r.results.map(w => { const inS = w.inSave || (papers.find(p => p.id === w.id) || {}).id, done = searchAdded[w.id];
+    return `<div class="qrow"><span class="lt"><a href="https://openalex.org/${esc(w.id)}" target="_blank" rel="noopener">${esc(w.title || w.id)}</a> <span class="muted">${esc([w.authors, w.year, w.venue].filter(Boolean).join(", "))}${w.citedBy != null ? ` · cited by ${w.citedBy}` : ""}</span></span>
+      ${inS ? `<span class="ltag" title="Already in this project">P${num[inS] || "?"}</span>` : done ? `<span class="ltag">added</span>` : `<button class="mini" data-qadd="${esc(w.id)}"${ro} title="Add this work to this project's papers">+ add</button>`}</div>`; }).join("") : "";
+  return `<div class="qc"><textarea data-k="query" spellcheck="false" placeholder='("virtual reality" OR "augmented reality") AND (triad OR "small group")'${ro}>${esc(n.query || "")}</textarea>
+    <div class="qchk">${searchChkHtml(n)}</div>
+    <div class="qbar"><label>Order <select data-qsort${ro}><option value="relevance"${(n.sort || "relevance") === "relevance" ? " selected" : ""}>most relevant</option><option value="cited"${n.sort === "cited" ? " selected" : ""}>most cited</option></select></label>
+      <label>Show <select data-qtop${ro}>${[25, 50, 100, 200].map(x => `<option${x === top ? " selected" : ""}>${x}</option>`).join("")}</select></label><span class="sp"></span>
+      <button class="mini primary" data-qrun${ro}${(n.query || "").trim() ? "" : " disabled"} title="Ask OpenAlex (one call, about $0.001)">${searchBusy[key] === "run" ? "Searching…" : r ? "Search again" : "Search OpenAlex"}</button></div>
+    ${r && r.error ? `<div class="warn">${esc(r.error)}</div>` : ""}
+    ${r && r.results ? `<div><b>${(r.count || 0).toLocaleString()}</b> works match in OpenAlex · top ${r.results.length} ${(n.sort || "relevance") === "cited" ? "most cited" : "most relevant"} <span class="muted">(searched ${esc(new Date(r.at).toLocaleString())})</span></div><div>${rows}</div>` : ""}</div>`;
+}
+const MANUAL_KINDS = ["yes/no", "choice", "text", "full text"];
+function manualQueue(n) {        // papers that reach this Manual node: waiting (no answer yet) and answered
+  const papers = (PAPERS || []), got = p => ansOf(n.id, p.id), mine = manualAns[n.id] || {};
+  const pending = p => { const a = got(p); return !a || a.status === "converting" || a.status === "failed" || (mine[p.id] && mine[p.id].status === "converting"); };
+  const k = orderOf(n), sc = {}, I = sets().inOf(n.id), byId = new Map(papers.map(p => [p.id, p]));
+  const here = [...I.ids].sort(itemOrder(I.type)).map(id => byId.get(id) || { id, title: itemTitle(id, I.type) });   // what reaches it
+  const waiting = here.filter(p => pending(p));
+  if (k) { waiting.forEach(p => sc[p.id] = rankScore(k, p.id).score); waiting.sort((a, b) => (sc[b.id] ?? -1) - (sc[a.id] ?? -1)); }   // stable: unscored keep paper order
+  return { node: n.id, waiting, rankedBy: k, score: sc,
+           answered: [...here, ...(n.kind === "fulltext" ? papers.filter(p => !I.ids.has(p.id) && mine[p.id])   // your answers about items that don't reach it now
+             : [...((AN.get(n.id) || new Map()).keys())].filter(id => !I.ids.has(id) && knownIds().has(id)).map(id => byId.get(id) || { id, title: itemTitle(id) }))].filter(p => !pending(p)) };
+}
+function whyHtml(n, pid) {        // what came in on each wire, so you can see why this paper is here
+  return wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => {
+    const src = nodeById(e.from); let v = "";
+    if (isValuePort(e.port)) { const ev = edgeValue(e, src, pid); v = ev.head + (ev.lines.length ? ": " + ev.lines.slice(0, 4).join("; ") : ""); }
+    else if (!GATE(src.kind)) { const f = focusFor(src, pid); v = f.list ? f.list.slice(0, 4).join("; ") : f.t; }
+    else v = e.port;
+    return `<div class="why"><b>${esc(src.code || "")}</b> ${esc(src.title || "")} <span class="muted">→</span> ${esc(v)}</div>`;
+  }).join("");
+}
+function answerControls(n, p) {
+  const k = mkind(n), a = (manualAns[n.id] || {})[p.id], ro = canWrite ? "" : " disabled";
+  if (k === "full text") {
+    if (a && a.status === "converting") return `<div class="mrow"><span>Converting the PDF to text…</span></div>`;
+    return `${a && a.status === "failed" ? `<div class="mrow warn">The last PDF didn't convert: ${esc(a.problem || "")}</div>` : ""}
+      <div class="mrow"><label class="mbtn yes">Upload PDF<input type="file" accept="application/pdf,.pdf" data-mfile="${p.id}" hidden${ro}></label>
+      ${p.arxiv ? `<button class="mbtn yes" data-marxiv="${p.id}"${ro} title="Download arXiv ${esc(p.arxiv)}'s PDF and convert it to text">From arXiv</button>` : ""}
+      <button class="mbtn no" data-mans="${p.id}" data-val="cannot"${ro}>Can't get it</button>
+      <a class="mlink" href="https://scholar.google.com/scholar?q=${encodeURIComponent(p.title)}" target="_blank" rel="noopener">Find it ↗</a></div>`;
+  }
+  if (k === "text") return `<div class="mrow"><textarea data-mtext="${p.id}" rows="2" placeholder="Your answer"${ro}></textarea><button class="mbtn yes" data-msave="${p.id}"${ro}>Save</button></div>`;
+  const opts = k === "yes/no" ? [["yes", "Yes", "yes"], ["no", "No", "no"]] : (n.options || []).filter(o => o.name).map(o => [o.name, o.name, ""]);
+  return `<div class="mrow">${opts.map(([v, l, c]) => `<button class="mbtn ${c}" data-mans="${p.id}" data-val="${esc(v)}"${ro}>${esc(l)}</button>`).join("")}</div>
+    <input type="text" class="mnote" data-mnote="${p.id}" placeholder="Note (optional)"${ro}>`;
+}
+// Full text node: papers on arXiv can be fetched there by the server instead of uploaded (flowm/arxiv.py)
+const arxivWaiting = q => q.waiting.filter(p => p.arxiv && ((manualAns[q.node] || {})[p.id] || {}).status !== "converting");
+function arxivAllHtml(q) {
+  const ps = arxivWaiting(q), ro = canWrite ? "" : " disabled";
+  return ps.length ? `<div class="mrow"><button class="mbtn yes" data-marxivall${ro} title="Download each one's PDF from arXiv and convert it to text, one at a time">Get ${ps.length} from arXiv</button>
+    <span class="muted">${ps.length === q.waiting.length ? "Every paper waiting here is on arXiv." : `${ps.length} of the ${q.waiting.length} waiting are on arXiv.`}</span></div>` : "";
+}
+async function fetchArxiv(n, pids) {
+  setStatus(`Asking for ${pids.length} PDF${pids.length > 1 ? "s" : ""} from arXiv…`);
+  try {
+    const r = await fetch(`/api/arxiv?node=${encodeURIComponent(n.id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ papers: pids }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return setStatus("arXiv fetch refused: " + (j.error || r.status), true);
+    const k = (j.fetching || []).length;
+    setStatus(k ? `Fetching ${k} from arXiv; each is converted to text as it arrives (about 3 s apart, then GROBID)` : "None of those are on arXiv", !k);
+  } catch (e) { setStatus("Couldn't reach the server", true); }
+}
+// ---------------- Full text node: batch upload. Each PDF is kept on the server and matched to a paper (GROBID's title,
+// abstract and authors, plus the page text: pdf_match.py); sure matches are picked for you, the rest wait for a pick.
+const BATCH = {};      // node id -> [{name, token, candidates, sure, pick, state, problem}]
+function batchHtml(n, q, num) {
+  const ro = canWrite ? "" : " disabled", rows = BATCH[n.id] || [], papers = (PAPERS || []);
+  const waiting = new Set(q.waiting.map(p => p.id)), byId = Object.fromEntries(papers.map(p => [p.id, p]));
+  const picked = rows.filter(r => r.pick && !r.state).map(r => r.pick), dup = new Set(picked.filter((x, i) => picked.indexOf(x) !== i));
+  const opt = (p, sel) => `<option value="${p.id}"${p.id === sel ? " selected" : ""}>P${num(p.id)} ${esc(p.title.slice(0, 70))}${waiting.has(p.id) ? "" : p.fullText ? " (full text on file)" : " (not waiting here)"}</option>`;
+  const list = sel => `<option value="">— skip this PDF —</option>` + papers.filter(p => waiting.has(p.id)).map(p => opt(p, sel)).join("") +
+    `<optgroup label="Not waiting here">${papers.filter(p => !waiting.has(p.id)).map(p => opt(p, sel)).join("")}</optgroup>`;
+  const go = rows.filter(r => r.pick && !r.state).length, matching = rows.some(r => r.state === "matching");
+  return `<div class="mbatch"><div class="mrow"><label class="mbtn yes">Upload several PDFs<input type="file" accept="application/pdf,.pdf" multiple data-mbatch hidden${ro}></label>
+    <span class="muted">Drop in any number; each is matched to its paper for you to check.</span></div>
+    ${rows.map((r, i) => { const c = (r.candidates || [])[0], p = byId[r.pick];
+      return `<div class="mitem${r.state === "done" ? " done" : ""}"><div class="mt"><b>${esc(r.name)}</b></div>
+      ${r.state === "matching" ? `<div class="mrow muted">Reading it…</div>` : r.state === "done" ? (st => st === "ready" ? `<div class="mrow">✓ <b>P${num(r.pick)}</b>: full text ready.</div>` : st === "failed" ? `<div class="mrow warn">P${num(r.pick)}: the PDF didn't convert: ${esc(((manualAns[n.id] || {})[r.pick] || {}).problem || "")}</div>` : `<div class="mrow">Uploaded as <b>P${num(r.pick)}</b>; converting to text…</div>`)(((manualAns[n.id] || {})[r.pick] || {}).status) :
+        r.state === "failed" ? `<div class="mrow warn">${esc(r.problem || "Failed")}</div>` : `
+      <div class="mrow ${r.sure && r.pick === (c && c.id) ? "" : "warn"}">${!c || !c.score ? "No paper looks like it." : r.sure ? `Looks like P${num(c.id)} (${esc(c.why)}).` : `Not sure. Best guess P${num(c.id)}, ${Math.round(c.score * 100)}% (${esc(c.why)}).`}${r.grobid && r.grobid.title ? ` <span class="muted">Its title: “${esc(r.grobid.title)}”</span>` : ""}</div>
+      <select data-bpick="${i}"${ro}>${list(r.pick)}</select>
+      ${p && p.fullText ? `<div class="mrow warn">P${num(p.id)} already has full text; this replaces it.</div>` : ""}${dup.has(r.pick) ? `<div class="mrow warn">Two PDFs are picked for this paper.</div>` : ""}`}</div>`; }).join("")}
+    ${rows.length ? `<div class="mrow">${go ? `<button class="mbtn yes" data-bgo${ro}${dup.size || matching ? " disabled" : ""}>Upload ${go} as picked</button>` : ""}<button class="mini" data-bclear>Clear list</button></div>` : ""}</div>`;
+}
+// The attribute a Manual node writes (step 6g; docs/design/trunky-vocabulary.md): new (a fresh one, minted now; the
+// answers here start empty), fork (a fresh one with a copy of the answers about the items shown here, sharing the
+// options), or an existing attribute (its answers show here at once; the node uses it, so renaming the card doesn't
+// rename it). The old attribute and its answers stay in the store.
+function attrChoices(n) {         // [[id, name]]: attributes this node could write instead (what its items have, what other nodes write)
+  const t = n.terms || {}, calls = callIdsAll(), seen = new Set([t.attr, TID.name, TID.component, TID.inclusion]), out = [];
+  const add = (a, nm) => { if (!a || seen.has(a) || calls.has(a)) return; seen.add(a); out.push([a, nm || String(oneValue(a, TID.name) || a.slice(0, 8))]); };
+  for (const m of flow.nodes) if (m !== n && m.terms && m.terms.attr) add(m.terms.attr, `${oneValue(m.terms.attr, TID.name) || m.title || "?"} (${m.code || "node"})`);
+  for (const a of itemAttrs(sets().inOf(n.id).ids)) if (!sheetOfRow(a.key)) add(a.key, a.name);
+  return out;
+}
+function attrRow(n, ro) {
+  const t = n.terms || {}, a = t.attr, nm = a && (oneValue(a, TID.name) || "(unnamed)");
+  const what = a ? `the attribute “${esc(nm)}”${definesTerm(n, a) ? "" : " (made elsewhere: renaming this card won't rename it)"}` : `a new attribute named “${esc(attrNameFor(n))}”, made with the first answer`;
+  const ch = attrChoices(n);
+  return `<div class="row full"><label class="f"><span>Writes</span><span class="entity-note">${what}</span>
+    <select data-mattr${ro} title="Which attribute these answers are statements of"><option value="" selected>change…</option>
+      ${a ? `<option value="new">a new attribute (answers here start empty)</option><option value="fork">a fork: a new attribute with a copy of the answers shown here</option>` : ""}
+      ${ch.length ? `<optgroup label="an existing attribute (its answers show here)">${ch.map(([id, l]) => `<option value="use:${id}">${esc(l)}</option>`).join("")}</optgroup>` : ""}
+    </select></label></div>`;
+}
+async function switchAttr(n, how) {   // "new" | "fork" | "use:<attribute>"
+  if (!canWrite || !window.LOCAL_MODE) return;
+  if (answerChanges().length || syncing) await saveManual(true);    // yours first, under the attribute they were given for
+  const t = n.terms || {}, old = t.attr, defs = [];
+  pushHistory();
+  if (how.startsWith("use:")) {
+    const a = how.slice(4), opts = {};
+    for (const r of stmtsAbout(a)) if (r[1] === TID.enumOption && r[4] === "uuid") { const nm = String(oneValue(r[3], TID.name) || "").trim(); if (nm) opts[nm] = r[3]; }
+    n.terms = { ...t, attr: a, options: Object.keys(opts).length ? opts : undefined, optionOrder: undefined, named: {} };
+    if (Object.keys(opts).length && (n.answerKind === "choice")) n.options = Object.keys(opts).map(name => ({ name, criterion: String(oneValue(opts[name], TID.optionCrit) || "") }));
+  } else {
+    const keepOpts = how === "fork" && t.options ? t.options : null;
+    n.terms = { ...t, attr: undefined, options: keepOpts ? { ...keepOpts } : undefined, optionOrder: undefined, named: {} };
+    ensureTerms(n, defs);                                     // mints the attribute (and fresh options, for new)
+    if (keepOpts) { defs.push([TID.component, n.terms.attr, TID.enumerated, "uuid"]); for (const o of Object.values(keepOpts)) defs.push([TID.enumOption, n.terms.attr, o, "uuid"]); }
+    if (how === "fork" && old) for (const id of sets().inOf(n.id).ids) for (const r of stmtsAbout(id)) if (r[1] === old) defs.push([n.terms.attr, id, r[3], r[4]]);
+  }
+  if (defs.length) await writeStatements(defs, `FlowM: ${n.code || "a node"} writes ${how === "new" ? "a new attribute" : how === "fork" ? "a fork of its attribute" : "an existing attribute"} (by ${window.FLOWM_USER || "me"}).`);
+  await loadStatements(); reproject(); remerge(); setsStale();
+  n.editedAt = now(); flow.updated = now(); queueSave(); render();
+  setStatus(`${n.code || "The node"} now writes ${oneValue(n.terms.attr, TID.name) || "its attribute"}`);
+}
+function manualHtml(n) {
+  const ro = canWrite ? "" : " disabled", k = mkind(n), q = manualQueue(n), papers = (PAPERS || []), ft = n.kind === "fulltext";
+  const num = pid => papers.findIndex(p => p.id === pid) + 1, board = n.view === "board" && canBoard(n);
+  const iw = !ft && itemWire(n), U = iw ? boardCards(n).units : [], left = U.filter(u => !(cardAnswer(n, u) || {}).value).length;   // one card per item
+  let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${ft ? "Full text" : "Manual"}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
+    ${canBoard(n) ? `<button class="mini mview" data-mview${ro} title="${board ? "Back to the queue: one paper at a time" : "Board: sticky cards you circle into groups"}">${board ? "☰ Queue" : "▦ Board"}</button>` : ""}
+    <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
+    <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
+    <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
+    <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>
+    <div class="mcount${(iw ? left : q.waiting.length && !defaultOf(n)) ? "" : " none"}">${iw ? (left ? `${left} of ${U.length} ${esc(nodeById(iw.from).target || "item")}s waiting for you` : U.length ? "all sorted" : "nothing waiting") : q.waiting.length ? q.waiting.length + (defaultOf(n) ? ` to check · passing as “${esc(defaultOf(n))}” until you do` : " waiting for you") : "nothing waiting"}</div>${board ? boardSummary(n) + `<div class="bd">
+    <div class="btool">${n.question ? `<span class="mq-q">${esc(n.question)}</span>` : ""}<span class="muted">Drag on the board to circle cards, then name the group. Drag a card into a group, or back to the unsorted strip. Tap a card to read all of it, a group's name to rename it. Pan with two fingers. The groups are this node's answers and ports.</span></div>
+    ${boardHtml(n)}</div>` : `<div class="bd">
+    <label class="f full"><span>Question to you</span>${ta("question", n.question, "What should you decide or provide for each paper?")}</label>
+    ${ft ? `<p class="muted full">Papers that already have full text on file pass straight through on “full text”. The rest wait here: upload the PDF (it's converted to text in a minute or two), or mark that you can't get it.</p>` : `<div class="row full"><label class="f"><span>You answer with</span><select data-mkind${ro}>${MANUAL_KINDS.filter(x => x !== "full text" || k === "full text").map(x => `<option${x === k ? " selected" : ""}>${x}</option>`).join("")}</select></label></div>${k === "full text" ? `<p class="muted full">Better as a Full text node, which also sees full text already on file.</p>` : ""}`}
+    ${k === "choice" ? `<label class="f full"><span>Options, one per line (each is a port)</span><textarea data-mopts rows="2"${ro}>${esc((n.options || []).map(o => o.name).join("\n"))}</textarea></label>` : ""}
+    ${!ft && window.LOCAL_MODE && stmts ? attrRow(n, ro) : ""}
+    ${!ft && (k === "choice" || k === "yes/no") ? `<label class="f full"><span>Until you answer a paper</span><select data-mdef${ro}><option value=""${defaultOf(n) ? "" : " selected"}>it waits here: nothing passes</option>${portsOf(n).filter(p => p.key !== "value").map(p => `<option value="${esc(p.key)}"${defaultOf(n) === p.key ? " selected" : ""}>it passes as “${esc(p.label)}”</option>`).join("")}</select></label>` : ""}
+    ${itemWire(n) && !ft ? `<p class="warn full">One ${esc(nodeById(itemWire(n).from).target || "item")} at a time comes in here, not one paper: ${canBoard(n) ? "switch to the board (▦) to sort them" : "answer with yes/no or a choice and use the board (▦) to sort them"}. The queue below still lists papers.</p>` : ""}
+    <div class="mq full">${ft ? arxivAllHtml(q) + batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
+    ${q.waiting.map(p => `<div class="mitem${p.id === focusItem ? " picked" : ""}"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}${paperLinks(p) ? ` <span class="plinks">${paperLinks(p)}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
+      ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!((PAPERS || [])).length ? "This project has no papers yet." : wires().some(e => e.to === n.id && !isOrderWire(e)) ? "No paper is waiting here. Papers arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every paper comes here, and each has an answer." : "No paper is waiting here."}</p>`}
+    ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = ansOf(n.id, p.id) || {};
+      return `<div class="mitem done"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}</div><div class="mrow"><b>${esc(a.onFile ? "full text on file" : a.value === "got" ? "full text uploaded" : a.value === "cannot" ? "can't get it" : a.value)}</b>${a.note ? ` · ${esc(a.note)}` : ""}<span class="sp"></span>${a.onFile ? "" : `<button class="mini" data-mundo="${p.id}"${ro}>Undo</button>`}</div></div>`; }).join("")}</details>` : ""}
+    </div>
+    <label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label></div>`}`;
+  h += `<div class="ports">${portsOf(n).map(pt => `<span class="port ${pt.cls}${armed && armed.from === n.id && armed.port === pt.key ? " armed" : ""}" data-port="${esc(pt.key)}" title="Drag to a node, or tap then tap a node">${esc(pt.label)}</span>`).join("") || `<span class="muted">add options to get ports</span>`}</div>`;
+  return h;
+}
+// ============================== end of the papers library ==============================
 // ---------------- adding ----------------
 function addNode(kind, at, link) {
   const r = cv.getBoundingClientRect(), c = at || toLayer(r.left + r.width / 2, r.top + r.height / 3);
@@ -4966,8 +4977,8 @@ function freeSpot(n) {                // the free place nearest the middle of th
   const c = cand.find(([cx, cy]) => free(cx, cy)); if (!c) return;          // no room: it stays where it was put, on top
   n.x = Math.round(c[0] - w / 2); n.y = Math.round(c[1] - h / 2); render();
 }
-const MENU_ITEMS = [["noul", "Ask", "jev"],
-                    ["concat", "StringFormat", "join"], ["and", "Set", "join"], ["sketch", "Note", "sketch"], ["source", "Papers", "join"], ["items", "Items by component", "join"], ["item", "Single item", "join"], ["manual", "Manual", "manual"], ["sheet", "Sheet", "sheet"], ["map", "Recode", "join"], ["fulltext", "Full text", "manual"], ["rank", "Calculate", "join"], ["attr", "Attribute", "join"], ["cluster", "Cluster", "join"], ["cites", "Citations", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"], ["embed", "Embed", "join"], ["dendro", "Dendrogram", "join"], ["oadata", "OpenAlex data", "join"], ["plot", "Plot", "join"], ["route", "Route point", "join"], ["limit", "Limit", "join"], ["filter", "Filter", "join"], ["follow", "Follow", "join"], ["set", "Set (rows)", "join"], ["rjoin", "Join", "join"]];
+const MENU_ITEMS = [["noul", "Ask", "jev"], ["concat", "StringFormat", "join"], ["and", "Set", "join"], ["sketch", "Note", "sketch"], ["items", "Items by component", "join"], ["item", "Single item", "join"], ["manual", "Manual", "manual"], ["sheet", "Sheet", "sheet"], ["map", "Recode", "join"], ["rank", "Calculate", "join"], ["attr", "Attribute", "join"], ["match", "Link", "join"], ["cluster", "Cluster", "join"], ["embed", "Embed", "join"], ["dendro", "Dendrogram", "join"], ["plot", "Plot", "join"], ["route", "Route point", "join"], ["limit", "Limit", "join"], ["filter", "Filter", "join"], ["follow", "Follow", "join"], ["set", "Set (rows)", "join"], ["rjoin", "Join", "join"]];
+const LIB_MENU_ITEMS = [["source", "Papers", "join"], ["search", "OpenAlex search", "join"], ["citelist", "Citation list", "join"], ["cites", "Citations", "join"], ["fulltext", "Full text", "manual"], ["oadata", "OpenAlex data", "join"]];     // the papers library's kinds, under their own heading
 function closeMenu(redraw = true) {            // closing the menu also drops the arrow left hanging from a port
   const had = document.querySelectorAll(".menu"); had.forEach(m => m.remove());
   if (had.length && redraw && !linkDrag) drawEdges();
@@ -4979,7 +4990,7 @@ function openMenu(cx, cy, link) {
   const m = document.createElement("div"); m.className = "menu"; m.setAttribute("role", "menu");
   const from = link && nodeById(link.from);
   m.innerHTML = `<div class="mh">${link ? `New node after ${esc(from?.code || "")} · ${esc(link.port)}` : "New node here"}</div>` +
-    MENU_ITEMS.map(([k, label, sw]) => `<button role="menuitem" data-kind="${k}"><i class="sw ${sw}"></i>${label}</button>`).join("");
+    [MENU_ITEMS, LIB_MENU_ITEMS].map((xs, i) => (i ? `<div class="mh sub">Papers library</div>` : "") + xs.map(([k, label, sw]) => `<button role="menuitem" data-kind="${k}"><i class="sw ${sw}"></i>${label}</button>`).join("")).join("");
   m.style.left = (cx - r.left) + "px"; m.style.top = (cy - r.top) + "px"; m.style.maxHeight = (r.height - 8) + "px";
   m.addEventListener("pointerdown", e => e.stopPropagation());
   m.addEventListener("pointerup", e => e.stopPropagation());
