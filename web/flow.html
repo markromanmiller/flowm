@@ -1531,6 +1531,7 @@ $("redo").onclick = () => { if (future.length) { past.push(snap()); restore(futu
 function queueSave() { dirty = true; setStatus("Unsaved changes"); clearTimeout(saveTimer); saveTimer = setTimeout(save, 900); }
 async function save() {
   if (!refs.flow || !canWrite) return;
+  if (window.LOCAL_MODE && flow.nodes.some(namesDue)) setTimeout(() => saveManual(true), 0);   // a renamed card, column or option: its terms' names
   if (saving) { queueSave(); return; }
   saving = true; dirty = false;
   const body = { name: flow.name || "Untitled flow", schema: 2, nodes: flow.nodes, edges: flow.edges, panels: flow.panels || {}, applied: flow.applied || [], updated: flow.updated || now(), base: baseUpdated };
@@ -2428,6 +2429,37 @@ function optionList(n) {
   if (n.answerKind === "choice") return (n.options || []).map(o => [String(o.name || "").trim(), String(o.crit || o.criterion || "").trim()]).filter(o => o[0]);
   return (n.answerKind || "yes/no") === "yes/no" ? [["yes", ""], ["no", ""]] : [];
 }
+// Renames (step 6g). A term a node defines is named after something on the card: its attribute after the title (else
+// the question), a Sheet's component after its title, a column after the column's name, an option after the option.
+// terms.named remembers the name this node last gave (or found on) each term; when the card's name differs, the next
+// sync writes a theName replacement. The first time, the name found is only remembered: nothing is written. A term the
+// node only uses (theName, theDescription, an attribute picked with "existing") is never renamed.
+function nodeItemOf(n) { return (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2] || null; }
+function definesTerm(n, term) {   // listed as its aDefinedTerm, or an option of an attribute it defines
+  const x = nodeItemOf(n); if (!x) return false; const mine = new Set(stmtsAbout(x).filter(r => r[1] === TID.defined).map(r => r[3]));
+  return mine.has(term) || stmtsUnder(TID.enumOption).some(r => r[3] === term && mine.has(r[2]));
+}
+function attrNameFor(n) { const title = String(n.title || "").trim(), q = String(n.question || "").trim();
+  return title || (q ? q.slice(0, 80) : `${n.code || n.id} ${n.kind === "manual" ? "answers" : "links"}`); }
+function wantedNames(n) {         // [[term, name]] for the terms this node names
+  const t = n.terms || {}, out = [];
+  if (n.kind !== "sheet" && t.attr) out.push([t.attr, attrNameFor(n)]);
+  if (n.kind === "sheet") { if (t.component) out.push([t.component, String(n.title || "").trim()]);
+    for (const c of n.columns || []) { const a = (t.columns || {})[c.id]; if (a && a !== TID.name) out.push([a, String(c.name || "").trim() || "(unnamed column)"]); } }
+  for (const [nm, o] of Object.entries(t.options || {})) out.push([o, nm]);
+  return out.filter(([, nm]) => nm);
+}
+const namesDue = n => hasTerms(n) && wantedNames(n).some(([x, nm]) => ((n.terms.named || {})[x] ?? nm) !== nm);
+function renameTerms(n, defs) {
+  const t = n.terms; if (!t) return; const named = t.named = t.named || {};
+  for (const [x, nm] of wantedNames(n)) {
+    if (named[x] === undefined) { named[x] = defs.some(d => d[0] === TID.name && d[1] === x) ? nm : String(oneValue(x, TID.name) ?? nm); continue; }
+    if (named[x] === nm) continue;
+    if (definesTerm(n, x) || defs.some(d => d[0] === TID.defined && d[2] === x)) { const h = newUid(); defs.push([h, TID.name, x, nm, "str"]);
+      for (const r of stmtsAbout(x).filter(r => r[1] === TID.name)) defs.push([TID.replacement, r[0], h, "uuid"]); }
+    named[x] = nm;
+  }
+}
 function ensureTerms(n, defs) {  // n's attributes, options, columns, component and rows, minted where missing (as tools/migrate.py does)
   let adopted = false;            // linked copies share attributes: a copy without terms takes its group's
   if (!n.terms && n.link) { const m = members(n).find(x => x.t.terms); if (m) { n.terms = clone(m.t.terms); adopted = true; } }
@@ -2439,7 +2471,10 @@ function ensureTerms(n, defs) {  // n's attributes, options, columns, component 
   if (adopted) for (const x of [t.attr, t.component, ...Object.values(t.columns || {})]) if (x && x !== TID.name) defs.push([TID.defined, nodeItem(), x, "uuid"]);
   if (n.kind !== "sheet" && !t.attr) t.attr = mint(title || (q ? q.slice(0, 80) : `${code} ${n.kind === "manual" ? "answers" : "links"}`), q);
   if (n.kind === "manual") {
-    const opts = optionList(n);
+    const opts = optionList(n), names = opts.map(o => o[0]), prev = t.optionOrder;
+    if (prev && t.options && prev.length === names.length) names.forEach((nm, i) => { const old = prev[i];   // a rename keeps its option item
+      if (nm !== old && t.options[old] && !t.options[nm] && !names.includes(old)) { t.options[nm] = t.options[old]; delete t.options[old]; } });
+    if (names.length) t.optionOrder = names;
     if (opts.length && !t.options) { t.options = {}; defs.push([TID.component, t.attr, TID.enumerated, "uuid"]); }
     for (const [name, crit] of opts) if (!t.options[name]) {
       const o = t.options[name] = newUid(); defs.push([TID.name, o, name, "str"], [TID.enumOption, t.attr, o, "uuid"]);
@@ -2459,6 +2494,7 @@ function ensureTerms(n, defs) {  // n's attributes, options, columns, component 
       }
     }
   }
+  renameTerms(n, defs);
 }
 function itemOfKey(key, rows, defs) {   // the item a key stands for; a new pair of rows is minted (in defs)
   if (isUid(key)) return key;
@@ -3629,6 +3665,49 @@ function batchHtml(n, q, num) {
       ${p && p.fullText ? `<div class="mrow warn">P${num(p.id)} already has full text; this replaces it.</div>` : ""}${dup.has(r.pick) ? `<div class="mrow warn">Two PDFs are picked for this paper.</div>` : ""}`}</div>`; }).join("")}
     ${rows.length ? `<div class="mrow">${go ? `<button class="mbtn yes" data-bgo${ro}${dup.size || matching ? " disabled" : ""}>Upload ${go} as picked</button>` : ""}<button class="mini" data-bclear>Clear list</button></div>` : ""}</div>`;
 }
+// The attribute a Manual node writes (step 6g; docs/design/trunky-vocabulary.md): new (a fresh one, minted now; the
+// answers here start empty), fork (a fresh one with a copy of the answers about the items shown here, sharing the
+// options), or an existing attribute (its answers show here at once; the node uses it, so renaming the card doesn't
+// rename it). The old attribute and its answers stay in the store.
+function attrChoices(n) {         // [[id, name]]: attributes this node could write instead (what its items have, what other nodes write)
+  const t = n.terms || {}, calls = callIdsAll(), seen = new Set([t.attr, TID.name, TID.component, TID.inclusion]), out = [];
+  const add = (a, nm) => { if (!a || seen.has(a) || calls.has(a)) return; seen.add(a); out.push([a, nm || String(oneValue(a, TID.name) || a.slice(0, 8))]); };
+  for (const m of flow.nodes) if (m !== n && m.terms && m.terms.attr) add(m.terms.attr, `${oneValue(m.terms.attr, TID.name) || m.title || "?"} (${m.code || "node"})`);
+  for (const a of itemAttrs(sets().inOf(n.id).ids)) if (!sheetOfRow(a.key)) add(a.key, a.name);
+  return out;
+}
+function attrRow(n, ro) {
+  const t = n.terms || {}, a = t.attr, nm = a && (oneValue(a, TID.name) || "(unnamed)");
+  const what = a ? `the attribute “${esc(nm)}”${definesTerm(n, a) ? "" : " (made elsewhere: renaming this card won't rename it)"}` : `a new attribute named “${esc(attrNameFor(n))}”, made with the first answer`;
+  const ch = attrChoices(n);
+  return `<div class="row full"><label class="f"><span>Writes</span><span class="entity-note">${what}</span>
+    <select data-mattr${ro} title="Which attribute these answers are statements of"><option value="" selected>change…</option>
+      ${a ? `<option value="new">a new attribute (answers here start empty)</option><option value="fork">a fork: a new attribute with a copy of the answers shown here</option>` : ""}
+      ${ch.length ? `<optgroup label="an existing attribute (its answers show here)">${ch.map(([id, l]) => `<option value="use:${id}">${esc(l)}</option>`).join("")}</optgroup>` : ""}
+    </select></label></div>`;
+}
+async function switchAttr(n, how) {   // "new" | "fork" | "use:<attribute>"
+  if (!canWrite || !window.LOCAL_MODE) return;
+  if (answerChanges().length || syncing) await saveManual(true);    // yours first, under the attribute they were given for
+  const t = n.terms || {}, old = t.attr, defs = [];
+  pushHistory();
+  if (how.startsWith("use:")) {
+    const a = how.slice(4), opts = {};
+    for (const r of stmtsAbout(a)) if (r[1] === TID.enumOption && r[4] === "uuid") { const nm = String(oneValue(r[3], TID.name) || "").trim(); if (nm) opts[nm] = r[3]; }
+    n.terms = { ...t, attr: a, options: Object.keys(opts).length ? opts : undefined, optionOrder: undefined, named: {} };
+    if (Object.keys(opts).length && (n.answerKind === "choice")) n.options = Object.keys(opts).map(name => ({ name, criterion: String(oneValue(opts[name], TID.optionCrit) || "") }));
+  } else {
+    const keepOpts = how === "fork" && t.options ? t.options : null;
+    n.terms = { ...t, attr: undefined, options: keepOpts ? { ...keepOpts } : undefined, optionOrder: undefined, named: {} };
+    ensureTerms(n, defs);                                     // mints the attribute (and fresh options, for new)
+    if (keepOpts) { defs.push([TID.component, n.terms.attr, TID.enumerated, "uuid"]); for (const o of Object.values(keepOpts)) defs.push([TID.enumOption, n.terms.attr, o, "uuid"]); }
+    if (how === "fork" && old) for (const id of sets().inOf(n.id).ids) for (const r of stmtsAbout(id)) if (r[1] === old) defs.push([n.terms.attr, id, r[3], r[4]]);
+  }
+  if (defs.length) await writeStatements(defs, `FlowM: ${n.code || "a node"} writes ${how === "new" ? "a new attribute" : how === "fork" ? "a fork of its attribute" : "an existing attribute"} (by ${window.FLOWM_USER || "me"}).`);
+  await loadStatements(); reproject(); remerge(); setsStale();
+  n.editedAt = now(); flow.updated = now(); queueSave(); render();
+  setStatus(`${n.code || "The node"} now writes ${oneValue(n.terms.attr, TID.name) || "its attribute"}`);
+}
 function manualHtml(n) {
   const ro = canWrite ? "" : " disabled", k = mkind(n), q = manualQueue(n), papers = (PAPERS || []), ft = n.kind === "fulltext";
   const num = pid => papers.findIndex(p => p.id === pid) + 1, board = n.view === "board" && canBoard(n);
@@ -3645,6 +3724,7 @@ function manualHtml(n) {
     <label class="f full"><span>Question to you</span>${ta("question", n.question, "What should you decide or provide for each paper?")}</label>
     ${ft ? `<p class="muted full">Papers that already have full text on file pass straight through on “full text”. The rest wait here: upload the PDF (it's converted to text in a minute or two), or mark that you can't get it.</p>` : `<div class="row full"><label class="f"><span>You answer with</span><select data-mkind${ro}>${MANUAL_KINDS.filter(x => x !== "full text" || k === "full text").map(x => `<option${x === k ? " selected" : ""}>${x}</option>`).join("")}</select></label></div>${k === "full text" ? `<p class="muted full">Better as a Full text node, which also sees full text already on file.</p>` : ""}`}
     ${k === "choice" ? `<label class="f full"><span>Options, one per line (each is a port)</span><textarea data-mopts rows="2"${ro}>${esc((n.options || []).map(o => o.name).join("\n"))}</textarea></label>` : ""}
+    ${!ft && window.LOCAL_MODE && stmts ? attrRow(n, ro) : ""}
     ${!ft && (k === "choice" || k === "yes/no") ? `<label class="f full"><span>Until you answer a paper</span><select data-mdef${ro}><option value=""${defaultOf(n) ? "" : " selected"}>it waits here: nothing passes</option>${portsOf(n).filter(p => p.key !== "value").map(p => `<option value="${esc(p.key)}"${defaultOf(n) === p.key ? " selected" : ""}>it passes as “${esc(p.label)}”</option>`).join("")}</select></label>` : ""}
     ${itemWire(n) && !ft ? `<p class="warn full">One ${esc(nodeById(itemWire(n).from).target || "item")} at a time comes in here, not one paper: ${canBoard(n) ? "switch to the board (▦) to sort them" : "answer with yes/no or a choice and use the board (▦) to sort them"}. The queue below still lists papers.</p>` : ""}
     <div class="mq full">${ft ? arxivAllHtml(q) + batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
@@ -4004,6 +4084,11 @@ function bindManual(el, n) {
   if (n.view === "board") bindBoard(el, n);
   const sel = el.querySelector("[data-mkind]");
   if (sel) sel.addEventListener("change", () => change(() => { n.answerKind = sel.value; if (sel.value === "choice" && !(n.options || []).length) n.options = [{ name: "option 1" }, { name: "option 2" }]; n.editedAt = now(); }));
+  const ma = el.querySelector("[data-mattr]");
+  if (ma) { ma.addEventListener("pointerdown", e => e.stopPropagation());
+    ma.onchange = () => { const v = ma.value; if (!v) return;
+      if (v === "fork" && !confirm("Make a new attribute with a copy of the answers shown here? The current one keeps its answers.")) { ma.value = ""; return; }
+      switchAttr(n, v).catch(e => setStatus("Couldn't change the attribute (" + (e && (e.message || e)) + ")", true)); }; }
   const md = el.querySelector("[data-mdef]");
   if (md) { md.addEventListener("pointerdown", e => e.stopPropagation()); md.addEventListener("change", () => change(() => { if (md.value) n.defaultAnswer = md.value; else delete n.defaultAnswer; n.editedAt = now(); })); }
   const ot = el.querySelector("[data-mopts]");

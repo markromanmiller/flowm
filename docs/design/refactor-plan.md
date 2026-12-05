@@ -424,6 +424,15 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   a template sets its own order. Development moved to a second worktree (`~/flowm-trunky-dev`, branch `trunky-dev`):
   the testing server's worktree is fast-forwarded to it after each checked step. Snapshot: card text only (F1's kind
   label, StringFormat previews, N17's note).
+- **Step 6g: renames and new / fork / existing.** A node's terms are named after the card (attribute: title, else
+  question; Sheet component: title; columns and options: their names). `terms.named` keeps the name the node last gave
+  each; when the card's differs, the next sync writes a `theName` replacement, for terms the node defines (its
+  aDefinedTerm, and the options of an attribute it defines). The first time, the name found is only remembered, so
+  deploying writes nothing. An option renamed in place (same number of options) keeps its item (`terms.optionOrder`).
+  A Manual card's **Writes** row: new (minted at once), fork (a new attribute with copies of the statements about the
+  items in view, sharing the option items), or an existing attribute (its options become the card's; never renamed
+  from here). Round trip on a copy of ismar (M3): title rename written; option None → Nothing keeps its item and its
+  3 answers; fork copies all 9; back to the old attribute shows its 9; new starts empty. Snapshot: only the Writes rows.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
