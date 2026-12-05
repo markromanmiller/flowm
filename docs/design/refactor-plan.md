@@ -404,6 +404,16 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   statements, and a second run writes nothing. Live, it goes in with `python3 -m flowm.vocab --write` at deploy (the
   live store still has the first FlowMPair intention, "two different papers").
 - **Tag letters** stay as built in 5e step 3 (Mark, 2026-12-05).
+- **Testing server** (Mark, 2026-12-05: test freely on separate files before production). `flowm-test.service` (user
+  systemd) serves this worktree on the Tailscale address, port 8745, over `~/flowm-test-data`: a copy of the live data
+  made 2026-12-05, migrated as the deploy will be (`migrate.py --write` with the vocabulary, `results --write`,
+  `name-calls --write`, `run-log --write`, then the two items in `tools/migrations/` applied with the server's own
+  merge). Checks on it: answers 152/142/87/38/37/20/12 the same (human-duplex's board reads the same 23 answers flat,
+  which `check` still expects nested), results 405/280/102/7/1 the same, no page errors in any project, and a whole
+  planned run would make three-body 2 calls, triads 9, the rest 0. Settings in `~/flowm-trunky/.env` (gitignored).
+  - The C3 item read the frozen copy's N17 call (5a3bfaa9); live has 3be66945 (aCoPresenceMeasure N17.1): fixed.
+    New item `wire-ismar-e1.json` (E1 from P1).
+  - The server rereads `web/flow.html` on every page load: edits to this worktree go live on the testing server.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:

@@ -1,0 +1,18 @@
+{
+ "what": "flows/additions item to apply when the refactor goes live (ismar-2026's additions doc; the server merges it once). ismar's E1 (Embed) had nothing wired in and embedded every paper; with no universe it needs the wire from Papers.",
+ "items": {
+  "ismar-2026": {
+   "id": "wire-e1-from-papers",
+   "label": "E1 embeds the papers (it relied on every paper with nothing wired in; there is no universe now)",
+   "nodes": [],
+   "edges": [
+    {
+     "id": "e-e1-papers",
+     "from": "src",
+     "port": "papers",
+     "to": "nembed1"
+    }
+   ]
+  }
+ }
+}

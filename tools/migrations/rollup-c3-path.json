@@ -1,5 +1,5 @@
 {
- "what": "flows/additions items to apply when the refactor goes live, one per project (each project's own additions doc; the server merges each once). First run `tools/migrate.py name-calls` on the live data, and check that N17's current call is still the one named in nvmeas3's attribute.",
+ "what": "flows/additions items to apply when the refactor goes live, one per project (each project's own additions doc; the server merges each once). First run `tools/migrate.py name-calls` on the live data, and check that N17's current call is still the one V3 reads (3be66945, aCoPresenceMeasure N17.1, as of 2026-12-05; the frozen copy's id was 5a3bfaa9).",
  "items": {
   "three-body-problem": {
    "id": "rollup-c3-path",
@@ -26,7 +26,7 @@
      "id": "nvmeas3",
      "kind": "attr",
      "code": "V3",
-     "attribute": "5a3bfaa9-b8c7-4e0e-9f6b-4179f4e31c5f.e7978ea0-06b6-47f5-849a-0218daf81600",
+     "attribute": "3be66945-76e5-4240-9626-0c75fcf3127d.e7978ea0-06b6-47f5-849a-0218daf81600",
      "attrName": "aCoPresenceMeasure N17.1 \u2192 theAnswerText",
      "title": "Co-presence proxy measures",
      "x": -177,
@@ -88,7 +88,7 @@
      "id": "nvmeas3",
      "kind": "attr",
      "code": "V3",
-     "attribute": "5a3bfaa9-b8c7-4e0e-9f6b-4179f4e31c5f.e7978ea0-06b6-47f5-849a-0218daf81600",
+     "attribute": "3be66945-76e5-4240-9626-0c75fcf3127d.e7978ea0-06b6-47f5-849a-0218daf81600",
      "attrName": "aCoPresenceMeasure N17.1 \u2192 theAnswerText",
      "title": "Co-presence proxy measures",
      "x": -177,
