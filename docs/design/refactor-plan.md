@@ -565,8 +565,13 @@ for now (Mark didn't plan to change that code) but belongs in the optional entry
   history. Same on the testing data, a fresh live copy and the frozen copy.
 - Link's grouping by whole (6i) is exercised only with items that aren't parts ("all").
 - Mark, on the testing server: the Route point is much smaller than expected (not refactor work).
-- Then (as planned): `docs/data.md` and AGENTS.md read through once more, linked nodes checked, the deploy list run on
-  the live data, and the branch merged to master, each with Mark's OK.
+- **Deployed (2026-12-05, Mark's OK):** flowm.service stopped; live data backed up to `~/flowm-data-backup-2026-12-05`;
+  master fast-forwarded to trunky-dev (2ffd1ab); the deploy list run on `~/flowm-data` with `migrate.py --live`
+  (vocabulary, answers, results, name-calls, run-log, link-ends, paper-files, fulltext-answers, oadata, cited-items,
+  flat-boards); the service restarted on the new code; the two `tools/migrations/` items applied through it. After:
+  check and check-results the same, every project's page loads without errors (on a copy), planned calls 0/2/9/0.
+  The guest instance (`~/flowm-guest`, its own data) is untouched.
+- Still to do: `docs/data.md` and AGENTS.md read through once more, linked nodes checked.
 
 ## Why this order
 
