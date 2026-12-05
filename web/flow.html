@@ -637,11 +637,11 @@ a.pdfl { font: 600 12px var(--sans); color: var(--accent); white-space: nowrap; 
 </div>
 <script>
 const FLOW_DOC = "flows/flow", RUN_DOC = "runs/latest", REQ_DOC = "runs/request";
-const KINDS = { noul: "Ask · yes/no", choice: "Ask · choice", extract: "Ask · extraction", join: "Set · or", and: "Set · and", concat: "StringFormat", sketch: "Note", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Recode", fulltext: "Full text", rank: "Calculate", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", match: "Link", pairs: "Join · pairs", fill: "StringFormat · pairs", embed: "Embed", dendro: "Dendrogram", oadata: "OpenAlex data", plot: "Plot", route: "Route point", limit: "Limit", filter: "Filter", follow: "Follow", set: "Set · rows", rjoin: "Join", items: "Items by component", item: "Single item" };
+const KINDS = { noul: "Ask · yes/no", choice: "Ask · choice", extract: "Ask · extraction", join: "Set · or", and: "Set · and", concat: "StringFormat", sketch: "Note", source: "Papers", manual: "Manual", sheet: "Sheet", map: "Recode", fulltext: "Full text", rank: "Calculate", attr: "Attribute", cluster: "Cluster", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", match: "Link", pairs: "Join · pairs", fill: "StringFormat · pairs", embed: "Embed", dendro: "Dendrogram", oadata: "OpenAlex data", plot: "Plot", route: "Route point", limit: "Limit", filter: "Filter", follow: "Follow", set: "Set · minus", rjoin: "Join", items: "Items by component", item: "Single item" };
 // Kinds that are one kind in the refactor's node table (edge-grammar.md), told apart by a setting on the card: Ask's
 // answer shape, Set's operation. The kind strings underneath stay, so the planner, the store and linked copies are as before.
-const SHAPES = { noul: "ask", choice: "ask", extract: "ask", and: "set", join: "set" };
-const SHAPE_OPTS = { ask: [["noul", "yes/no"], ["choice", "choice"], ["extract", "extraction"]], set: [["and", "and: in every input"], ["join", "or: in any input"]] };
+const SHAPES = { noul: "ask", choice: "ask", extract: "ask", and: "set", join: "set", set: "set" };
+const SHAPE_OPTS = { ask: [["noul", "yes/no"], ["choice", "choice"], ["extract", "extraction"]], set: [["and", "and: in every input"], ["join", "or: in any input"], ["set", "minus: from, take away"]] };
 function kindHtml(n) {           // the card's kind label: a merged kind shows its setting as a picker
   const sh = SHAPES[n.kind]; if (!sh) return `<span class="kind">${KINDS[n.kind]}</span>`;
   return `<span class="kind">${sh === "ask" ? "Ask" : "Set"}</span><select class="shape" data-shape aria-label="${sh === "ask" ? "Answer shape" : "Operation"}"${canWrite ? "" : " disabled"}>${SHAPE_OPTS[sh].map(([k, l]) => `<option value="${k}"${k === n.kind ? " selected" : ""}>${l}</option>`).join("")}</select>`;
@@ -657,6 +657,8 @@ function reshape(n, kind) {      // switch a merged kind's setting: fill in what
     if (!n.model || n.model === (jev(was) ? MODELS.jev : MODELS.extract)) n.model = jev(kind) ? MODELS.jev : MODELS.extract;
     if (!n.input || n.input === (jev(was) ? "title + abstract" : "full text")) n.input = jev(kind) ? "title + abstract" : "full text";
   }
+  if (kind === "set") n.op = "minus";                        // wires in arrive at "from"; you move one to "take away"
+  if (was === "set") { delete n.op; flow.edges.forEach(e => { if (e.to === n.id) delete e.slot; }); }
   const ports = new Set(portsOf(n).map(p => p.key));
   flow.edges = flow.edges.filter(e => e.from !== n.id || ports.has(e.port));
 }
@@ -1104,12 +1106,6 @@ function followRows(n) {          // the rows the picked reference column of the
   const keys = new Set(rs.flatMap(r => refKeys(rowCells(r)[col.id])));
   return refRows(T).map((x, i) => ({ sid: T.id, key: x.key, num: i + 1 })).filter(x => keys.has(x.key));
 }
-function setRows(n) {
-  const A = rowsInto(n, "a"), B = rowsInto(n, "b"), inB = new Set(B.map(rowId)), op = n.op || "minus";
-  if (op === "both") return A.filter(r => inB.has(rowId(r)));
-  if (op === "either") { const inA = new Set(A.map(rowId)); return [...A, ...B.filter(r => !inA.has(rowId(r)))]; }
-  return A.filter(r => !inB.has(rowId(r)));
-}
 function joinCols(n, SA, SB) {    // the columns compared: picked, else two of the same name, else two references to the same Sheet, else the first
   const ca = sheetCols(SA), cb = sheetCols(SB);
   let a = ca.find(c => c.id === n.colA), b = cb.find(c => c.id === n.colB);
@@ -1149,11 +1145,20 @@ function followBody(n) {
     <span class="muted">of ${rs.length} ${grainName("row", rs.length)} of ${esc(S.code || "")}</span></div>
     <div><b>${out.length} ${grainName("row", out.length)} of ${esc(T ? (T.code || "") + (T.title ? " " + T.title : "") : "?")}</b> <span class="muted">(each once)</span></div>${setsListHtml(out.map(rowName))}</div>`;
 }
-function setBody(n) {
-  const ro = canWrite ? "" : " disabled", A = rowsInto(n, "a"), B = rowsInto(n, "b"), out = setRows(n), op = n.op || "minus";
+function setBody(n) {             // minus / both / either over whatever comes in: papers, their items, rows or items
+  const ro = canWrite ? "" : " disabled", op = n.op || "minus", S = sets(), ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e));
+  const A = setUnion(ins.filter(e => slotOf(e) === "a").map(S.out)), B = setUnion(ins.filter(e => slotOf(e) === "b").map(S.out)), O = S.inOf(n.id);
+  const g = (w => w ? typeGrain(wireType(w)) : ["row"])(ins.find(e => slotOf(e) === "a") || ins[0]), last = g[g.length - 1];
+  const word = k => grainName(last === "row" ? (t => t.c && t.c !== "row" ? t.c : "row")(setType(n)) : last, k);
+  const papers = (run && run.papers) || [], title = pid => (papers.find(p => p.id === pid) || {}).title || pid;
+  const name = (id, u) => u.row ? rowName(u.row) : u.item ? u.item.theName || u.item.text || "item" : title(u.pid || id);
   return `<div class="lim"><div class="lim-row"><select data-xk="op"${ro}>${[["minus", "from, minus take away"], ["both", "in both A and B"], ["either", "in A or B (or both)"]].map(([k, l]) => `<option value="${k}"${k === op ? " selected" : ""}>${l}</option>`).join("")}</select></div>
-    <div class="muted">${op === "minus" ? "from" : "A"}: ${A.length} ${grainName("row", A.length)} · ${op === "minus" ? "take away" : "B"}: ${B.length} ${grainName("row", B.length)}</div>
-    <div><b>${out.length} ${grainName("row", out.length)}</b></div>${setsListHtml(out.map(rowName))}</div>`;
+    <div class="muted">${op === "minus" ? "from" : "A"}: ${A.units.size} ${word(A.units.size)} · ${op === "minus" ? "take away" : "B"}: ${B.units.size} ${word(B.units.size)}</div>
+    <div><b>${O.units.size} ${word(O.units.size)}</b></div>${setsListHtml([...O.units].map(([id, u]) => name(id, u)))}</div>`;
+}
+function setType(n) {             // a Set passes on what comes into its first input
+  const w = wires().find(x => x.to === n.id && nodeById(x.from) && !isOrderWire(x) && slotOf(x) === "a") || wires().find(x => x.to === n.id && nodeById(x.from) && !isOrderWire(x));
+  return w ? wireType(w) : T_ROW;
 }
 function joinBody(n) {
   const ro = canWrite ? "" : " disabled", A = rowsInto(n, "a"), B = rowsInto(n, "b"), SA = sheetOfRows(A, n, "a"), SB = sheetOfRows(B, n, "b"), [ca, cb] = joinCols(n, SA, SB), ps = joinPairs(n);
@@ -1163,7 +1168,7 @@ function joinBody(n) {
     <div><b>${ps.length} ${ps.length === 1 ? "pair" : "pairs"}</b></div>${setsListHtml(ps.map(pairName), "No two rows agree yet.")}</div>`;
 }
 GATE_NOTE.follow = "Takes rows of a Sheet and follows one of their reference columns: passes on the rows they point at, each once. No call.";
-GATE_NOTE.set = "Two sets of rows: from minus take away (rows in the first that aren't in the second), in both, or in either. Wire each set into its own input at the top. No call.";
+GATE_NOTE.set = "Two sets: from minus take away (what's in the first and not the second), in both, or in either. Papers, their items, a Sheet's rows or a component's items: whatever comes into the first input, it passes on; an item goes with its paper (take a paper away and its items go too). Wire each set into its own input at the top. No call.";
 GATE_NOTE.rjoin = "Pairs every left row with every right row whose picked columns agree (two references to the same Sheet agree when they point at the same row; text, ignoring case). Wire a Sheet's rows into each side; a Sheet wired from its pairs port gets a row per pair. No call.";
 // ---------------- Filter node: pass or fail each paper by a value wired in (no call) ----------------
 // runner.py's filter_ok() / wire_vals() do the same: keep them in step.
@@ -1976,6 +1981,63 @@ function answerOf(n, c, e, multi, rows) {   // one call's answer about one item,
   const last = at[at.length - 1];
   return last ? { answer: last[3] === TID.nil ? "" : last[3], quotes: quotesOn(last[0]) } : null;
 }
+// ---------------- Answers per item (refactor step 6e) ----------------
+// Every answer is about one item, as its statement says: ansOf(node, item). Built in remerge() from the same sources as
+// run.results (statements for nodes with calls, runs/latest for the rest, what people entered), which it replaces
+// reader by reader. Keys of manual/answers become items: a paper's or item's id as is, a Sheet row key its row's item,
+// "a~b" the pair of a and b (the pair's item when one exists, else that key: a pair is virtual until something is
+// said about it).
+let AN = new Map();
+const NOANS = new Map();
+const ansOf = (nid, id) => (AN.get(nid) || NOANS).get(id) || null;
+function pairIdOf(a, b) {
+  const have = stmtsUnder(TID.first).find(r => r[3] === a && oneValue(r[2], TID.next) === b && isPairItem(r[2]));
+  return have ? have[2] : a + "~" + b;
+}
+function rowItemOf(sid, key) {   // a Sheet's row key -> the row's item (a row not minted yet: "sheet:key")
+  if (isUid(key)) return key; const S = nodeById(sid); return (((S && S.terms) || {}).rows || {})[key] || `${sid}:${key}`;
+}
+function itemOfAnsKey(key) {
+  if (isUid(key)) return key;
+  if (key.includes("~")) { const [a, b] = key.split("~", 2).map(itemOfAnsKey); return pairIdOf(a, b); }
+  for (const n of flow.nodes) { const it = ((n.terms || {}).rows || {})[key]; if (it) return it; }
+  const S = flow.nodes.find(n => n.kind === "sheet" && (n.rows || []).some(r => r.id === key)); return S ? `${S.id}:${key}` : key;
+}
+function buildAnswers() {
+  const A = new Map(), put = (nid, id, a) => { if (!id || !a) return; let m = A.get(nid); if (!m) A.set(nid, m = new Map()); m.set(id, a); };
+  if (!flow) return A;
+  const fromStmts = new Set();
+  if (window.LOCAL_MODE && stmts) {
+    const order = stmts.order || (stmts.order = new Map(stmts.rows.map((r, i) => [r[0], i])));
+    for (const n of flow.nodes) {
+      if (!ASK_KINDS.includes(n.kind)) continue;
+      const calls = callsOfNode(n); if (!calls.length) continue; fromStmts.add(n.id);
+      const now = nodeCallKey(n), sigNow = nodeSig(n), multi = n.kind === "extract" && !!n.multi, last = new Map(), about = new Map();
+      for (const c of calls) { const es = new Set(); about.set(c, es);
+        for (const r of stmtsUnder(c)) { es.add(r[2]); const i = order.get(r[0]) ?? 0, x = last.get(r[2]); if (!x || i > x.i) last.set(r[2], { c, i }); } }
+      for (const [e, { c }] of last) {
+        const a = answerOf(n, c, e, multi); if (!a) continue;
+        if (n.kind === "extract") a.old = calls.filter(o => o !== c && about.get(o).has(e)).map(o => ({ call: o, ...answerOf(n, o, e, multi) }));
+        put(n.id, e, { input: oneValue(c, TID.inputText) || "", sig: callKey(c) === now ? sigNow : "call:" + c, ...(n.kind === "extract" ? { call: c } : {}), ...a });
+      }
+    }
+  }
+  for (const [pid, res] of Object.entries((runRaw && runRaw.results) || {})) for (const [nid, a] of Object.entries(res || {})) {
+    if (!a || fromStmts.has(nid)) continue;
+    if (Array.isArray(a.perItem)) { const { perItem, noul, ...rest } = a;      // asked of each item: an answer about each
+      perItem.forEach((it, i) => put(nid, it.id || `${pid}:#${i}`, { ...rest, ...it })); continue; }
+    put(nid, pid, a);
+  }
+  for (const [nid, by] of Object.entries(manualAns || {})) for (const [key, a] of Object.entries(by || {})) {
+    if (!a || a.status === "converting") continue;
+    const under = nodeById(key);                      // a board sorting rows or items: kept under the node they come from
+    for (const [ik, ia] of Object.entries(a.items || {})) if (ia) put(nid, under && under.kind === "sheet" ? rowItemOf(key, ik) : itemOfAnsKey(ik), { manual: true, ...ia });
+    if (!under && (a.value != null || a.status || a.cells || a.links)) put(nid, itemOfAnsKey(key), { manual: true, ...a });
+  }
+  for (const n of flow.nodes.filter(n => n.kind === "fulltext")) for (const p of (runRaw && runRaw.papers) || [])
+    if (p.fullText && !(A.get(n.id) || NOANS).has(p.id)) put(n.id, p.id, { manual: true, value: "got", status: "ready", onFile: true });
+  return A;
+}
 function callsOfNode(n) { const node = (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2]; return node ? stmtValues(node, TID.aCall) : []; }
 function resultsFromStatements() {   // {paper: {node: answer}} for model nodes whose calls are in the statements
   const out = {}; if (!stmts || !flow || !run) return out;
@@ -2377,7 +2439,7 @@ async function syncAnswers() {
 // read them. Answers, attribute values, Filter's values and Limit's order are still read from the results.
 const SET_UNION = ["join", "route", "filter", "concat", "map", "rank", "match", "pairs", "fill"];   // any wire in
 const SET_ALONE_ALL = ["attr", "cites", "embed", "oadata", "plot", "sketch"];                       // any wire in; none: every paper
-const SET_ROWS = ["follow", "set", "rjoin"];                                                         // a Sheet's rows only
+const SET_ROWS = ["follow", "rjoin"];                                                         // a Sheet's rows only
 const SET_ALL = ["source", "cluster", "search", "citelist", "dendro", "items", "item"];                               // every paper, always
 const wireId = e => `${e.from}.${e.port || ""}>${e.to}${e.slot ? "#" + e.slot : ""}`;
 function newSet() { return { units: new Map(), pids: new Set(), items: new Map(), rows: false, type: null }; }   // items: paper id -> its items here; type: wireType()
@@ -2393,6 +2455,11 @@ function setMeet(A, B) {        // both: the same unit in each, or a part whose 
   const pa = papersOf(A), pb = papersOf(B);
   A.units.forEach((u, id) => { if (B.units.has(id) || (u.pid && u.pid !== id && pb.has(u.pid))) setAdd(o, id, u); });
   B.units.forEach((u, id) => { if (!o.units.has(id) && u.pid && u.pid !== id && pa.has(u.pid)) setAdd(o, id, u); });
+  return o;
+}
+function setMinus(A, B) {        // A without what's in B: the same unit, or a part whose whole is in B
+  const o = newSet(), pb = new Set([...B.units].filter(([id, u]) => u.pid === id).map(([id]) => id));
+  A.units.forEach((u, id) => { if (!B.units.has(id) && !(u.pid && u.pid !== id && pb.has(u.pid))) setAdd(o, id, u); });
   return o;
 }
 let setsMemo = null;
@@ -2426,6 +2493,10 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     else if (SET_ALL.includes(k)) S = every();
     else if (k === "limit") S = limitSet(n);
     else if (k === "and") S = ins.length ? ins.map(out).reduce(setMeet) : newSet();
+    else if (k === "set") {     // from minus take away; both; either: by unit, and a part goes with its whole
+      const A = setUnion(ins.filter(e => slotOf(e) === "a").map(out)), B = setUnion(ins.filter(e => slotOf(e) === "b").map(out)), op = n.op || "minus";
+      S = op === "both" ? setMeet(A, B) : op === "either" ? setUnion([A, B]) : setMinus(A, B);
+    }
     else {                      // a question, Manual, Sheet...: wires from one node are alternatives, from different nodes all must fire
       const by = new Map(); ins.forEach(e => by.set(e.from, [...(by.get(e.from) || []), e]));
       S = by.size ? [...by.values()].map(es => setUnion(es.map(out))).reduce(setMeet) : every();
@@ -2459,7 +2530,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     if (sheetOwn(src)) return (src.rows || []).map((r, i) => ({ sid: src.id, key: r.id, num: i + 1 }));
     if (isItemSrc(src)) return srcItems(src);
     if (src.kind === "follow") return followRows(src);
-    if (src.kind === "set") return setRows(src);
+    if (src.kind === "set") { const S = inOf(src.id); return S.rows ? [...S.units.values()].filter(u => u.row).map(u => u.row) : null; }
     if (src.kind === "filter") { const w = filterRowWire(src), rs = w && rowsOf(w); if (!rs) return null;
       const pass = e.port !== "fail"; return rs.filter(r => filterTest(src, filterRowVals(src, w, r)) === pass); }
     if (isManual(src)) { const w = itemWire(src), rs = w && rowsOf(w); if (!rs) return null;      // a board sorting rows: the rows in this group
@@ -2469,6 +2540,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
   }
   function itemsAt(e, pid) {    // the items one paper sends down a wire carrying paper × item
     const via = nodeById(e.from), w = attrItemWire(via);
+    if (via && via.kind === "set") return inOf(via.id).items.get(pid) || [];
     if (via && via.kind === "limit") { const L = limitParts(via); if (!L.iw) return []; const K = limitOf(via); return itemsOf(L.iw, pid).filter(it => K.keep.has(it.id)); }
     if (via && via.kind === "match") { const L = matchLinks(via, pid);       // the current items, each with the old items linked to it
       return matchItems(via, pid).cur.map(it => ({ ...it, from: L.filter(k => k[1] === it.id && k[0] !== "added").map(k => k[0]) })); }
@@ -2687,7 +2759,8 @@ function wireType(e) {          // what one unit on this wire is
   if (src && src.kind === "match") { const m = matchSource(src); return tPart(T_PAPER, tC((m && m.target) || "item")); }
   if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? wireType(w) : T_PAPER; }
   if (src && src.kind === "filter") return filterRowWire(src) ? T_ROW : T_PAPER;     // fed rows: passes rows
-  if (src && (src.kind === "follow" || src.kind === "set")) return T_ROW;
+  if (src && src.kind === "follow") return T_ROW;
+  if (src && src.kind === "set") return setType(src);
   if (isItemSrc(src)) return { c: compName(src.kind === "item" ? itemComp(src.entity) : src.component), sheet: true };   // that component's items, carried as rows
   if (src && src.kind === "rjoin") return tPair(T_ROW, T_ROW);     // passes on what it keeps
   if (src && (src.kind === "pairs" || src.kind === "fill")) return tPair(T_PAPER, T_PAPER);     // one unit per pair of papers
@@ -3681,6 +3754,7 @@ function remerge() {             // results = the run's answers, plus yours from
     run.results[pid] = { ...(run.results[pid] || {}), [nid]: { manual: true, ...a } };
   }
   for (const p of run.papers || []) run.results[p.id] = run.results[p.id] || {};
+  AN = buildAnswers();
   if (flow) for (const n of flow.nodes.filter(n => n.kind === "fulltext")) for (const p of run.papers || [])   // full text already on file
     if (p.fullText) run.results[p.id] = { ...(run.results[p.id] || {}), [n.id]: { manual: true, value: "got", status: "ready", onFile: true } };
 }

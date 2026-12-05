@@ -231,6 +231,15 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   are read per item from statements (no paper → node table); runs follow the run rule; runs/latest goes. 6d's rows
   shim and the uncommitted Set-on-any-units change are folded in. Checked with the snapshot, as every step.
 
+- **Step 6e, stage 1**: `ansOf(node, item)`, every answer indexed by the item it is about (`buildAnswers()`, in
+  `remerge()`): statements for nodes with calls (the last call's answer about each item), runs/latest for the rest (a
+  per-item answer under its item), what people entered (manual/answers keys turned into items: a Sheet row key into its
+  row's item, `a~b` into the pair's item, or that key while the pair is virtual). Built beside run.results: on all
+  seven projects with answers, every answer agrees (`antest.py`). Set (the kind) now works on any units, minus
+  included, and its picker offers and / or / minus.
+  - Accepted difference: what "reaches" a Set node is its result, as for And and Or (paug-meta ST1: 2 rows, not the 8
+    coming in); the wire out is unchanged.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same
