@@ -262,10 +262,11 @@ def main():
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--live", action="store_true", help="it is the live folder, on purpose: its server is stopped and it is backed up")
     a = ap.parse_args()
     data = Path(a.data).expanduser().resolve()
-    if data == live_data():
-        sys.exit("That's the live data folder. Run this on a copy.")
+    if data == live_data() and not a.live:
+        sys.exit("That's the live data folder. Run this on a copy (or, with its server stopped and a backup, --live).")
     os.environ["FLOWM_DATA"] = str(data)
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from flowm import config, papers, store, vocab
