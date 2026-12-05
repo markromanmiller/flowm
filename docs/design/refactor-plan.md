@@ -273,6 +273,13 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
 - **Step 6e, stage 4b**: a run on selected papers is narrowed at its source (`narrowTo` in `askRound()`): the sets are
   worked out as if the Papers node sent only those, so a Limit or a ranking sees the narrowed input, and nothing outside
   it is asked (not even as a rider). Embed's similarities still cover every paper reaching it in the whole flow.
+- **Step 6e, stage 4c**: items that aren't papers or their parts (a Sheet's rows, a component's items) pass through
+  every node and reach Asks; the planner asks about each item itself (`entity` = its item, no paper), reading the
+  column wired in, else all its columns (`itemAskText()`); question cards list them. Checked on a copy with one real
+  Jev call (an Ask wired from paug-meta W3's rows): the answer is written about the row's item, the page reads it back
+  through `ansOf`, its yes wire carries the row, and a second plan asks nothing. The snapshot changed in one place:
+  paug-meta's Join → Sheet wire now carries its 7 pairs onto W6's input set (the card already showed them).
+  - Small: such an answer's `input` label still says "title + abstract" (`buildAnswers()` assumes it).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
   - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
     - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it

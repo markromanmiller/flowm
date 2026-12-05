@@ -2220,6 +2220,11 @@ function askScope(nodes) {       // the question nodes a run may ask: those pick
     while (st.length) { const x = st.pop(); if (ids.has(x) || !live(nodeById(x))) continue; ids.add(x); wires().forEach(e => { if (e.to === x) st.push(e.from); }); } }
   return [...ids];
 }
+function itemAskText(n, r) {     // an item (a Sheet row, a component's item) as an Ask reads it: the column wired in, else all its columns
+  const S = nodeById(r.sid), cells = rowCells(r), w = wires().find(e => e.to === n.id && String(e.port || "").startsWith("col:") && nodeById(e.from) && (nodeById(e.from).id === r.sid));
+  if (w) return String(sheetOut(S, { cells }, w.port) || "").trim();
+  const lines = rowLines(S, cells); return (lines.length ? lines : [rowName(r)]).join("\n").trim();
+}
 function askRound(plan) {        // this round's asks: [{node, entity, paper, source | text, label, rider}], new to this run
   nckMemo = new Map();
   embedReach = new Map((flow.nodes || []).filter(n => n.kind === "embed").map(n => [n.id, ((run && run.papers) || []).filter(q => reachedFor(q.id).has(n.id)).map(q => q.id)]));   // its similarities cover the whole flow
@@ -2273,6 +2278,16 @@ function askRoundOf(plan) {
       }
       const key = `${n.id}|${t.entity}|${d || t.source}`; if (sent.has(key)) continue; sent.add(key);
       out.push({ node: n.id, entity: t.entity, paper: p.id, ...(t.text != null ? { text: t.text } : { source: t.source }), label: t.label, ...(on ? {} : { rider: true }) });
+    }
+  }
+  for (const n of qs) {           // items that aren't papers or their parts (Sheet rows, a component's items): asked about themselves
+    if (blockedAll.has(n.id) || held.has(n.id)) continue;
+    for (const [id, u] of sets().inOf(n.id).units) {
+      if (!u.row) continue;
+      const text = itemAskText(n, u.row); if (!text) continue;
+      const d = digestOf(text), got = answeredWith(n, id); if (got.some(g => g == null || g === d)) continue;
+      const key = `${n.id}|${id}|${d}`; if (sent.has(key)) continue; sent.add(key);
+      out.push({ node: n.id, entity: id, paper: null, text, label: `${rowName(u.row)} (${(nodeById(u.row.sid) || {}).code || "item"})` });
     }
   }
   plan.sent = [...sent];
@@ -2545,7 +2560,6 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
       }
       else if (src.kind === "concat") I.units.forEach((u, id) => { const w = u.pid || id; if (!S.units.has(w)) setAdd(S, w, u.pid ? { pid: w } : u); });   // one text per paper: the wholes, once each
       else for (const [id, u] of I.units) {                 // everything else passes on what came in, each unit tested on its own answer
-        if (u.row) continue;
         const a = ansOf(src.id, id) ?? (u.pid && u.pid !== id ? ansOf(src.id, u.pid) : null);   // a question asked of the whole: its answer
         const pick = src.kind === "map" ? { map: mapAt(src, id) } : src.kind === "filter" ? { filter: filterAt(src, u.pid || id) } : {};
         if (!portTest(e, src, a ? { [src.id]: a } : {}, pick)) continue;
@@ -2643,7 +2657,7 @@ const unitOrder = ([a, ua], [b, ub]) => (paperNum(ua && ua.pid || a) || 1e9) - (
 function chipUnits(n) {          // [[id, unit, passed]]: what came in (passed: it's in the node's set), then answers asked ahead
   const S = sets(), I = S.inOf(n.id), ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e));
   const base = GATE(n.kind) && ins.length ? setUnion(ins.map(e => S.out(e))) : I;
-  const out = [...base.units].filter(([, u]) => !u.row).map(([id, u]) => [id, u, I.units.has(id)]);
+  const out = [...base.units].filter(([, u]) => !u.row || ASK_KINDS.includes(n.kind)).map(([id, u]) => [id, u, I.units.has(id)]);
   if (ASK_KINDS.includes(n.kind) || isManual(n)) { const m = AN.get(n.id), known = m && knownUnits();
     if (m) for (const id of m.keys()) if (!base.units.has(id) && known.has(id)) out.push([id, known.get(id), false]); }
   return out.sort(unitOrder);
