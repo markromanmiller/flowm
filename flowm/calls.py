@@ -106,8 +106,10 @@ def source_of(nodes, edges, n):
                 if multi(m, e) or (m["kind"] == "match" and match_src(m["id"])):
                     return True
         return False
-    for kind in ("concat", "fill", "attr"):
+    for kind in ("concat", "fill", "attr"):    # a StringFormat (concat) with a template is "filled in"; an older flow's Fill too
         e = next((e for e, m in ins if m["kind"] == kind), None)
+        if e and kind == "concat" and str(nodes[e["from"]].get("template") or "").strip():
+            return ("fill", e["from"])
         if e and (kind != "fill" or jev):
             return ("attritems" if kind == "attr" and attr_items(e["from"]) else kind, e["from"])   # over parts: each part (any question)
     e = next((e for e, m in ins if jev and multi(m, e)), None)

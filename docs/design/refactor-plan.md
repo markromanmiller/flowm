@@ -414,6 +414,16 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   - The C3 item read the frozen copy's N17 call (5a3bfaa9); live has 3be66945 (aCoPresenceMeasure N17.1): fixed.
     New item `wire-ismar-e1.json` (E1 from P1).
   - The server rereads `web/flow.html` on every page load: edits to this worktree go live on the testing server.
+- **Step 6f: StringFormat is one kind.** Concatenate and Fill are one StringFormat (`concat`): no template gives each
+  input one after another (Concatenate's text, unchanged); a template is filled in for each item that reaches it, its
+  slots paths (`formatSlot`): a wired code (`{N3}`), the item's own values by name (`fillSlot`, as Fill had them),
+  `first`/`next` to a pair's items, `whole` up the type's ▹, any item-valued attribute along the way. A Fill node
+  becomes a StringFormat with its template when a flow loads (`pairsAsJoin` does both); a question reading a template
+  reads it "filled in at" (page and calls.py), one reading joined answers "concatenated at", so every existing call
+  stays: ismar's N17 still has all 272 answers current. The canvas order still sets the no-template text (its digest);
+  a template sets its own order. Development moved to a second worktree (`~/flowm-trunky-dev`, branch `trunky-dev`):
+  the testing server's worktree is fast-forwarded to it after each checked step. Snapshot: card text only (F1's kind
+  label, StringFormat previews, N17's note).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
