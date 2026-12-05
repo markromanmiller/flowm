@@ -811,7 +811,7 @@ function calcValue(x, a, f, pid) {   // one wired-in value: x {s, ports}, a its 
 }
 function calcScore(n, pid, item) {   // {score, parts, error}: item, one item's answers (by source id) when scoring per item
   const { ast, error } = calcAst(n); if (error || !ast) return { score: null, parts: [], error };
-  const res = (run && run.results && run.results[pid]) || {}, ins = calcIns(n), parts = [];
+  const res = resOf(pid), ins = calcIns(n), parts = [];
   let bad = null;
   const get = (ref, f) => {
     const x = ins.find(y => normName(y.s.code) === normName(ref));
@@ -858,11 +858,11 @@ const orderOf = n => { const e = wires().find(e => e.to === n.id && isOrderWire(
 function rankItems(n) {     // per item (e.g. per pair) when a wired question is asked once per item: [{key, pid, it, score, parts}]
   const srcs = calcIns(n).map(x => x.s).filter(s => isJev(s) && itemSource(s));
   if (!srcs.length) return null;
-  const rows = {};
-  for (const p of (run && run.papers) || []) { const res = run.results[p.id] || {};
-    srcs.forEach(s => ((res[s.id] || {}).perItem || []).forEach((it, i) => { const key = it.id || p.id + ":" + (it.text || i);
-      const r = rows[key] = rows[key] || { key, pid: p.id, it, by: {} }; r.by[s.id] = it; })); }
-  return Object.values(rows).map(r => { srcs.forEach(s => { if (!(s.id in r.by)) r.by[s.id] = null; }); return { ...r, ...calcScore(n, r.pid, r.by) }; });
+  const rows = [];              // the items on its input set, each with its answers from the wired questions
+  for (const [id, u] of sets().inOf(n.id).units) { if (!u.pid || u.pid === id) continue;
+    const by = {}; srcs.forEach(s => { const a = ansOf(s.id, id); by[s.id] = a ? { ...(u.item || {}), ...a } : null; });
+    rows.push({ key: id, pid: u.pid, it: { ...(u.item || {}), id }, by }); }
+  return rows.map(r => ({ ...r, ...calcScore(n, r.pid, r.by) }));
 }
 function rankBody(n) {
   const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [];
@@ -985,10 +985,9 @@ function dgSvg(d, W, rowH) {    // the tree, root at the left, leaves at the rig
 }
 function dgCats(n, d) {      // an optional second wire (e.g. a Manual board's answer): each leaf's category, colored in its text
   const e = wires().find(e => e.to === n.id && nodeById(e.from) && nodeById(e.from).kind !== "embed" && !isOrderWire(e)); if (!e) return null;
-  const src = nodeById(e.from), res = pid => ((run && run.results) || {})[pid] || {};
+  const src = nodeById(e.from);
   const of = un => { if (!un.pid) return null;
-    const a = res(un.pid)[src.id];
-    if (a && a.items && typeof a.items === "object" && un.label) { const it = a.items[un.key]; return it && it.value ? String(it.value) : null; }   // sorted per item: this leaf's item
+    if (un.label && ((manualAns[src.id] || {})[un.pid] || {}).items) { const it = ansOf(src.id, itemOfAnsKey(un.key)); return it && it.value ? String(it.value) : null; }   // sorted per item: this leaf's item
     const v = edgeValue(e, src, un.pid); return v.ok ? String(v.head) : null; };
   const vals = d.units.map(of), seen = [...new Set(vals.filter(v => v != null))];
   const opt = (src.options || []).map(o => o.name).filter(x => seen.includes(x)), cats = opt.concat(seen.filter(x => !opt.includes(x)).sort());
@@ -1176,7 +1175,7 @@ function filterParts(n) {     // {all: wires in, ve: the wire whose value is tes
   return { all, ve: (n.on && vs.find(e => wireKey(e) === n.on)) || vs[0] || null };
 }
 function filterVals(e, pid, fires) {   // the values one paper sends down a wire: an attribute can have several; an extraction, one per answer
-  const src = nodeById(e.from), res = ((run && run.results) || {})[pid] || {};     // fires: already known (evalSets)
+  const src = nodeById(e.from), res = resOf(pid);     // fires: already known (evalSets)
   if (!src || ["source", "concat", "map", "fill", "match", "pairs"].includes(src.kind) || !(fires ?? wireFires(e, pid))) return [];
   const clean = xs => xs.map(x => String(x == null ? "" : x).trim()).filter(Boolean);
   if (src.kind === "attr") return clean(attrValsFor(src, pid) || []);
@@ -1712,7 +1711,7 @@ function drawEdges(temp) {
   if (!flow) return;
   const g = $("edgeG"), ns = "http://www.w3.org/2000/svg"; g.innerHTML = "";
   document.querySelectorAll(".edge-del").forEach(x => x.remove());
-  const fres = focusPaper && run && run.results && run.results[focusPaper];
+  const fres = focusPaper && run;
   for (const e of flow.edges) {
     if (!nodeById(e.from) || !nodeById(e.to) || hiddenNode(nodeById(e.from)) || hiddenNode(nodeById(e.to))) continue;
     const a = portPoint(e.from, e.port), b = inPoint(e.to, e.slot), d = curve(a.x, a.y, b.x, b.y), hot = selEdge === e.id;
@@ -1983,14 +1982,19 @@ function answerOf(n, c, e, multi, rows) {   // one call's answer about one item,
   return last ? { answer: last[3] === TID.nil ? "" : last[3], quotes: quotesOn(last[0]) } : null;
 }
 // ---------------- Answers per item (refactor step 6e) ----------------
-// Every answer is about one item, as its statement says: ansOf(node, item). Built in remerge() from the same sources as
-// run.results (statements for nodes with calls, runs/latest for the rest, what people entered), which it replaces
-// reader by reader. Keys of manual/answers become items: a paper's or item's id as is, a Sheet row key its row's item,
-// "a~b" the pair of a and b (the pair's item when one exists, else that key: a pair is virtual until something is
-// said about it).
+// Every answer is about one item, as its statement says: ansOf(node, item); resOf(item) is every node's answer about
+// it. Built in remerge() from statements (nodes with calls), runs/latest (the rest, until stage 5) and what people
+// entered. Keys of manual/answers become items: a paper's or item's id as is, a Sheet row key its row's item, "a~b"
+// the pair of a and b (the pair's item when one exists, else that key: a pair is virtual until something is said
+// about it).
 let AN = new Map();
 const NOANS = new Map();
 const ansOf = (nid, id) => (AN.get(nid) || NOANS).get(id) || null;
+let ANBY = null;
+function resOf(id) {             // every node's answer about one item: {node id: answer}
+  if (!ANBY) { ANBY = new Map(); for (const [nid, m] of AN) for (const [i, a] of m) { let o = ANBY.get(i); if (!o) ANBY.set(i, o = {}); o[nid] = a; } }
+  return ANBY.get(id) || {};
+}
 let pairIdx = null;
 function pairIdOf(a, b) {        // the FlowMPair item of (a, b) if one exists, else "a~b": virtual until something is said about it
   if (!pairIdx || pairIdx.v !== stmts) { const m = new Map();
@@ -2069,48 +2073,10 @@ function buildAnswers() {
     if (!under && (a.value != null || a.status || a.cells || a.links)) put(nid, itemOfAnsKey(key), { manual: true, ...a });
   }
   for (const n of flow.nodes.filter(n => n.kind === "fulltext")) for (const p of (runRaw && runRaw.papers) || [])
-    if (p.fullText && !(A.get(n.id) || NOANS).has(p.id)) put(n.id, p.id, { manual: true, value: "got", status: "ready", onFile: true });
+    if (p.fullText) put(n.id, p.id, { manual: true, value: "got", status: "ready", onFile: true });   // on file beats an upload still being converted
   return A;
 }
 function callsOfNode(n) { const node = (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2]; return node ? stmtValues(node, TID.aCall) : []; }
-function resultsFromStatements() {   // {paper: {node: answer}} for model nodes whose calls are in the statements
-  const out = {}; if (!stmts || !flow || !run) return out;
-  const order = stmts.order || (stmts.order = new Map(stmts.rows.map((r, i) => [r[0], i])));
-  const papers = new Set((run.papers || []).map(p => p.id)), whole = new Map();
-  for (const r of stmts.rows) if (r[4] === "uuid" && papers.has(r[2]) && !whole.has(r[3])) whole.set(r[3], r[2]);   // an extraction's item -> its paper
-  for (const r of stmtsUnder(TID.first)) if (papers.has(r[3]) && isPairItem(r[2]) && !whole.has(r[2])) whole.set(r[2], r[3]);   // a pair -> its first paper
-  const label = new Map();       // pair/Fill items' text, from run bookkeeping (computed, not answered)
-  for (const res of Object.values((runRaw && runRaw.results) || {})) for (const a of Object.values(res || {})) for (const it of Array.isArray(a && a.items) ? a.items : []) if (it && it.id) label.set(it.id, it.pair || it.text);
-  for (const n of flow.nodes) {
-    if (!["noul", "choice", "extract"].includes(n.kind)) continue;
-    const node = (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2], calls = node ? stmtValues(node, TID.aCall) : [];
-    if (!calls.length) continue;
-    const now = nodeCallKey(n), sigNow = nodeSig(n), multi = n.kind === "extract" && !!n.multi;
-    const byPaper = new Map();   // paper -> [{call, e, i}] answers about it or its parts
-    for (const c of calls) for (const r of stmtsUnder(c)) { const p = papers.has(r[2]) ? r[2] : whole.get(r[2]); if (!p) continue;
-      const xs = byPaper.get(p) || (byPaper.set(p, []), byPaper.get(p)); xs.push({ c, e: r[2], i: order.get(r[0]) ?? 0 }); }
-    for (const [p, xs] of byPaper) {
-      const last = xs.reduce((a, b) => b.i > a.i ? b : a), c = last.c, ofPart = last.e !== p;
-      const base = { input: oneValue(c, TID.inputText) || "", sig: callKey(c) === now ? sigNow : "call:" + c, ...(n.kind === "extract" ? { call: c } : {}) };
-      let a;
-      if (ofPart && n.kind !== "extract") {   // asked of each answer (or pair): one answer per item, in the order written
-        const seen = new Set(), per = [];
-        for (const x of xs.filter(x => x.c === c && x.e !== p).sort((u, v) => u.i - v.i)) { if (seen.has(x.e)) continue; seen.add(x.e);
-          const v = answerOf(n, c, x.e); if (!v) continue;
-          const f = oneValue(x.e, TID.first), nx = oneValue(x.e, TID.next);
-          per.push({ ...v, text: label.get(x.e) ?? oneValue(x.e, TID.answerText) ?? "", id: x.e, ...(f && nx ? { first: f, next: nx } : {}) }); }
-        a = { perItem: per, noul: n.kind === "noul" ? Math.max(0, ...per.map(x => x.noul || 0)) : null };
-      } else a = answerOf(n, c, p, multi);
-      if (!a) continue;
-      if (n.kind === "extract") {    // the other calls' answers here: the "old" port
-        const olds = calls.filter(o => o !== c && xs.some(x => x.c === o)).map(o => ({ call: o, ...answerOf(n, o, p, multi) }));
-        a.old = olds;
-      }
-      (out[p] = out[p] || {})[n.id] = { ...base, ...a };
-    }
-  }
-  return out;
-}
 // ---------------- Planned runs (refactor step 5c) ----------------
 // A run is planned here, in rounds: each round lists exactly what to ask (askRound) and the server asks it
 // (flowm/execute.py), then the page reads the new answers and plans the next round, until a round has nothing new.
@@ -2121,7 +2087,7 @@ const PLAN_DOC = "runs/plan", ASK_KINDS = ["noul", "choice", "extract"], ROUNDS 
 const digestOf = t => sha1hex("", new TextEncoder().encode(t)).slice(0, 12);   // calls.digest_of
 const pyNum = x => x == null ? "None" : Number.isInteger(x) ? x + ".0" : Math.abs(x) < 1e-4 && x !== 0 ? x.toExponential().replace(/e([+-])(\d)$/, "e$10$2") : String(x);
 function embedUnits(n, p) {      // runner.py embed_units: {label, units: [{key, text | source, ...}]} an Embed node reads for p; null while waiting
-  const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m), res = (run.results[p.id] || {});
+  const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m), res = resOf(p.id);
   const f = ins.find(x => x.m.kind === "fill");
   if (f) { const its = fillOf(f.m).get(p.id); if (!its) return null;
     return { label: `${f.m.code || ""} filled in for each pair`, units: its.map(it => ({ key: it.id || `${it.first}>${it.next}`, first: it.first, next: it.next, text: it.text })) }; }
@@ -2164,7 +2130,7 @@ function askAnswerText(m, a, pid) {   // runner.py answer_text
   return String(a.answer);
 }
 function askResult(m, pid) {     // what the runner had in res for a node: its answer, or a Manual node's default
-  const a = ((run && run.results && run.results[pid]) || {})[m.id];
+  const a = ansOf(m.id, pid);
   return a || (defaultOf(m) ? { manual: true, value: m.defaultAnswer, isDefault: true } : null);
 }
 function concatAskText(c, pid) { // runner.py text_for(("concat", key))
@@ -2506,7 +2472,7 @@ let setsMemo = null, narrowTo = null, embedReach = new Map();   // narrowTo: a r
 const sets = () => setsMemo || evalSets();
 const setsStale = () => { setsMemo = null; };
 function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, filterAt, limitOf, done}; filled lazily, so the
-  const papers = (run && run.papers) || [], R = (run && run.results) || {}, W = wires();     // readers its leaves call see it
+  const papers = (run && run.papers) || [], W = wires();     // readers its leaves call see it
   const nodeIn = new Map(), wire = new Map(), onPath = new Set(), wOnPath = new Set(), mapV = new Map(), filt = new Map(), lims = new Map();
   const ctx = setsMemo = { nodeIn, wire, inOf: id => inOf(id), out: e => out(e), mapAt, filterAt, limitOf, reached: new Map(), done: false };
   function mapAt(n, pid) {      // the value(s) a Map node gives one paper: from its wires in that carry the paper
@@ -2555,7 +2521,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
       const I = inOf(src.id);
       if (makesParts(src, e)) for (const pid of I.pids) {    // a node that makes parts: each whole's parts, as the node made them
         const pick = src.kind === "map" ? { map: mapAt(src, pid) } : src.kind === "filter" ? { filter: filterAt(src, pid) } : {};
-        if (!portTest(e, src, R[pid] || {}, pick)) continue;
+        if (!portTest(e, src, resOf(pid), pick)) continue;
         itemsAt(e, pid).forEach((it, i) => setAdd(S, it.id || `${pid}:#${i}`, { pid, item: it }));
       }
       else if (src.kind === "concat") I.units.forEach((u, id) => { const w = u.pid || id; if (!S.units.has(w)) setAdd(S, w, u.pid ? { pid: w } : u); });   // one text per paper: the wholes, once each
@@ -2595,7 +2561,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
       return { id: it.id, text: it.text, theName: it.theName, from: it.from, lead: via.attrName || "attribute", [via.attrName || "attribute"]: v == null ? "loading…" : v.join(" · ") || "none" }; });   // lead: the attribute it was picked for, shown first   // from: the old items a Match node linked to it
     if (via && via.kind === "manual" && itemWire(via)) { const mine = ((manualAns[via.id] || {})[pid] || {}).items || {};
       return itemsOf(itemWire(via), pid).filter(it => { const v = String((mine[it.id] || {}).value || "").trim(); return e.port === "value" || via.answerKind === "text" ? !!v : v === e.port; }); }
-    const a = (R[pid] || {})[e.from] || {};
+    const a = ansOf(e.from, pid) || {};
     return e.port === "old" ? (a.old || []).flatMap(o => o.items || []) : (a.items || []);
   }
   function limitSet(n) {        // the first N of what comes in, by the order wire or the seeded shuffle (as limitKeep)
@@ -2750,9 +2716,9 @@ let MODELS = { jev: "typesafe/jev-1.14", extract: "deepseek/deepseek-v4.1-flash"
 const modelOf = n => String(n.model || "").trim() || (n.kind === "extract" ? MODELS.extract : n.kind === "embed" ? MODELS.embed : MODELS.jev);   // as config.model_of
 function nodeSig(n) { const ks = ASKED_WITH[n.kind]; if (!ks) return null; const o = {}; ks.forEach(k => o[k] = k === "model" ? modelOf(n) : n[k] === undefined ? null : n[k]); return sha1hex(pyDumps(o)).slice(0, 12); }
 function staleAnswers(n) {       // how many papers show answers asked with other text than the node has now
-  if (!run || !run.results || !ASKED_WITH[n.kind]) return 0;
+  if (!run || !ASKED_WITH[n.kind]) return 0;
   const cur = nodeSig(n); let k = 0;
-  for (const r of Object.values(run.results)) { const a = r && r[n.id]; if (a && a.sig && a.sig !== cur) k++; }
+  for (const a of (AN.get(n.id) || NOANS).values()) if (a && a.sig && a.sig !== cur) k++;
   return k;
 }
 function grainVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888"; }
@@ -3000,7 +2966,7 @@ function concatSource(n) {
   return e ? nodeById(e.from) : null;
 }
 function concatText(n, pid) {
-  const res = (run && run.results && run.results[pid]) || {}, reached = reachedFor(pid);
+  const res = resOf(pid), reached = reachedFor(pid);
   const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m).sort((a, b) => (a.m.y - b.m.y) || (a.m.x - b.m.x));
   const txt = (m, a) => m.kind === "attr" ? (attrValsFor(m, pid) || []).join("\n") || "none" : m.kind === "map" ? mapValuesFor(m, pid).join(", ") || "none" : a.manual && a.items ? Object.values(a.items).map(x => `- ${x.label || "item"}: ${x.value}`).join("\n") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
     : m.kind === "choice" ? String(a.choice) : m.multi ? (a.items || []).map(i => "- " + i.text).join("\n") : String(a.answer);
@@ -3058,7 +3024,7 @@ function detailFor(n, pid) {
 function ta(key, val, ph) { return `<textarea data-k="${key}" rows="1" placeholder="${esc(ph || "")}">${esc(val)}</textarea>`; }
 function focusHtml(n) {
   if (n.kind === "extract" || n.kind === "concat") return "";        // their values show in the wire viewers
-  if (!focusPaper || !run || !run.results || !run.results[focusPaper]) return "";
+  if (!focusPaper || !run) return "";
   const f = focusFor(n, focusPaper);
   if (f.list && f.list.length) {                     // multi-answer: one line per answer, as many as fit
     const max = 6, shown = f.list.slice(0, max);
@@ -3193,7 +3159,7 @@ function joinHtml(n) {
 // ---------------- And node: a table of what each wire in did for each paper, so you can see who gets through ----------------
 const andOpen = {};      // node id -> the cell whose papers are listed
 function wireState(e, pid) {     // fires / doesn't / not run yet / stopped earlier, for one wire and one paper
-  const res = (run && run.results && run.results[pid]) || {}, src = nodeById(e.from);
+  const res = resOf(pid), src = nodeById(e.from);
   if (wireFires(e, pid)) return GATE(src.kind) ? "passes" : "fires";
   if (GATE(src.kind)) return "stops";
   if (!reachesNode(src.id, pid)) return "stopped earlier";
@@ -3234,7 +3200,7 @@ function clusterDims(n) {
 }
 const DIM_LATE = ["not run yet", "gate failed", "not reached", "waiting", "none", "not stated", "stops"];
 function dimValue(src, pid) {     // this node's answer for one paper, as a category
-  const res = (run.results || {})[pid] || {}, reached = reachesNode(src.id, pid), r = res[src.id];
+  const res = resOf(pid), reached = reachesNode(src.id, pid), r = res[src.id];
   if (src.kind === "attr") { const v = attrValsFor(src, pid); return v == null ? "loading…" : v.length ? [...v].sort().join(" + ") : "none"; }   // e.g. a published coding, to compare with
   if (GATE(src.kind)) { if (src.kind === "map") { const v = reached ? mapValuesFor(src, pid) : []; return v.length ? v.join(" + ") : "none"; } return reached ? "passes" : "stops"; }
   if (isManual(src)) {
@@ -3520,7 +3486,7 @@ function manualHtml(n) {
     <div class="mq full">${ft ? arxivAllHtml(q) + batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
     ${q.waiting.map(p => `<div class="mitem${p.id === focusPaper ? " picked" : ""}"><div class="mt"><b>P${num(p.id)}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}${paperLinks(p) ? ` <span class="plinks">${paperLinks(p)}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
       ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!((run && run.papers) || []).length ? "This project has no papers yet." : wires().some(e => e.to === n.id && !isOrderWire(e)) ? "No paper is waiting here. Papers arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every paper comes here, and each has an answer." : "No paper is waiting here."}</p>`}
-    ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = run.results[p.id][n.id];
+    ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = ansOf(n.id, p.id) || {};
       return `<div class="mitem done"><div class="mt"><b>P${num(p.id)}</b> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}</div><div class="mrow"><b>${esc(a.onFile ? "full text on file" : a.value === "got" ? "full text uploaded" : a.value === "cannot" ? "can't get it" : a.value)}</b>${a.note ? ` · ${esc(a.note)}` : ""}<span class="sp"></span>${a.onFile ? "" : `<button class="mini" data-mundo="${p.id}"${ro}>Undo</button>`}</div></div>`; }).join("")}</details>` : ""}
     </div>
     <label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label></div>`}`;
@@ -3864,21 +3830,8 @@ async function saveManual(quiet) {     // nodes with terms: as statements (syncA
 function remerge() {             // results = the run's answers, plus yours from Manual nodes
   setsStale();
   if (!runRaw) { run = null; return; }
-  run = { ...runRaw, results: { ...(runRaw.results || {}) } };
-  if (window.LOCAL_MODE && stmts) {  // model answers from statements; nodes without calls there keep runs/latest's
-    const asked = resultsFromStatements(), withCalls = new Set(Object.values(asked).flatMap(Object.keys));
-    for (const n of flow ? flow.nodes : []) if (["noul", "choice", "extract"].includes(n.kind) && callsOfNode(n).length) withCalls.add(n.id);
-    for (const pid of Object.keys(run.results)) { const r = { ...run.results[pid] }; for (const nid of withCalls) delete r[nid]; run.results[pid] = r; }
-    for (const [pid, r] of Object.entries(asked)) run.results[pid] = { ...(run.results[pid] || {}), ...r };
-  }
-  for (const [nid, by] of Object.entries(manualAns || {})) for (const [pid, a] of Object.entries(by || {})) {
-    if (!a || a.status === "converting") continue;
-    run.results[pid] = { ...(run.results[pid] || {}), [nid]: { manual: true, ...a } };
-  }
-  for (const p of run.papers || []) run.results[p.id] = run.results[p.id] || {};
-  AN = buildAnswers();
-  if (flow) for (const n of flow.nodes.filter(n => n.kind === "fulltext")) for (const p of run.papers || [])   // full text already on file
-    if (p.fullText) run.results[p.id] = { ...(run.results[p.id] || {}), [n.id]: { manual: true, value: "got", status: "ready", onFile: true } };
+  const { results, ...rest } = runRaw; run = rest;     // answers are read per item: ansOf(), resOf()
+  AN = buildAnswers(); ANBY = null;
 }
 function bindManual(el, n) {
   const mv = el.querySelector("[data-mview]");
@@ -4145,7 +4098,7 @@ function matchWires(n) {
 }
 function matchSource(n) { const w = matchWires(n); return nodeById((w.cur || w.old || {}).from); }
 function matchItems(n, pid) {     // {cur, old}: the paper's current items and old items (each with the call it came from)
-  const w = matchWires(n), res = ((run && run.results) || {})[pid] || {};
+  const w = matchWires(n), res = resOf(pid);
   const curSrc = (w.cur || w.old || {}).from, oldSrc = (w.old || w.cur || {}).from;
   const cur = curSrc ? ((res[curSrc] || {}).items || []).filter(it => it.id) : [];
   const old = oldSrc ? ((res[oldSrc] || {}).old || []).flatMap(o => (o.items || []).filter(it => it.id).map(it => ({ ...it, call: o.call }))) : [];

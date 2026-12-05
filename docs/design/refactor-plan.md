@@ -280,6 +280,14 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   through `ansOf`, its yes wire carries the row, and a second plan asks nothing. The snapshot changed in one place:
   paug-meta's Join → Sheet wire now carries its 7 pairs onto W6's input set (the card already showed them).
   - Small: such an answer's `input` label still says "title + abstract" (`buildAnswers()` assumes it).
+- **Step 6e, stage 4d (checked, no change)**: the cap holds. With a Limit 3 put between Papers and N1 in three-body (in
+  memory), a planned whole run asks each Ask about at most 3 items (the full-text questions 1, as their gates let
+  through); the riders it lists on other papers can't make calls (the executor drops groups of riders alone).
+- **Step 6e, stage 3d**: `run.results` is gone. Every reader goes through `ansOf(node, item)` or `resOf(item)` (every
+  node's answer about one item, from the same index); `remerge()` only builds that index, and the per-paper builder
+  (`resultsFromStatements`) is removed. Calculate scores the items on its input set: ismar K1, wired from N17's yes
+  port, now scores the 2 pairs that pass it, not all 272 answered (same top pair and score). A dendrogram's colors read
+  a board's answers per item. Otherwise the same snapshot.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
   - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
     - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it

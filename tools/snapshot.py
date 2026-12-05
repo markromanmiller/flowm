@@ -49,7 +49,7 @@ PROBE = r"""
         for (const e of W) { const S = E.wire.get(wireId(e)), w = ws[key(e)]; if (!S) continue; w.fires = [...S.pids]; if (S.type) w.type = typeText(S.type);
           const its = [...S.units].filter(([id, u]) => u.item || (u.pid && u.pid !== id && !u.row)).map(([id]) => id); if (its.length) w.items = its; }
       } else for (const pid of papers) {               // as reachedFor() does
-        const res = (run.results && run.results[pid]) || {}, memo = {};
+        const res = resOf(pid), memo = {};
         for (const n of flow.nodes) if (reaches(n.id, res, [], memo)) nodes[n.id].reached.push(pid);
         for (const e of W) if (arrowFires(e, res, [e.to], memo)) {
           const w = ws[key(e)]; w.fires.push(pid);
