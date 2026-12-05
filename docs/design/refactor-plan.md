@@ -357,6 +357,12 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   items whatever they are. Fixed on the way: "+ row" did nothing on this branch since 4b (a comment swallowed it).
   Checked: snapshot ids identical except JN1; planned calls 0/2/9/0; a save round trip on a copy (rows stored by
   item, no terms.rows, a typed cell is one statement about the row's item, nothing else rewritten).
+- **Stage 5e, step 3: tags per component.** An item's tag is a letter for its component, the first letter of the
+  name's last word (P for ResearchPaper, N for Needs, E for "Reporting Events", K for "Node kinds"), with more letters
+  when two components in the flow would share one (papers' component first, then Sheets', then Items nodes'), and a
+  number: papers in the library's order, a Sheet's rows in the Sheet's order, other items in the order the store says
+  what they are. Parts keep their whole's tag and place (P3.2), pairs both tags (O1→E1). A Sheet's rows with no
+  component yet (never saved) are R1, R2. Snapshot: only tags changed (R1 → N1, O1, E1, K1).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:

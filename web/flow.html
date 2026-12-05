@@ -747,7 +747,7 @@ function attrBody(n) {
 }
 GATE_NOTE.pairs = "For each paper that reaches it, one pair with every other paper that reaches it: (this paper, that one), never a paper with itself. Ordered: (A, B) and (B, A) are two pairs. Each pair is an item in the store (FlowMPair: theFirst, theNext). No call.";
 GATE_NOTE.fill = "Fills in the template for each pair wired in: {first.title}, {next.abstract}, or any attribute either paper has in the store ({first.theAbstract}). A Jev question wired from it is asked once per pair. No call.";
-function pairLabel(it) { const ps = (PAPERS || []), i = id => ps.findIndex(p => p.id === id) + 1; return it.first ? `P${i(it.first)} → P${i(it.next)}` : String(it.text || "pair"); }
+function pairLabel(it) { return it.first ? `${itemTag(it.first, null)} → ${itemTag(it.next, null)}` : String(it.text || "pair"); }
 function pairsBody(n) {
   const P = pairsOf(n), k = [...P.values()].reduce((t, xs) => t + xs.length, 0), pick = focusPaper && P.get(focusPaper);
   return `<div class="pr"><span class="muted">${k ? `${k} ${grainName("pair", k)} from ${nPapers(P.size)}` : "No pairs: fewer than two papers reach it"}</span>${pick ? `<pre>${esc(pick.map(it => pairLabel(it) + "  " + it.text).join("\n"))}</pre>` : ""}</div>`;
@@ -1046,7 +1046,7 @@ const sheetOfRow = id => (rowItemsIdx().get(id) || {}).S || null;
 const rowCellsOf = id => { const S = sheetOfRow(id); return S ? ((((manualAns[S.id] || {})[id]) || {}).cells) || {} : {}; };
 function rowTitle(id) {           // a Sheet row's name: its first column, else R2
   const x = rowItemsIdx().get(id); if (!x) return null; const c0 = (x.S.columns || [])[0];
-  return (c0 && cellOut(x.S, c0.id, rowCellsOf(id)[c0.id])) || `R${x.num}`;
+  return (c0 && cellOut(x.S, c0.id, rowCellsOf(id)[c0.id])) || itemTag(id, null);
 }
 const colKey = (S, c) => ((S.terms || {}).columns || {})[c.id] || `${S.id}/${c.id}`;   // a column's attribute (not minted yet: the column)
 function pairSides(id) {          // a pair's two items ("a~b" while virtual), or null
@@ -1829,7 +1829,7 @@ const sheetCell = (r, port) => port === "rows" ? Object.values(((r || {}).cells)
 // runner.py's sheet_out() does the same: keep them in step.
 function refRows(T) {             // the rows of Sheet T a reference can pick: its own, else what comes into it: [{key, name}]
   const S = sets(), m = S.refRows || (S.refRows = new Map()); if (m.has(T.id)) return m.get(T.id);
-  const out = sheetOwn(T) ? (T.rows || []).map((r, i) => ({ key: r.id, name: `R${i + 1}` })) : sheetRows(T).map(r => ({ key: r.key, name: r.title || r.tag }));
+  const out = sheetRows(T).map(r => ({ key: r.key, name: r.title || r.tag }));
   m.set(T.id, out); return out;
 }
 const refShow = (col, T) => { const id = (col.ref || {}).show; return (T.columns || []).some(c => c.id === id) ? id : ((T.columns || [])[0] || {}).id; };
@@ -2693,11 +2693,30 @@ function knownIds() {            // every item on any wire or node of the flow, 
   if (S.done) S.known = k; return k;
 }
 const answerHere = (n, id) => ansOf(n.id, id);
-function itemTag(id, t) {        // P3, R2, P3→P7, P3.2 (the second part of P3, through the type's ▹)
-  const pn = paperNum(id); if (pn) return "P" + pn;
-  const r = rowItemsIdx().get(id); if (r) return "R" + r.num;
+// Tags: a letter for the item's component (the first letter of its name's last word: P for ResearchPaper, N for Needs),
+// more letters when two components in this flow would share one; then its number: papers in the library's order, a
+// Sheet's rows in the Sheet's order, other items in the order the store says what they are. Parts: their whole's tag
+// and their place (P3.2); pairs: both tags (P3→P7).
+function tagLetters() {          // component name -> its letters
+  const S = sets(); if (S.tagLetters) return S.tagLetters;
+  const m = new Map(), used = new Set(), names = [libType().c];
+  for (const n of flow.nodes) if (n.kind === "sheet" && n.terms && n.terms.component) names.push(sheetType(n).c);
+  for (const n of flow.nodes) if (n.kind === "items" && n.component) names.push(compType(n.component).c);
+  const give = nm => { if (m.has(nm)) return m.get(nm);
+    const w = String(nm).replace(/([a-z0-9])([A-Z])/g, "$1 $2").trim().split(/\s+/).pop() || "I";
+    let k = 1, x = w.charAt(0).toUpperCase(); while (used.has(x) && k < w.length) { k++; x = w.charAt(0).toUpperCase() + w.slice(1, k); }
+    for (let i = 2; used.has(x); i++) x = w.charAt(0).toUpperCase() + w.slice(1, k) + i;
+    used.add(x); m.set(nm, x); return x; };
+  names.forEach(give); S.tagLetters = { m, give }; return S.tagLetters;
+}
+const tagLetter = name => tagLetters().give(name);
+function itemTag(id, t) {        // P3, N2, P3→P7, P3.2 (the second part of P3, through the type's ▹)
+  const pn = paperNum(id); if (pn) return tagLetter(libType().c) + pn;
+  const r = rowItemsIdx().get(id); if (r) return (r.S.terms && r.S.terms.component ? tagLetter(sheetType(r.S).c) : "R") + r.num;
   const ps = pairSides(id); if (ps) return `${itemTag(ps[0], null)}→${itemTag(ps[1], null)}`;
   const b = biggerOf(t, id); if (b) { const k = partsOf(t, b).indexOf(id); return `${itemTag(b, null)}${k >= 0 ? "." + (k + 1) : ""}`; }
+  const c = stmts && itemComp(id), i = c ? (compIndex().byComp.get(c) || []).indexOf(id) : -1;
+  if (i >= 0 && compName(c) !== "item") return tagLetter(compName(c)) + (i + 1);
   return "•";
 }
 function itemTitle(id, t) {
@@ -3942,9 +3961,9 @@ function bindManual(el, n) {
   const put = (pid, entry) => {
     manualAns[n.id] = manualAns[n.id] || {}; const before = manualAns[n.id][pid];
     manualAns[n.id][pid] = { ...entry, at: now(), by: window.FLOWM_USER || "me" }; remerge(); render(); saveManual(true);
-    const left = manualQueue(n).waiting.length, num = ((PAPERS || [])).findIndex(p => p.id === pid) + 1;
+    const left = manualQueue(n).waiting.length, tag = itemTag(pid, sets().inOf(n.id).type);
     const v = String(entry.value || ""); const shown = v.length > 40 ? v.slice(0, 40) + "…" : v;
-    setStatusAct(`P${num} → ${shown} at ${n.code || "Manual"} · ${left ? left + " left" : "none left"} · tap to undo`, () => {
+    setStatusAct(`${tag} → ${shown} at ${n.code || "Manual"} · ${left ? left + " left" : "none left"} · tap to undo`, () => {
       const cur = manualAns[n.id] || {}; if (before) cur[pid] = before; else delete cur[pid]; manualAns[n.id] = cur;
       remerge(); render(); saveManual(true); setStatus(`Undone: P${num} is back at ${n.code || "Manual"}`);
     });
@@ -3997,7 +4016,7 @@ function bindManual(el, n) {
   el.querySelectorAll(".mq input, .mq textarea, .mq button, .mq label, .mq select, .mq summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
 }
 const sheetOwn = n => !!n && n.kind === "sheet" && !wires().some(e => e.to === n.id && !isOrderWire(e));   // nothing wired in: rows you make, not papers
-const sheetRows = n => sheetOwn(n) ? (n.rows || []).map((r, i) => ({ key: r.id, id: r.id, tag: `R${i + 1}`, title: "" }))     // its own rows, else what comes in
+const sheetRows = n => sheetOwn(n) ? (n.rows || []).map(r => ({ key: r.id, id: r.id, tag: itemTag(r.id, null), title: "" }))     // its own rows, else what comes in
   : (I => { const rows = rowItems(); return [...I.ids].sort(itemOrder(I.type)).map(id => ({ key: keyOfItem(id, rows), id, tag: itemTag(id, I.type), title: itemTitle(id, I.type) })); })(sets().inOf(n.id));
 function fedCols(n, rows) {       // what comes in brings its own columns, read-only: another Sheet's rows theirs; a pair both sides', by Sheet
   const out = new Map();          // label -> row id -> text
