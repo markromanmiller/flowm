@@ -363,6 +363,11 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   number: papers in the library's order, a Sheet's rows in the Sheet's order, other items in the order the store says
   what they are. Parts keep their whole's tag and place (P3.2), pairs both tags (O1→E1). A Sheet's rows with no
   component yet (never saved) are R1, R2. Snapshot: only tags changed (R1 → N1, O1, E1, K1).
+- **Stage 5f: the selection is an item; Pairs pair anything.** `focusItem` (was `focusPaper`) can be any item: it's
+  cleared only when the item is gone, an Items by component card has the same picker as Papers, and a run narrowed
+  to it narrows the source that has it (a source without it sends everything). Pairs pairs whatever reaches it, in
+  item order; Fill's `{first.title}` is any item's name (a paper's title as before, so texts and digests are the same).
+  The Dendrogram's selected leaf is found by item. Snapshot: same.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:

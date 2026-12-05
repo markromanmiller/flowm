@@ -739,7 +739,7 @@ function attrBody(n) {
   const g = typeGrain(I.type || {}), grain = g[g.length - 1] || "item", total = I.ids.size, cur = list.find(a => a.id === n.attribute);
   const opts = (n.attribute && !cur ? [`<option value="${esc(n.attribute)}" selected>${esc(n.attrName || n.attribute.slice(0, 8))}${got ? " (not on these items)" : ""}</option>`] : [])
     .concat(list.map(a => `<option value="${esc(a.id)}"${a.id === n.attribute ? " selected" : ""}>${esc(a.name)} · ${a.papers} of ${total} ${esc(grainName(grain, total))}</option>`));
-  const ids = [...I.ids].sort(itemOrder(I.type)), show = focusPaper && I.ids.has(focusPaper) ? [focusPaper] : ids.slice(0, 3);
+  const ids = [...I.ids].sort(itemOrder(I.type)), show = focusItem && I.ids.has(focusItem) ? [focusItem] : ids.slice(0, 3);
   const clip = t => esc(t.slice(0, 220)) + (t.length > 220 ? "…" : "");
   const prev = !total ? `<p class="muted">Wire in the items to read.</p>` : !n.attribute ? `<p class="muted">Pick an attribute.</p>` : show.map(id => { const v = attrValsOf(n, id, I);
     return `<div class="at-p"><b>${esc(itemTag(id, I.type))}</b> ${v == null ? `<span class="muted">loading…</span>` : v.length ? clip(v.join(" · ")) : `<span class="muted">none</span>`}</div>`; }).join("");
@@ -749,11 +749,11 @@ GATE_NOTE.pairs = "For each paper that reaches it, one pair with every other pap
 GATE_NOTE.fill = "Fills in the template for each pair wired in: {first.title}, {next.abstract}, or any attribute either paper has in the store ({first.theAbstract}). A Jev question wired from it is asked once per pair. No call.";
 function pairLabel(it) { return it.first ? `${itemTag(it.first, null)} → ${itemTag(it.next, null)}` : String(it.text || "pair"); }
 function pairsBody(n) {
-  const P = pairsOf(n), k = [...P.values()].reduce((t, xs) => t + xs.length, 0), pick = focusPaper && P.get(focusPaper);
+  const P = pairsOf(n), k = [...P.values()].reduce((t, xs) => t + xs.length, 0), pick = focusItem && P.get(focusItem);
   return `<div class="pr"><span class="muted">${k ? `${k} ${grainName("pair", k)} from ${nPapers(P.size)}` : "No pairs: fewer than two papers reach it"}</span>${pick ? `<pre>${esc(pick.map(it => pairLabel(it) + "  " + it.text).join("\n"))}</pre>` : ""}</div>`;
 }
 function fillBody(n) {
-  const ro = canWrite ? "" : " disabled", pr = fillPairs(n), F = [...fillOf(n).values()], it = (focusPaper && F.find(x => x.first === focusPaper)) || F[0];
+  const ro = canWrite ? "" : " disabled", pr = fillPairs(n), F = [...fillOf(n).values()], it = (focusItem && F.find(x => x.first === focusItem)) || F[0];
   return `<textarea class="fl-t" data-k="template" placeholder="Study A: {first.title}\n{first.abstract}\n\nStudy B: {next.title}\n{next.abstract}"${ro}>${esc(n.template || "")}</textarea>
     <div class="pr">${pr ? "" : `<span class="warnt">Wire a Pairs node into it.</span>`}${it ? `<span class="muted">Filled in for ${esc(pairLabel(it))}:</span><pre>${esc(it.text)}</pre>` : `<span class="muted">Filled in for each pair as soon as pairs reach it.</span>`}</div>`;
 }
@@ -970,7 +970,7 @@ function embedBody(n) {
   pairs.sort((x, y) => y[0] - x[0]);
   const li = ([v, i, j]) => `<li><b>${(v / 1000).toFixed(2)}</b><span>${esc(embLabel(d.units[i], d.T))} <span class="muted">↔</span> ${esc(embLabel(d.units[j], d.T))}</span></li>`;
   h += `<h4>Most similar</h4><ol>${pairs.slice(0, 8).map(li).join("")}</ol>`;
-  const fi = focusPaper ? d.units.findIndex(u => u.id === focusPaper) : -1;
+  const fi = focusItem ? d.units.findIndex(u => u.id === focusItem) : -1;
   if (fi >= 0) h += `<h4>Nearest to ${esc(embLabel(d.units[fi], d.T).split(" ")[0])}</h4><ol>${d.near[fi].slice(0, 8).map(([j, v]) => li([v, fi, j])).join("")}</ol>`;
   return h + `</div>`;
 }
@@ -1027,7 +1027,7 @@ function dendroBody(n) {
   const ng = d.groups ? new Set(d.groups).size : 0, C = dgCats(n, d);
   h += `<div class="muted">${d.n} texts from ${esc(E.code || "")}${C ? ` · text colored by ${esc(C.src.code || "")}` : ""} · ${d.distance} distance${ng ? ` · ${ng} group${ng === 1 ? "" : "s"}` : ""} · the scale is the distance at which branches join</div>`;
   const rowH = 15, labels = d.order.map(u => { const un = d.units[u] || {}, t = embLabel(un, d.T), g = d.groups ? d.groups[u] : 0, c = C ? C.vals[u] : null;
-    return `<div${un.pid && un.pid === focusPaper ? ' class="f"' : ""} title="${esc(t + (C ? `\n${C.src.code || ""}: ${c == null ? "none" : c}` : ""))}"${c != null ? ` style="color:${C.color(c)}"` : ""}>${g ? `<i style="background:var(--cat-${(g - 1) % 6 + 1})"></i>` : ""}${esc(t)}</div>`; }).join("");
+    return `<div${un.id && un.id === focusItem ? ' class="f"' : ""} title="${esc(t + (C ? `\n${C.src.code || ""}: ${c == null ? "none" : c}` : ""))}"${c != null ? ` style="color:${C.color(c)}"` : ""}>${g ? `<i style="background:var(--cat-${(g - 1) % 6 + 1})"></i>` : ""}${esc(t)}</div>`; }).join("");
   const leg = C ? `<div class="pl-leg">${C.cats.map(c => `<span style="color:${C.color(c)}">■ ${esc(c)} <span class="muted">${C.vals.filter(v => v === c).length}</span></span>`).join("")}${C.vals.some(v => v == null) ? `<span class="muted">■ none ${C.vals.filter(v => v == null).length}</span>` : ""}</div>` : "";
   return h + `<div class="dg-tree">${dgSvg(d, 190, rowH)}<div class="dg-lab">${labels}</div></div>${leg}</div>`;
 }
@@ -1130,7 +1130,8 @@ function itemsBody(n) {
   const comps = [...compIndex().byComp.entries()].map(([c, es]) => [c, compName(c), es.length]).filter(x => x[1] !== "item" || x[0] === n.component).sort((a, b) => b[2] - a[2] || a[1].localeCompare(b[1]));
   const own = x => /^(FlowM|Jev)|^EnumeratedOptions$/.test(x[1]), opt = ([c, nm, k]) => `<option value="${c}"${c === n.component ? " selected" : ""}>${esc(nm)} (${k})</option>`;
   const pick = `<select data-xk="component"${ro}><option value="">Pick a component…</option>${comps.filter(x => !own(x)).map(opt).join("")}<optgroup label="FlowM's own">${comps.filter(own).map(opt).join("")}</optgroup></select>`;
-  return `<div class="lim"><div class="lim-row"><label>Every ${pick}</label></div>
+  const sel = n.component && rows.length ? `<label class="src-pick"><span>Selected</span><select data-src="pick"><option value="">All ${rows.length}</option>${rows.map(r => `<option value="${r.key}"${r.key === focusItem ? " selected" : ""}>${esc(itemTag(r.key, null))} · ${esc(itemTitle(r.key).slice(0, 80))}</option>`).join("")}</select></label>` : "";
+  return `<div class="lim"><div class="lim-row"><label>Every ${pick}</label></div>${sel}
     ${n.component ? `<div><b>${rows.length} ${esc(grainName(compName(n.component), rows.length))}</b> <span class="muted">${cols.length} attribute${cols.length === 1 ? "" : "s"}: ${esc(cols.slice(0, 6).map(c => c.name).join(", "))}${cols.length > 6 ? "…" : ""}</span></div>${setsListHtml(rows.map(r => itemTitle(r.key)))}` : `<div class="muted">Items of the components in this project's statements.</div>`}</div>`;
 }
 function itemFind(q) {            // items whose name has q in it, or the item q is the id of
@@ -1455,7 +1456,7 @@ function plotBody(n) {
   if ((n.geom || "point") === "line") (cv ? cats : [""]).forEach(c => { const ps = pts.filter(q => !cv || q.c === c).sort((a, b) => a.X - b.X);
     if (ps.length > 1) g += `<path d="M${ps.map(q => q.X.toFixed(1) + "," + q.Y.toFixed(1)).join("L")}" fill="none" stroke="${col(c)}" stroke-width="1.2"/>`; });
   pts.forEach(q => { const lab = n.label === "number" ? q.p.tag : n.label === "title" ? shortTitle(q.p.title) : "";
-    g += `<g><title>${esc(`${q.p.tag} ${q.p.title}\n${xv.name}: ${q.x}\n${yv.name}: ${q.y}${cv ? `\n${cv.name}: ${q.c}` : ""}`)}</title><circle cx="${q.X.toFixed(1)}" cy="${q.Y.toFixed(1)}" r="${q.p.id === focusPaper ? 6 : 4}" fill="${col(q.c)}" fill-opacity="0.85" stroke="var(--panel)" stroke-width="1"/>${lab ? `<text x="${(q.X + (q.X > L + pw * 0.8 ? -6 : 6)).toFixed(1)}" y="${(q.Y - 5).toFixed(1)}" font-size="9"${q.X > L + pw * 0.8 ? ' text-anchor="end"' : ""}>${esc(lab)}</text>` : ""}</g>`; });
+    g += `<g><title>${esc(`${q.p.tag} ${q.p.title}\n${xv.name}: ${q.x}\n${yv.name}: ${q.y}${cv ? `\n${cv.name}: ${q.c}` : ""}`)}</title><circle cx="${q.X.toFixed(1)}" cy="${q.Y.toFixed(1)}" r="${q.p.id === focusItem ? 6 : 4}" fill="${col(q.c)}" fill-opacity="0.85" stroke="var(--panel)" stroke-width="1"/>${lab ? `<text x="${(q.X + (q.X > L + pw * 0.8 ? -6 : 6)).toFixed(1)}" y="${(q.Y - 5).toFixed(1)}" font-size="9"${q.X > L + pw * 0.8 ? ' text-anchor="end"' : ""}>${esc(lab)}</text>` : ""}</g>`; });
   h += `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(yv.name)} against ${esc(xv.name)}">${g}</svg>`;
   if (cv) h += `<div class="pl-leg">${cats.map(c => `<span><i style="background:${col(c)}"></i>${esc(c)}</span>`).join("")}</div>`;
   return h + `<div class="muted">${nPapers(rows.length)} with both values</div></div>`;
@@ -1475,9 +1476,9 @@ function mapPick(n, fired) {     // the value(s) a Map node gives, from the arro
 let busy = false, deferredSnap = null;   // while dragging, pinching or linking, store updates wait
 let showInactive = (() => { try { return localStorage.getItem("flowm-show-inactive") === "1"; } catch { return false; } })();
 const hiddenNode = n => !!(n && n.inactive && !showInactive);
-let focusPaper = (() => { try { return localStorage.getItem("flowm-focus-paper") || ""; } catch { return ""; } })();
+let focusItem = (() => { try { return localStorage.getItem("flowm-focus-item") || localStorage.getItem("flowm-focus-paper") || ""; } catch { return ""; } })();   // the selected item
 function setFocus(pid) {
-  focusPaper = pid || ""; try { localStorage.setItem("flowm-focus-paper", focusPaper); } catch {}
+  focusItem = pid || ""; try { localStorage.setItem("flowm-focus-item", focusItem); } catch {}
   openChip = {}; render();
 }
 const INPUTS = ["title + abstract", "full text"];
@@ -1772,11 +1773,11 @@ function drawEdges(temp) {
   if (!flow) return;
   const g = $("edgeG"), ns = "http://www.w3.org/2000/svg"; g.innerHTML = "";
   document.querySelectorAll(".edge-del").forEach(x => x.remove());
-  const fres = focusPaper && PAPERS;
+  const fres = focusItem && PAPERS;
   for (const e of flow.edges) {
     if (!nodeById(e.from) || !nodeById(e.to) || hiddenNode(nodeById(e.from)) || hiddenNode(nodeById(e.to))) continue;
     const a = portPoint(e.from, e.port), b = inPoint(e.to, e.slot), d = curve(a.x, a.y, b.x, b.y), hot = selEdge === e.id;
-    const te = thru(e), fire = fres ? wireFires(te, focusPaper) : null;
+    const te = thru(e), fire = fres ? wireFires(te, focusItem) : null;
     const grain = edgeGrain(te), colors = grain.map((x, i) => i ? grainColor(x) : grainVar("--grain-paper")), ty = wireType(te), mp = wireMapping(te);
     const grp = document.createElementNS(ns, "g");
     grp.setAttribute("class", "edge" + (nodeById(e.from).inactive || nodeById(e.to).inactive ? " off" : "") + (fire === false ? " nofire" : "") + (isOrderWire(te) ? " order" : ""));
@@ -2074,10 +2075,10 @@ function pairIdOf(a, b) {        // the FlowMPair item of (a, b) if one exists, 
 // a Fill node's template filled in for each, from the store (as the server's runner did, so the texts and their
 // digests are the same). Nothing is written: a pair gets its item when an answer about it is.
 const paperTitle = id => (((PAPERS || [])).find(p => p.id === id) || {}).title || "";
-function pairsOf(X) {            // paper -> its pairs [{id, first, next, text}]
+function pairsOf(X) {            // item -> its pairs [{id, first, next, text}]: every ordered pair of what reaches it, none with itself
   const S = sets(), memo = S.pairs || (S.pairs = new Map()); if (memo.has(X.id)) return memo.get(X.id);
-  const on = [...S.inOf(X.id).ids].filter(paperNum).sort((a, b) => paperNum(a) - paperNum(b)), out = new Map();
-  for (const a of on) out.set(a, on.filter(b => b !== a).map(b => ({ id: pairIdOf(a, b), first: a, next: b, text: `${paperTitle(a)} → ${paperTitle(b)}` })));
+  const I = S.inOf(X.id), on = [...I.ids].sort(itemOrder(I.type)), out = new Map();
+  for (const a of on) out.set(a, on.filter(b => b !== a).map(b => ({ id: pairIdOf(a, b), first: a, next: b, text: `${itemTitle(a, I.type)} → ${itemTitle(b, I.type)}` })));
   memo.set(X.id, out); return out;
 }
 let namedMemo = null;
@@ -2088,6 +2089,7 @@ function attrByName(k) {         // store.names() then {name.lower(): item}: an 
 }
 function fillSlot(pid, name) {   // {first.title}, {next.abstract}, or any attribute by name ({first.theYear} or {first.year})
   const p = (((PAPERS || [])).find(x => x.id === pid)) || {}, k = name.trim().toLowerCase();
+  if (k === "title" && !p.id) return itemTitle(pid) || "none";       // anything but a paper: its name
   if (k === "title" || k === "abstract") return String(p[k] || "").trim() || "none";
   const a = attrByName(k) || attrByName("the" + k); if (!a) return "none";
   const vs = []; for (const r of stmtsAbout(pid)) if (r[1] === a && r[3] !== TID.nil && !vs.includes(r[3])) vs.push(r[3]);
@@ -2101,7 +2103,7 @@ function fillOf(F) {             // pair -> the pair with the template filled in
   memo.set(F.id, out); return out;
 }
 function rowsAsItems(fl) {        // older flows keyed a Sheet's rows by a short key, its item in terms.rows: key them by item
-  const m = {};                    // (tools/migrate.py row-ids does the same to the stored flow)
+  const m = {};                    // (the next save stores it so; flowm/answers.py reads either)
   for (const n of fl.nodes) if (n.kind === "sheet" && n.terms && n.terms.rows) { Object.assign(m, n.terms.rows); delete n.terms.rows; }
   if (!Object.keys(m).length) return;
   for (const n of fl.nodes) {
@@ -2537,9 +2539,10 @@ function linkFrom(id) {          // the old items a Link node joined to this cur
   }
   return linkMemo.m.get(id) || [];
 }
-let narrowTo = null;   // narrowTo: a run on some papers sends only them from its source (askRound)
+let narrowTo = null;   // narrowTo: a run on some items sends only them from the source that has them (askRound)
+const narrowed = ids => !narrowTo || !ids.some(id => narrowTo.has(id)) ? ids : ids.filter(id => narrowTo.has(id));   // a source without them sends all
 function sourceIds(n) {          // what the Papers node sends: the project's papers (only the run's, while one is narrowed)
-  return ((PAPERS || [])).map(p => p.id).filter(id => !narrowTo || narrowTo.has(id));
+  return narrowed(((PAPERS || [])).map(p => p.id));
 }
 // ---------------- Sets: what each wire carries (docs/design/edge-grammar.md) ----------------
 // Worked out once for the whole flow, set by set, and kept until the next render, change or new answers (setsStale).
@@ -2642,7 +2645,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
   function ownIds(e) {          // the items a node makes itself (a Sheet's rows, an Items node's items, Follow's targets), or null
     const src = nodeById(e.from); if (!src) return null;
     if (sheetOwn(src)) return (src.rows || []).map(r => r.id);
-    if (isItemSrc(src)) return srcItems(src).map(r => r.key);
+    if (isItemSrc(src)) return narrowed(srcItems(src).map(r => r.key));
     return null;
   }
   function partsAt(e, x) {      // the parts a many-answer extraction made of one item (its answers about it), as ids
@@ -2749,7 +2752,7 @@ function chipFor(n, id, reached, t) {
   }
   if (!r && reached && !GATE(n.kind)) { txt = isManual(n) ? "waiting" : "not run yet"; cls = "unreached"; title += isManual(n) ? " · waiting for your answer" : " · reached, but not asked yet: queue a run"; }
   else if (!reached && !GATE(n.kind)) { cls += " unreached"; title += " · asked ahead, but it doesn't reach this node"; }
-  const on = (openChip[n.id] === undefined ? focusPaper : openChip[n.id]) === id ? " on" : "";
+  const on = (openChip[n.id] === undefined ? focusItem : openChip[n.id]) === id ? " on" : "";
   const th = parseFloat(n.threshold || 0.5);
   const g = txt === "not run yet" ? "not run yet" : !reached && !GATE(n.kind) ? "asked ahead"
     : n.kind === "noul" && r ? (/pass/.test(cls) ? `Yes (≥ ${th})` : `No (< ${th})`) : txt === "–" ? "no answer" : txt;   // what the counts group by
@@ -3062,7 +3065,7 @@ function viewerHtml(e, src) {     // what the wire carries: each unit, with the 
     return cap + `<div class="vh">${ok} of ${rs.length} ${grain[1] === "pair" ? (rs.length === 1 ? "pair" : "pairs") : grainName((t => t.c && t.c !== "row" ? t.c : "row")(wireType(e)), rs.length)}</div><ul class="per">${rs.map(r => `<li class="${r.ok ? "" : "muted"}"><b>${r.tag}</b> ${esc(r.text)}</li>`).join("")}</ul>`; }
   if (!PAPERS) return cap + `<div class="vh muted">no results yet</div>`;
   const li = xs => xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-  if (focusPaper) { const v = edgeValue(e, src, focusPaper); return cap + `<div class="vh${v.ok ? "" : " muted"}">${esc(v.head)}</div>${li(v.lines)}`; }
+  if (focusItem) { const v = edgeValue(e, src, focusItem); return cap + `<div class="vh${v.ok ? "" : " muted"}">${esc(v.head)}</div>${li(v.lines)}`; }
   const W = sets().out(thru(e)), us = [...W.ids].sort(itemOrder(W.type)), fin = grain[grain.length - 1];
   const wholes = new Set(us.map(id => biggerOf(W.type, id)).filter(Boolean));
   const head = `${us.length} ${grainName(fin, us.length)}${wholes.size ? `; ${nPapers(wholes.size)}` : ""}`;
@@ -3133,8 +3136,8 @@ function detailFor(n, pid) {
 function ta(key, val, ph) { return `<textarea data-k="${key}" rows="1" placeholder="${esc(ph || "")}">${esc(val)}</textarea>`; }
 function focusHtml(n) {
   if (n.kind === "extract" || n.kind === "concat") return "";        // their values show in the wire viewers
-  if (!focusPaper || !PAPERS) return "";
-  const f = focusFor(n, focusPaper);
+  if (!focusItem || !PAPERS) return "";
+  const f = focusFor(n, focusItem);
   if (f.list && f.list.length) {                     // multi-answer: one line per answer, as many as fit
     const max = 6, shown = f.list.slice(0, max);
     return `<ul class="focus ${f.c}">${shown.map(t => `<li class="${/not stated/i.test(t) ? "empty" : ""}">${esc(t)}</li>`).join("")}${f.list.length > max ? `<li class="more">+ ${f.list.length - max} more (zoom in)</li>` : ""}</ul>`;
@@ -3166,8 +3169,8 @@ const paperLinks = p => { const d = (p.doi || "").replace(/^https?:\/\/(dx\.)?do
 const pdfLink = (p, label) => `<a class="pdfl" href="${esc(pdfHref(p.pdf))}" target="_blank" rel="noopener" title="The uploaded PDF">${label || "PDF ↗"}</a>`;
 function sourceBody(n) {
   const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
-  const opts = `<option value="">All papers (${papers.length})</option>` + papers.map((p, i) => `<option value="${p.id}"${p.id === focusPaper ? " selected" : ""}>P${i + 1} · ${esc(p.id.slice(0, 8))} · ${esc(p.title)}</option>`).join("");
-  const cur = papers.find(p => p.id === focusPaper);
+  const opts = `<option value="">All papers (${papers.length})</option>` + papers.map(p => `<option value="${p.id}"${p.id === focusItem ? " selected" : ""}>${esc(itemTag(p.id, null))} · ${esc(p.id.slice(0, 8))} · ${esc(p.title)}</option>`).join("");
+  const cur = papers.find(p => p.id === focusItem);
   return `<label class="src-pick"><span>Selected</span><select data-src="pick">${opts}</select></label>
     <div class="src-row"><span class="muted">${cur ? (cur.fullText ? "full text" : "abstract only") : "results for all papers; tap a wire's viewer to see each one"}</span>${cur && cur.pdf ? pdfLink(cur, "Open PDF ↗") : ""}<span class="sp"></span>
     <button class="run" data-act="runAll"${ro}>${runLabel(null, "▶ Run flow")}</button></div>`;
@@ -3216,9 +3219,9 @@ function runLabel(n, idle) {                    // what a Run button says: runni
 async function queueRun(nodes, allPapers, list) {
   if (!canWrite) return;
   if (dirty) await save();
-  const one = focusPaper && !allPapers && !list;
-  if (window.LOCAL_MODE && await startPlan(list || (one ? [focusPaper] : "all"), nodes)) return;
-  request = { at: now(), flowUpdated: flow.updated, papers: list || (one ? [focusPaper] : "all"), ...(nodes ? { nodes } : {}) }; render();
+  const one = focusItem && !allPapers && !list;
+  if (window.LOCAL_MODE && await startPlan(list || (one ? [focusItem] : "all"), nodes)) return;
+  request = { at: now(), flowUpdated: flow.updated, papers: list || (one ? [focusItem] : "all"), ...(nodes ? { nodes } : {}) }; render();
   try { await refs.req.set(request); setStatus(`Run queued: ${nodes ? nodes.map(id => (nodeById(id) || {}).code).filter(Boolean).join(", ") : "whole flow"} on ${list ? list.length + " paper" + (list.length === 1 ? "" : "s") : one ? "1 paper" : "all papers"}`); }
   catch (e) { setStatus("Couldn't queue the run (" + (e && e.code) + ")", true); }
 }
@@ -3598,7 +3601,7 @@ function manualHtml(n) {
     ${!ft && (k === "choice" || k === "yes/no") ? `<label class="f full"><span>Until you answer a paper</span><select data-mdef${ro}><option value=""${defaultOf(n) ? "" : " selected"}>it waits here: nothing passes</option>${portsOf(n).filter(p => p.key !== "value").map(p => `<option value="${esc(p.key)}"${defaultOf(n) === p.key ? " selected" : ""}>it passes as “${esc(p.label)}”</option>`).join("")}</select></label>` : ""}
     ${itemWire(n) && !ft ? `<p class="warn full">One ${esc(nodeById(itemWire(n).from).target || "item")} at a time comes in here, not one paper: ${canBoard(n) ? "switch to the board (▦) to sort them" : "answer with yes/no or a choice and use the board (▦) to sort them"}. The queue below still lists papers.</p>` : ""}
     <div class="mq full">${ft ? arxivAllHtml(q) + batchHtml(n, q, num) : ""}<div class="mh">${defaultOf(n) ? "Not checked" : "Waiting"} · ${q.waiting.length}${q.rankedBy ? ` · in ${esc(q.rankedBy.code || "")} order` : ""}</div>
-    ${q.waiting.map(p => `<div class="mitem${p.id === focusPaper ? " picked" : ""}"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}${paperLinks(p) ? ` <span class="plinks">${paperLinks(p)}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
+    ${q.waiting.map(p => `<div class="mitem${p.id === focusItem ? " picked" : ""}"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> <span class="muted">${esc(p.id.slice(0, 8))}</span> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}${paperLinks(p) ? ` <span class="plinks">${paperLinks(p)}</span>` : ""}${q.rankedBy ? ` <span class="rk-b" title="Score at ${esc(q.rankedBy.code || "")}">${esc(q.rankedBy.code || "")} ${q.score[p.id] == null ? "–" : q.score[p.id].toFixed(2)}</span>` : ""}</div>
       ${n.question ? `<div class="mq-q">${esc(n.question)}</div>` : ""}${whyHtml(n, p.id)}${answerControls(n, p)}</div>`).join("") || `<p class="muted">${!((PAPERS || [])).length ? "This project has no papers yet." : wires().some(e => e.to === n.id && !isOrderWire(e)) ? "No paper is waiting here. Papers arrive when the arrows into this node fire for them." : q.answered.length ? "All done: with nothing wired in, every paper comes here, and each has an answer." : "No paper is waiting here."}</p>`}
     ${q.answered.length ? `<details><summary>Answered · ${q.answered.length}</summary>${q.answered.map(p => { const a = ansOf(n.id, p.id) || {};
       return `<div class="mitem done"><div class="mt"><b>${esc(itemTag(p.id, sets().inOf(n.id).type))}</b> ${esc(p.title)}${p.pdf ? " " + pdfLink(p) : ""}</div><div class="mrow"><b>${esc(a.onFile ? "full text on file" : a.value === "got" ? "full text uploaded" : a.value === "cannot" ? "can't get it" : a.value)}</b>${a.note ? ` · ${esc(a.note)}` : ""}<span class="sp"></span>${a.onFile ? "" : `<button class="mini" data-mundo="${p.id}"${ro}>Undo</button>`}</div></div>`; }).join("")}</details>` : ""}
@@ -3726,7 +3729,7 @@ function boardHtml(n) {
     ${L.groups.filter(g => g.empty).map(g => `<div class="bempty" data-bdrop="${esc(g.name)}" style="left:${g.rect[0]}px;top:${g.rect[1]}px;--gc:${groupColor(n, g.name)}"><button class="blabel" data-bl="${esc(g.name)}">${esc(g.name)} · 0</button><span>drop cards here</span></div>`).join("")}
     ${L.groups.filter(g => !g.empty).map(g => `<button class="blabel" data-bl="${esc(g.name)}" style="left:${g.label.x}px;top:${g.label.y}px;--gc:${groupColor(n, g.name)}">${esc(g.name)} · ${g.members.length}</button>`).join("")}
     ${L.cards.map(c => { const v = cardText(n, c.p);
-      return `<div class="pcard${isOpen(n, c.p.id) ? " open" : ""}${boardSel && boardSel.node === n.id && boardSel.pids.includes(c.p.id) ? " sel" : ""}${c.p.pid === focusPaper ? " picked" : ""}" data-pc="${c.p.id}" style="left:${c.x}px;top:${c.y}px${c.g ? `;--gc:${groupColor(n, c.g)}` : ""}"${c.p.item ? ` title="${esc((c.p.tag || "P") + c.num + " " + (c.p.paper.title || c.p.title))}"` : ""}>
+      return `<div class="pcard${isOpen(n, c.p.id) ? " open" : ""}${boardSel && boardSel.node === n.id && boardSel.pids.includes(c.p.id) ? " sel" : ""}${c.p.pid === focusItem ? " picked" : ""}" data-pc="${c.p.id}" style="left:${c.x}px;top:${c.y}px${c.g ? `;--gc:${groupColor(n, c.g)}` : ""}"${c.p.item ? ` title="${esc((c.p.tag || "P") + c.num + " " + (c.p.paper.title || c.p.title))}"` : ""}>
         <div class="pc-h"><b>${c.p.tag || "P"}${c.num}</b> ${esc(c.p.title)}${c.p.paper.pdf && isOpen(n, c.p.id) ? " " + pdfLink(c.p.paper) : ""}<span class="pc-x" title="${isOpen(n, c.p.id) ? "Shrink the card" : "Keep the card open, full text"}">${isOpen(n, c.p.id) ? "▴" : "▾"}</span></div>${v ? `<div class="pc-v">${hlHtml(v, hl[c.p.id])}</div>` : `<div class="pc-v muted">nothing came in on the wires</div>`}${isOpen(n, c.p.id) && c.p.item ? `<div class="pc-l muted">${esc(c.p.paper.title)}</div>` : ""}${isOpen(n, c.p.id) && paperLinks(c.p.paper) ? `<div class="pc-l">${paperLinks(c.p.paper)}</div>` : ""}${(hl[c.p.id] || []).length && !isOpen(n, c.p.id) ? `<span class="pc-n">${hl[c.p.id].length} highlight${hl[c.p.id].length === 1 ? "" : "s"}</span>` : ""}</div>`; }).join("")}
     ${L.cards.length ? "" : `<p class="bnone muted">No cards yet. A card appears here for each ${L.of ? esc(L.of) + " that comes in" : "paper the arrows into this node fire for"}.</p>`}
     ${L.noId ? `<p class="bnoid muted">${L.noId} ${esc(L.of || "item")}${L.noId === 1 ? " has" : "s have"} no id yet, so ${L.noId === 1 ? "it isn't" : "they aren't"} here: run the node they come from again.</p>` : ""}
@@ -4350,7 +4353,7 @@ function nodeHtml(n) {
     <label class="f"><span>Model</span><input type="text" data-k="model" value="${esc(n.model)}" placeholder="${esc(modelOf({ kind: n.kind }))}" title="The model this question is asked with; empty: your default (Menu → Settings)"${ro}></label></div>`;
   h += `<label class="f full${(n.open || "").trim() ? " open" : ""}"><span>Open question</span>${ta("open", n.open, "none")}</label>`;
   h += `<label class="f full"><span>Notes</span>${ta("notes", n.notes)}</label>`;
-  const shown = openChip[n.id] === undefined ? focusPaper : openChip[n.id];   // zoomed in, the selected paper's detail opens
+  const shown = openChip[n.id] === undefined ? focusItem : openChip[n.id];   // zoomed in, the selected paper's detail opens
   if (PAPERS && shown) h += detailFor(n, shown);
   h += `</div>`;
   if (PAPERS) { const cu = chipItems(n); h += `<div class="res"><span class="lbl">Test run · ${cu.list.length} ${cu.list.length === 1 ? "item" : "items"}</span>${cu.list.map(([id, ok]) => chipFor(n, id, ok, cu.t)).join("")}</div>`; }
@@ -4370,9 +4373,9 @@ function render() {
   const box = $("items"); box.innerHTML = "";
   $("empty").hidden = !!flow.nodes.length; if (!flow.nodes.length) $("empty").firstElementChild.textContent = "No questions yet. Add one with the buttons above.";
   const papers = (PAPERS || []);
-  if (focusPaper && PAPERS && !papers.some(p => p.id === focusPaper)) focusPaper = "";   // only once results are in
-  cv.classList.toggle("focusing", !!focusPaper);
-  const focusReached = focusPaper ? reachedFor(focusPaper) : null;
+  if (focusItem && PAPERS && stmts && !knownIds().has(focusItem)) focusItem = "";   // gone (once the papers and the store are in)
+  cv.classList.toggle("focusing", !!focusItem);
+  const focusReached = focusItem ? reachedFor(focusItem) : null;
   for (const n of flow.nodes) {
     if (hiddenNode(n)) continue;
     const el = document.createElement("div");
@@ -4657,7 +4660,7 @@ function bindNode(el, n) {
   el.querySelectorAll("[data-src]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("change", () => setFocus(x.value)); });
   el.querySelectorAll(".port").forEach(p => p.addEventListener("pointerdown", e => startLink(e, n, portsOf(n).find(x => x.key === p.dataset.port))));
   el.querySelectorAll("[data-chip]").forEach(c => c.onclick = () => {
-    const cur = openChip[n.id] === undefined ? focusPaper : openChip[n.id];
+    const cur = openChip[n.id] === undefined ? focusItem : openChip[n.id];
     openChip[n.id] = cur === c.dataset.chip ? null : c.dataset.chip; render(); });
 }
 
@@ -4697,7 +4700,7 @@ function runPanel() {              // the HUD's Runs panel: the papers (pick one
   const t = s => s ? new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never";
   const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
   el.innerHTML = `<div class="rp-hd"><h3>Papers and runs</h3><span class="sp"></span><button class="mini primary" data-run="all"${ro}${papers.length ? "" : " disabled"}>Run all</button><button class="mini" data-rpclose aria-label="Close">✕</button></div>
-    ${papers.length ? `<ol>${papers.map(p => `<li data-pick="${p.id}" class="${p.id === focusPaper ? "picked" : ""}" title="Show this paper's results on the cards"><div class="row" style="justify-content:space-between"><span style="min-width:0">${esc(p.title)} <span class="muted">· ${p.fullText ? "full text" : "abstract only"}</span></span>
+    ${papers.length ? `<ol>${papers.map(p => `<li data-pick="${p.id}" class="${p.id === focusItem ? "picked" : ""}" title="Show this paper's results on the cards"><div class="row" style="justify-content:space-between"><span style="min-width:0">${esc(p.title)} <span class="muted">· ${p.fullText ? "full text" : "abstract only"}</span></span>
         <button class="mini" data-run="${p.id}"${ro}>${queuedFor(p.id) ? "Queued" : "Run"}</button></div>
         <span class="num muted">run ${t(ranAt(p.id))}${lastEdit > tms(ranAt(p.id)) ? ` · <span style="color: var(--warn)">edited since its run</span>` : ""}</span></li>`).join("")}</ol>
       ${runLog.ranAt ? `<p class="num muted">Last run ${t(runLog.ranAt)} · ${runLog.lastCalls ?? runLog.calls} calls · $${(runLog.lastCost ?? runLog.cost ?? 0).toFixed(4)}</p>` : `<p class="muted">No test run yet.</p>`}` : `<p class="muted">No papers yet.</p>`}
@@ -4708,7 +4711,7 @@ function runPanel() {              // the HUD's Runs panel: the papers (pick one
     ${planHtml()}
     <p class="muted">Tap a result chip on any node to see the answer and its passages. Dashed chips: a gate before that node failed for that paper. Rewiring and thresholds apply to the stored answers at once; a run only asks questions whose wording changed or that were never asked.</p>`;
   el.querySelector("[data-rpclose]").onclick = () => showRuns(false);
-  el.querySelectorAll("[data-pick]").forEach(li => li.onclick = e => { if (!e.target.closest("button")) setFocus(focusPaper === li.dataset.pick ? "" : li.dataset.pick); });
+  el.querySelectorAll("[data-pick]").forEach(li => li.onclick = e => { if (!e.target.closest("button")) setFocus(focusItem === li.dataset.pick ? "" : li.dataset.pick); });
   el.querySelectorAll("[data-run]").forEach(b => b.onclick = async () => {
     if (dirty) await save();
     const pid = b.dataset.run;
