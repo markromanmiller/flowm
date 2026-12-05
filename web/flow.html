@@ -1320,7 +1320,7 @@ const wireKey = e => e.from + "|" + e.port;
 function limitParts(n) {      // {all, oe: the order wire (picked on the card), ins: the rest, iw: an input carrying items, if any}
   const all = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e));
   const oe = n.orderBy ? all.find(e => wireKey(e) === n.orderBy) || null : null, ins = all.filter(e => e !== oe);
-  return { all, oe, ins, iw: ins.find(e => { const g = edgeGrain(e); return g.length > 1 && g[0] === "paper"; }) || null };
+  return { all, oe, ins, iw: ins.find(e => !!wireType(e).part) || null };
 }
 function limitVal(oe, id) {   // an item's own value on the order wire, as text, or null (also when that wire doesn't carry it)
   const src = nodeById(oe.from), str = v => v == null || String(v).trim() === "" ? null : String(v).trim();
@@ -2742,20 +2742,20 @@ function itemSource(n) {
   return f ? { ...nodeById(f.from), target: "pair" } : null;
 }
 const fillPairs = n => { const e = wires().find(x => x.to === n.id && (nodeById(x.from) || {}).kind === "pairs"); return e ? nodeById(e.from) : null; };   // the Pairs node a Fill reads
-function unitOf(n) {
-  if (n.kind === "extract" && n.multi) return "paper × " + (n.target || "item");
-  const src = itemSource(n); if (src) return "paper × " + (src.target || "item");
-  if (n.kind === "match") { const m = matchSource(n); return m ? "paper × " + (m.target || "item") : "paper"; }
-  if (n.kind === "pairs" || n.kind === "fill") return "paper × pair";
-  if (n.kind === "limit") { const w = limitParts(n).iw; return w ? edgeGrain(w).join(" × ") : "paper"; }
-  const w = (n.kind === "attr" || n.kind === "embed" || isManual(n)) && wires().find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && edgeGrain(e).length > 1);
-  if (w) return edgeGrain(w).join(" × ");
-  if (n.kind === "concat") return "group by " + (n.groupBy || "paper");
-  return "paper";
+function unitType(n) {           // what one item on the node is: the type coming in (an extraction of many: its items)
+  if (n.kind === "extract" && n.multi) return wireType({ from: n.id, port: "answered", to: "" });
+  if (n.kind === "pairs") return wireType({ from: n.id, port: "pairs", to: "" });
+  return passType(n);
 }
-function unitHtml(n) {
-  const u = unitOf(n); if (!/^paper( × |$)/.test(u)) return esc(u);
-  return u.split(" × ").map(g => `<b style="color:${g === "paper" ? "var(--grain-paper)" : g === "call" ? "var(--grain-call)" : grainColor(g)};font-weight:inherit">${esc(g)}</b>`).join(" × ");
+function unitOf(n) { return typeText(unitType(n)); }
+function unitHtml(n) {           // each component in its wire color
+  const t = unitType(n), out = [], walk = (x, inner) => {
+    if (x.c) { out.push(`<b style="color:${typeColor(x)};font-weight:inherit">${esc(x.c)}</b>`); return; }
+    if (x.part) { walk(x.part[0], "▹"); out.push(" ▹ "); walk(x.part[1], "▹"); return; }
+    if (x.pair) { walk(x.pair[0], "×"); out.push(" × "); walk(x.pair[1], "×"); return; }
+    const xs = x.or || x.and || []; if (inner && xs.length > 1) out.push("(");
+    xs.forEach((y, i) => { if (i) out.push(x.or ? " or " : " and "); walk(y, x.or ? "or" : "and"); }); if (inner && xs.length > 1) out.push(")"); };
+  walk(t); return out.join("");
 }
 // ---- wire colour = unit of analysis. paper is blue; each item entity gets the next hue in a fixed order
 // (active extractions first, in flow order), so a wire carrying paper × item is two strands twisted together.
@@ -2813,7 +2813,7 @@ function grainColor(target) {
 // wire split lengthwise; T or T, the colors taking long turns. A mapping riding on the wire is a ribbon under it, in a
 // color of its own: the same mapping, the same color, never a component's.
 function typeColor(t) {
-  if (t.c) return t.c === "paper" ? grainVar("--grain-paper") : grainColor(t.c);
+  if (t.c) return t.c === libType().c ? grainVar("--grain-paper") : grainColor(t.c);
   if (t.part) return typeColor(t.part[1]);
   return typeColor((t.pair || t.and || t.or)[0]);
 }
@@ -2883,35 +2883,46 @@ function mapColors(key) {        // hues given out per flow, in wire order, from
 // their paper because the extraction made them so); × is a pair, ordered.
 const tC = c => ({ c }), tPart = (w, p, by) => ({ part: [w, p], ...(by ? { by } : {}) }), tPair = (a, b) => ({ pair: [a, b] });   // by: the node whose calls relate a part to its bigger item
 const tRow = S => ({ c: "row", sheet: true, ...(S ? { sid: S.id } : {}) });
-const T_PAPER = tC("paper");
+const T_ITEM = tC("Item");
+function itemComps(id) { return stmtValues(id, TID.component).map(compName).filter(x => x && x !== "item"); }   // what the store says it is
+let libMemo = null;
+function libType() {              // the papers' component (ResearchPaper), as their aComponent statements say; Item until read
+  const ps = PAPERS || [], k = ((stmts && stmts.version) || "") + ":" + ps.length + ":" + (ps.length ? ps[0].id : "");
+  if (libMemo && libMemo.k === k) return libMemo.t;
+  const cs = new Map(); ps.forEach(p => itemComps(p.id).forEach(c => cs.set(c, (cs.get(c) || 0) + 1)));
+  const top = [...cs.entries()].sort((a, b) => b[1] - a[1])[0];
+  libMemo = { k, t: tC(top ? top[0] : "Item") }; return libMemo.t;
+}
 function wireType(e) {          // what one unit on this wire is
   const src = nodeById(e.from);
   if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return wireType(w); }
   if (src && src.kind === "manual") { const w = itemWire(src); if (w && w !== e) return wireType(w); }     // sorting items: its ports carry those items
-  if (src && src.kind === "match") { const m = matchSource(src); return tPart(T_PAPER, tC((m && m.target) || "item"), m && m.id); }
-  if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? wireType(w) : T_PAPER; }
+  if (src && src.kind === "match") { const m = matchSource(src); return tPart(m ? passType(m) : T_ITEM, tC((m && m.target) || "item"), m && m.id); }
+  if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? wireType(w) : passType(src); }
   if (src && src.kind === "filter") { const w = filterRowWire(src); return w ? wireType(w) : passType(src); }     // fed rows: passes rows
   if (src && src.kind === "follow" && followMap(src)) return followType(src, wireType(followMap(src).w));
   if (src && src.kind === "follow") { const rs = rowsInto(src), col = followCol(src, sheetOfRows(rs, src)); return tRow(col && nodeById((col.ref || {}).sheet)); }
   if (src && src.kind === "set") return setType(src);
   if (isItemSrc(src)) return { c: compName(src.kind === "item" ? itemComp(src.entity) : src.component), sheet: true, sid: src.id };   // that component's items, carried as rows
   if (src && src.kind === "rjoin") return tPair(tRow(sheetOfRows(rowsInto(src, "a"), src, "a")), tRow(sheetOfRows(rowsInto(src, "b"), src, "b")));     // passes on what it keeps
-  if (src && (src.kind === "pairs" || src.kind === "fill")) return tPair(T_PAPER, T_PAPER);     // one unit per pair of papers
+  if (src && src.kind === "pairs") { const t = passType(src); return tPair(t, t); }     // one item per pair of what comes in
+  if (src && src.kind === "fill") return passType(src);
   if (sheetOwn(src)) return tRow(src);                            // a Sheet's own rows: not papers
-  if (src && src.kind === "extract" && e.port === "old") return src.multi ? tPart(tPart(T_PAPER, tC("call")), tC(src.target || "item"), src.id) : tPart(T_PAPER, tC("call"));
-  if (src && src.kind === "extract" && src.multi && e.port === "answered") return tPart(T_PAPER, tC(src.target || "item"), src.id);
-  if (src && src.kind === "extract" && src.multi && String(e.port || "").includes("=")) return tPart(T_PAPER, tC(src.target || "item"), src.id);
-  return src ? passType(src) : T_PAPER;
+  if (src && src.kind === "extract" && e.port === "old") return src.multi ? tPart(tPart(passType(src), tC("call")), tC(src.target || "item"), src.id) : tPart(passType(src), tC("call"));
+  if (src && src.kind === "extract" && src.multi && e.port === "answered") return tPart(passType(src), tC(src.target || "item"), src.id);
+  if (src && src.kind === "extract" && src.multi && String(e.port || "").includes("=")) return tPart(passType(src), tC(src.target || "item"), src.id);
+  return src ? passType(src) : T_ITEM;
 }
 let passMemo = null;
-function passType(n, seen = []) {   // what passes through a node: the type of what comes in (several: T or T); no input: papers
-  if (!passMemo || passMemo.edges !== flow.edges) passMemo = { edges: flow.edges, m: new Map() };
+function passType(n, seen = []) {   // what passes through a node: the type of what comes in (several: T or T); no input: Item
+  if (!passMemo || passMemo.edges !== flow.edges || passMemo.lib !== libType().c) passMemo = { edges: flow.edges, lib: libType().c, m: new Map() };   // the papers' type arrives with the statements
   if (passMemo.m.has(n.id)) return passMemo.m.get(n.id);
-  if (seen.includes(n.id) || ["source", "search", "citelist", "cites", "cluster", "dendro"].includes(n.kind)) return T_PAPER;
-  passMemo.m.set(n.id, T_PAPER);                          // a loop sees papers
+  if (["source", "search", "citelist", "cites"].includes(n.kind)) return libType();     // the papers library's nodes make papers
+  if (seen.includes(n.id) || ["cluster", "dendro"].includes(n.kind)) return T_ITEM;
+  passMemo.m.set(n.id, T_ITEM);                           // a loop: Item
   const ts = [], keys = new Set();
   for (const w of wires().filter(w => w.to === n.id && nodeById(w.from) && !isOrderWire(w))) { const t = wireType(w), k = typeText(t); if (!keys.has(k)) { keys.add(k); ts.push(t); } }
-  const t = !ts.length ? T_PAPER : ts.length === 1 ? ts[0] : { or: ts };
+  const t = !ts.length ? T_ITEM : ts.length === 1 ? ts[0] : { or: ts };
   passMemo.m.set(n.id, t); return t;
 }
 function typeText(t, inner) {   // as written: ▹ binds tighter than ×
@@ -3126,7 +3137,7 @@ async function addWork(wid, via, show) {   // "+ add": the paper, then the works
 }
 const nPapers = k => k + (k === 1 ? " paper" : " papers");
 function grainName(g, k) {     // a grain as words, for k of it: "paper"/"papers", "call"/"calls", HumanSubjectsDataSource → "Human Subjects Data Sources"
-  const s = g === "paper" || g === "call" || g === "item" || g === "row" ? g : String(g).replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  const s = g === "call" || g === "item" || g === "row" ? g : String(g).replace(/([a-z0-9])([A-Z])/g, "$1 $2");
   return k === 1 || /s$/.test(s) ? s : s + "s";
 }
 const paperLinks = p => { const d = (p.doi || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""), w = (p.openalex || "").replace(/^https?:\/\/openalex\.org\//, "");

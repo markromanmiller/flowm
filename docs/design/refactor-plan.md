@@ -337,6 +337,11 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   `migrate.py run-log` starts runs/log from runs/latest (left on disk, unread). Snapshot: only Embed and Dendrogram
   cards (human-duplex: same similarities, now labeled by item, P14.4; ismar E1: nothing wired in, so nothing).
   Planned runs make the same calls (0, 2, 9, and human-duplex 0; its Embed's 20 texts are all cached).
+- **Stage 5d: types from the store.** No hardcoded paper type: the papers library's nodes give their papers' own
+  component (`libType()`: what the papers' aComponent statements say, ResearchPaper); an extraction's parts are parts
+  of whatever it was asked about (`passType(src) ▹ C`), a Pairs node pairs whatever comes in, and a node with nothing
+  wired in is Item. The card's unit label is its type, written as the type cue writes it (`unitHtml`), not "paper ×
+  X". Snapshot: only card labels (ResearchPaper ▹ ConversationalMetric where it said paper × ConversationalMetric).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
