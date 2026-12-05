@@ -571,7 +571,16 @@ for now (Mark didn't plan to change that code) but belongs in the optional entry
   flat-boards); the service restarted on the new code; the two `tools/migrations/` items applied through it. After:
   check and check-results the same, every project's page loads without errors (on a copy), planned calls 0/2/9/0.
   The guest instance (`~/flowm-guest`, its own data) is untouched.
-- Still to do: `docs/data.md` and AGENTS.md read through once more, linked nodes checked.
+- **Docs read through (done, 9a):** `docs/data.md` rewritten for statements everywhere (papers, calls, what people
+  enter, the editing copy, what stays outside); AGENTS.md (file map, `manual/answers`, how reuse works now, the library
+  hooks and accessors, linked copies); `docs/nodes.md`'s Manual row; stale comments about runs/latest.
+- **Linked nodes checked (done, 9b):** the 30 groups (three-body ⇄ triads) on a copy of the live data: all the same but
+  L1 (Citations), whose `direction` triads set to "both" on 2026-11-20 (a real difference, shown correctly). Changing
+  M1 in three-body (a note and an answer) found two faults, fixed: an option item one copy minted was unknown to the
+  other (it read the raw id, and the copies' `terms` differed), and each copy's rename bookkeeping (`terms.named`,
+  `optionOrder`) counted as a setting. Now a copy reads and reuses the other's option items by name, the bookkeeping
+  isn't compared, and Update takes the other copy's whole `terms`. After: triads reads three-body's answer as "Triad",
+  shows the note change with a dot, Update makes them the same, both sides then the same.
 
 ## Why this order
 

@@ -33,7 +33,7 @@ rough, from OpenRouter's reported prices in late 2026.
 
 | Kind | What it does | Ports |
 |---|---|---|
-| **Manual** (`manual`) | Papers that reach it wait in its queue. Answer kinds: yes/no, choice, text, full text. **Board** view: circle cards and name groups; the group names become the options. A default answer lets unanswered papers pass. Wired from an item port (an extraction's each answer or old results), the board has one card per item instead of one per paper, and each item is sorted on its own (`manual/answers`: node → paper → `{items: {item id: {value, label}}}`); a port fires for a paper if any of its items has that answer. | per answer kind; choice also has `answer` |
+| **Manual** (`manual`) | The items that reach it wait in its queue. Answer kinds: yes/no, choice, text (a library may add one: Full text's). **Board** view: circle cards and name groups; the group names become the options. A default answer lets unanswered items pass. Wired from parts (an extraction's each answer or old results), the board has one card per part, each sorted on its own; a port carries the items with that answer. Answers are statements (`<the node's attribute> of <item> is <option>`); `manual/answers` is the page's editing copy (node → item → `{value, at, by}`). | per answer kind; choice also has `answer` |
 
 - **Writes** (Manual, under the options): the attribute its answers are statements of. Until the first answer, "a new
   attribute named …" (after the card's title, else its question). **Change…** offers **a new attribute** (minted now;

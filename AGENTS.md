@@ -6,7 +6,7 @@ to be changed by asking an agent; this file is what that agent needs. README.md 
 ## The shape of it
 
 ```
-web/flow.html        the whole editor: one hand-written HTML file (CSS + JS, no build, no framework, ~2.3k lines)
+web/flow.html        the whole editor: one hand-written HTML file (CSS + JS, no build, no framework, ~5.5k lines)
 flowm/server.py      HTTP server: serves the page, keeps each project's documents, queues runs; a library's routes after its own
 flowm/execute.py     makes the calls the page planned for one round (a subprocess per round) and writes the answers
 flowm/runner.py      the model calls themselves: jev_round, extract_round, sig
@@ -25,7 +25,8 @@ flowm/citelist.py    Citation list node: model split + span mapping, Crossref/Op
 flowm/pdf_match.py   which paper is this PDF (batch upload)       flowm/fulltext.py   PDF -> text via GROBID
 flowm/quotes.py      fuzzy match of quoted passages               flowm/grobid_sections.py   TEI -> sections
 tools/               fetch_openalex.py (abstracts, references), import_trunky.py, jev_try.py (tune a question),
-                     link_projects.py
+                     link_projects.py, migrate.py (a data folder from before the generic refactor; migrations/: its flow
+                     changes), snapshot.py (every project's cards and sets, to compare a change against)
 data/                sets/ (statements), projects/<name>/ (project.json, docs/, history/, run-logs/), pdfs/,
                      fulltext/, cache/   (see docs/data.md)
 ```
@@ -43,8 +44,9 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
   - `flows/additions`: nodes, edges and field patches proposed from outside. **This is how an agent changes a flow
     that someone may have open**: append an item `{id, label, nodes, edges, patches: [{node, set}], removeEdges}` and
     PUT it; the server merges each item once (ids in `flow.applied`), so deleted nodes stay deleted.
-  - `manual/answers`: `{node id: {paper id: {value, at, by, ...}}}`. Written by the page: what isn't a statement yet
-    (Sheet cells of old, Link pairs of old); answers at nodes with terms are statements.
+  - `manual/answers`: `{node id: {item: {value, at, by, ...}}}` (an item's id, a Sheet row's key, or `a~b` for a pair;
+    a Link's by group: `{links}`). The page's editing copy of what people entered: it is rebuilt from the statements,
+    and each change is written back as statements (the node's `terms` hold its Trunky ids). See docs/data.md.
   - `fulltext/status`: `{paper id: {status: converting | failed, problem?, at, by, file?}}`, a PDF conversion under way or
     failed; written by the server only. On file is `theFullTextLocation`; "can't get it" is that location as the nil UUID.
   - `runs/request`: writing it queues a run (`{at, items: "all" | [ids], nodes?: [ids]}`).
@@ -96,11 +98,12 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
 - A run goes in rounds: every Jev question that reads the same text goes in **one** Jev call per item (a question may
   ride along on a call made anyway; Jev bills the input once). Extraction questions are asked only about the items on
   their input wire, grouped into one call per item and text. An Ask makes at most as many calls as there are items on
-  its input wire. A question reads the title + abstract, the full text
-  (`data/fulltext/<id8>.txt`, else falls back to the abstract), a Concatenate node's joined text, an Attribute node's
-  values, or each item of a multi-answer extraction ("each answer" wire; one Jev call per item).
-- Stored answers are reused when the question's signature (`sig()`: wording, options, input, model) and the input
-  text's hash are unchanged; so a rerun only asks what changed. Thresholds and wiring apply to stored answers.
+  its input wire. A question reads one of the item's own texts (its library's: for papers, title + abstract, or the full
+  text, `data/fulltext/<id8>.txt`, falling back to the abstract), a StringFormat's text, an Attribute's values,
+  everything the item has, or each item of a multi-answer extraction ("each answer" wire; one call per item).
+- A node's wording, options, input and model make its **call** (an item in the store, `calls.py`); changing any of them
+  makes a new call. An ask is skipped when the node's current call already has an answer about that item that read
+  the same text (`theInputDigest`), so a rerun only asks what changed. Thresholds and wiring apply to stored answers.
 
 ## Adding or changing a node kind
 
@@ -134,13 +137,15 @@ Then document it in `docs/nodes.md`.
 entirely in flow.html's "Papers library" section: the core never names one. The section adds it to `KINDS`,
 `GATE_CODE`, `GATE_NOTE` and the menu (`MENU_LIBS`), and registers its hooks in `LIBK` (listed where `LIBK` is
 declared, near `KINDS`): `gate`, `ports(n)`, `ids(n)` (a source), `set`, `makes`, `value(e, src, id, W)`,
-`card(n)`/`body(n)`, `bind(el, n)`, `typed`, `add(n)`, `answered` (a Manual-like kind) with `bindAnswer` and
-`answers(put)`. The core reads the papers themselves only through the section's accessors: `libReady`, `libIds`,
-`libNum`, `libTitle`, `libText`, `libHasTexts` (the paper texts in `INPUTS`), `libType`, `libKey`, `libFromStatements`
-(called whenever the statements are read),
-`libNote`, `libBadges`, `libCardLinks`, `libHave`. A new paper feature goes there, as a hook or an accessor, not as a
-`kind ===` test in the core. Data names shared with the server and agents still say papers (the `papers` field of
-`runs/request` and `runs/status`, the Papers node's `papers` port key).
+`card(n)`/`body(n)`, `bind(el, n)`, `typed`, `add(n)`, `answers(put)`, and `answered` (a Manual-like kind, e.g. Full
+text) with its answer kind's hooks: `bindAnswer`, `ownAnswers` (its answers are the library's statements, not the
+editing copy), `answerPorts`, `answerFires`, `answerText`, `answeredText`, `noUndo`, `listAnswer`, `controls`,
+`cardNote`, `manualNote`, `queueTop`. The core reads the papers themselves only through the section's accessors: `libReady`, `libIds`,
+`libNum`, `libTitle`, `libText`, `libRec` (an item's record), `libHasTexts` (the paper texts in `INPUTS`),
+`libDefaultText` (what a new Ask reads), `libTextTokens` (a text's size, for the cost estimate), `libType`, `libKey`,
+`libFromStatements` (called whenever the statements are read), `libNote`, `libBadges`, `libCardLinks`, `libHave`; its
+cards' CSS is a style block it adds. A new paper feature goes there, as a hook or an accessor, not as a `kind ===` test
+in the core. One data name shared with agents still says papers: the Papers node's `papers` port key.
 
 ## Changing things safely
 
@@ -175,7 +180,10 @@ is a version you chose not to take (Keep mine). The page finds the other members
 (`/api/peer`) for the same group, and compares each with this copy: same, changed there (dot), changed here, changed in
 both (dot), or behind (it still has a version this copy agreed to before; no dot). Update, Take their answers and Keep
 mine work per project. Settings are every field except `LINK_LOCAL` in flow.html (position, code, board layout,
-collapsed/inactive, edit stamps). An older two-copy link `{project, id, base}` belongs to the group `pair:<a>/<id>|<b>/<id>`
+collapsed/inactive, edit stamps) and each copy's term bookkeeping (`terms.options`, `optionOrder`, `named`). Linked
+copies share their attributes (`terms.attr`, columns), so an answer is one statement both read; a copy finds an option
+item the other minted by its name (`ensureTerms`, and the readers in flow.html and `answers.py`), and Update takes the
+other copy's whole `terms`. An older two-copy link `{project, id, base}` belongs to the group `pair:<a>/<id>|<b>/<id>`
 (both copies derive the same name) and is rewritten as a group link when its page next saves. Find a node → Copy here
 joins the original's group; `tools/link_projects.py A B` links same-id nodes.
 

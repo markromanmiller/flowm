@@ -8,7 +8,7 @@
 The texts themselves come from flowm/sources.py (a library's readers) or from the page.
 
 ASKED_WITH and sig() are the signature runs/latest stored with each answer before answers were statements
-(tools/migrate.py reads them). Models: each question node's own Model field; an empty one uses this FlowM's default
+(only tools/migrate.py reads them now). Models: each question node's own Model field; an empty one uses this FlowM's default
 (FLOWM_JEV_MODEL, FLOWM_EXTRACT_MODEL; Menu → Settings).
 """
 import json, re, sys, urllib.request

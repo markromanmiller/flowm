@@ -608,6 +608,9 @@ const SHAPES = { noul: "ask", choice: "ask", extract: "ask", and: "set", join: "
 //   noInput: nothing wires into it    cls: CSS classes on its card    bind(el, n): its controls' handlers
 //   typed(x, el, n): a text field of its card was typed in    add(n): a new node's settings
 //   answers(put): answers it knows without anyone writing them (put(node id, item, answer))    skipFind: other projects' copies aren't listed by Find
+//   with answered, its answer kind's: bindAnswer, ownAnswers (kept as its statements, not in manual/answers), answerPorts(n),
+//   answerFires(e, a), answerText(r) (a chip), answeredText(a), noUndo(a), listAnswer(a) (listed though it no longer
+//   reaches the node), controls(n, item, ro), cardNote, manualNote, queueTop(n, q)
 const LIBK = {}, MENU_LIBS = [];
 const libk = k => LIBK[k] || null;
 const SHAPE_OPTS = { ask: [["noul", "yes/no"], ["choice", "choice"], ["extract", "extraction"]], set: [["and", "and: in every input"], ["join", "or: in any input"], ["set", "minus: from, take away"]] };
@@ -1910,7 +1913,8 @@ function answersFromStatements(json) {
   for (const n of nodes) {
     const t = n.terms, mine = out[n.id] = {};
     if (n.kind === "manual") {
-      const name = new Map(Object.entries(t.options || {}).map(([k, v]) => [v, k])), isrc = itemSrcsAbove(n.id);   // a part: kept under its whole
+      const name = new Map(Object.entries(t.options || {}).map(([k, v]) => [v, k])), isrc = itemSrcsAbove(n.id);
+      for (const r of stmtsAbout(t.attr)) if (r[1] === TID.enumOption && !name.has(r[3])) name.set(r[3], oneValue(r[3], TID.name) ?? r[3]);   // a linked copy's new option
       for (const r of stmtsUnder(t.attr)) {                                                                          // the node they come from
         const e = r[2], v = r[4] === "uuid" ? (name.get(r[3]) ?? r[3]) : r[3];
         if (!(whole.has(e) || incl.has(e) || rows.has(e) || isrc.has(e) || isPairItem(e))) continue;   // another project's item (linked copies share attributes)
@@ -1938,7 +1942,7 @@ function answersFromStatements(json) {
 // A Jev or extraction node's answers are statements under its calls (flowm/calls.py): `<call> of <item> is <answer>`.
 // For each item the node shows the answer of its call written last; it's stale when that call isn't the one the node's
 // text makes now (callKey vs nodeCallKey, as calls.py's call_def and node_def); other calls' answers are its "old" ones.
-// A node with no calls in the statements keeps what runs/latest says.
+// A node with no calls in the statements has no answers.
 const UNNAMED_COMPONENT = "(a component of its own, unnamed)";
 const trimS = v => String(v ?? "").trim();
 function inputDesc(n) {          // calls.py input_desc: what a call reads, in its definition
@@ -1995,8 +1999,8 @@ function answerOf(n, c, e, multi, rows) {   // one call's answer about one item,
 }
 // ---------------- Answers per item (refactor step 6e) ----------------
 // Every answer is about one item, as its statement says: ansOf(node, item); resOf(item) is every node's answer about
-// it. Built in remerge() from statements (nodes with calls), runs/latest (the rest, until stage 5) and what people
-// entered. Keys of manual/answers become items: an item's id as is, a Sheet row key its row's item, "a~b"
+// it. Built in remerge() from statements (model answers under calls) and what people
+// entered (statements, through the editing copy in manual/answers). Keys of manual/answers become items: an item's id as is, a Sheet row key its row's item, "a~b"
 // the pair of a and b (the pair's item when one exists, else that key: a pair is virtual until something is said
 // about it).
 let AN = new Map();
@@ -2398,6 +2402,8 @@ function ensureTerms(n, defs) {  // n's attributes, options, columns, component 
       if (nm !== old && t.options[old] && !t.options[nm] && !names.includes(old)) { t.options[nm] = t.options[old]; delete t.options[old]; } });
     if (names.length) t.optionOrder = names;
     if (opts.length && !t.options) { t.options = {}; defs.push([TID.component, t.attr, TID.enumerated, "uuid"]); }
+    const have = new Map(stmtsAbout(t.attr).filter(r => r[1] === TID.enumOption).map(r => [oneValue(r[3], TID.name), r[3]]));   // a linked copy may have minted it
+    for (const [name, crit] of opts) if (!t.options[name] && have.has(name)) t.options[name] = have.get(name);
     for (const [name, crit] of opts) if (!t.options[name]) {
       const o = t.options[name] = newUid(); defs.push([TID.name, o, name, "str"], [TID.enumOption, t.attr, o, "uuid"]);
       if (crit) defs.push([TID.optionCrit, o, crit, "str"]);
@@ -5195,7 +5201,9 @@ applyView(); updateButtons();
 // and arrows; deleting or unlinking a copy never touches the others.
 // Older two-copy links ({project, id, base}) are a group named after the pair (pairKey), so both copies agree on it.
 const LINK_LOCAL = new Set(["id", "x", "y", "w", "h", "code", "editedAt", "view", "board", "collapsed", "hideHave", "inactive", "link", "attrNameOld", "status", "colW", "rowH", "hideCols"]);   // terms are shared: linked copies use the same attributes
-const settingsOf = n => { const o = {}; for (const k of Object.keys(n || {}).sort()) if (!LINK_LOCAL.has(k) && n[k] !== undefined) o[k] = n[k]; return o; };
+const settingsOf = n => { const o = {}; for (const k of Object.keys(n || {}).sort()) if (!LINK_LOCAL.has(k) && n[k] !== undefined) o[k] = n[k];
+  if (o.terms) { const { options, optionOrder, named, ...t } = o.terms; o.terms = t; }   // a copy's bookkeeping: option items follow the names (ensureTerms finds a copy's), renames
+  return o; };
 const stable = v => Array.isArray(v) ? "[" + v.map(stable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
 const clone = v => JSON.parse(JSON.stringify(v));
 let SAVE_CUR = window.PROJECT || "";       // this project's name (set from /api/projects below)
@@ -5310,6 +5318,7 @@ function openLink(id) {
       change(() => {
         if (act === "update") { pushPrior(n, stable(settingsOf(n.link.base)), stable(settingsOf(n)));
           const th = clone(settingsOf(x.t)); for (const k of Object.keys(settingsOf(n))) delete n[k]; Object.assign(n, th); n.editedAt = now();
+          if (x.t.terms) n.terms = clone(x.t.terms);    // whole: their option items, order and names go with their options
           n.link.base = clone(settingsOf(x.t)); n.link.seen = {}; n.link.at = now(); }
         n.link.ansSeen = { ...(n.link.ansSeen || {}), [x.p]: x.ansKey };
       });

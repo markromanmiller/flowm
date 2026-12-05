@@ -88,6 +88,9 @@ def project(flow, manual, rows, included=None):
         t, mine = n["terms"], out.setdefault(n["id"], {})
         if n["kind"] == "manual":
             name, isrc = {v: k for k, v in (t.get("options") or {}).items()}, item_sources_above(flow, n["id"], by_attr)
+            for r in about.get(t.get("attr"), ()):                  # an option a linked copy minted: read by its name
+                if r["attribute"] == vocab.ENUM_OPTION and r["value"] not in name:
+                    name[r["value"]] = one(r["value"], store.NAME) or r["value"]
             for r in by_attr.get(t.get("attr"), ()):
                 e, v = r["entity"], name.get(r["value"], r["value"]) if r["value_type"] == "uuid" else r["value"]
                 if not (e in whole or e in included or e in row_of or e in isrc or is_pair(e)):
