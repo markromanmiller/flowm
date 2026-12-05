@@ -103,9 +103,11 @@ INTENTIONS = [   # (item, widened intention): replaces the current one
      "that composed the text (verbatim). The same question asked of different text is a different call, because its "
      "answers are not comparable. (Earlier calls name a part of a paper, e.g. title + abstract or full text.)"),
     (FLOWM_PAIR,
-     "An ordered pair of two items, made by a FlowM Join or Pairs node: theFirst, then theNext. The same two the other "
+     "An ordered pair of two items, made by a FlowM Join node: theFirst, then theNext. The same two the other "
      "way round are another pair. Virtual until something is said about it, and written then, its definition in the "
      "same batch. Before writing one, look for an existing pair with the same theFirst and theNext."),
+    (FIRST, "Placed on a FlowMPair: the pair's first item (any item: a paper, a Sheet's row, a part of something)."),
+    (NEXT, "Placed on a FlowMPair: the pair's second item (the one after theFirst)."),
     (FLOWM_QUESTION,
      "Tags a component whose items are questions FlowM asks of items (papers, or anything else). Each such item is a "
      "call, used as an attribute of its answers: `<call> of <item> is <answer>`. A call may list further items that are "

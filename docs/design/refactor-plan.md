@@ -399,6 +399,11 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   stored answers stay. Checked: same ids on every wire (D1 272 pairs, F1 272 texts, JN1 4); a headless round trip
   on a copy of ismar (self-pairs 289, back to 272; saved as `rjoin`); planned calls 0/2/9/0. PEERS no longer carries
   a papers set.
+- **Stage 5l: the pair terms say items.** theFirst and theNext were "the pair's first paper"; FlowMPair named the Pairs
+  node. `flowm/vocab.py` widens all three (a new theIntention each, replacing the old with aReplacement): on a copy, 6
+  statements, and a second run writes nothing. Live, it goes in with `python3 -m flowm.vocab --write` at deploy (the
+  live store still has the first FlowMPair intention, "two different papers").
+- **Tag letters** stay as built in 5e step 3 (Mark, 2026-12-05).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
@@ -415,10 +420,10 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
       body, Follow and Join take any items, Set's wording follows the type (5e); Embed by item (5b); the executor reads
       text by entity, no `paper` on asks, no pairs/fill derives (5c); `/api/attrs` and `/api/attr` gone (5c);
       `calls.pair_ids` only mints a pair when an answer about it is written (already so).
-    - Open, for Mark:
-      - The FlowMPair term's description in the store says "two different papers"; correcting it is a new statement.
-      - Tag letters (P, N, O, E, K…) are my choice: see 5e step 3.
-  - At deploy: `tools/migrate.py name-calls`, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up).
+    - Nothing open from the audit (2026-12-05): the Ask's inputs (5i), the "Paper:" text (5j), one Join (5k) and the
+      pair terms (5l) are done; the tag letters stay.
+  - At deploy: `python3 -m flowm.vocab --write` (the vocabulary, with 5l's intentions), `tools/migrate.py name-calls`
+    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up).
 
 ## Why this order
 
