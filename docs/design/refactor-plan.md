@@ -257,6 +257,9 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   pair, R4 for a row. `focusFor`/`detailFor` read one item, or the selected paper's parts on that card.
   `knownUnits()` (every unit on the flow, and the papers) and `paperNum()` support them.
   - Accepted: unreached papers no longer show as "–" chips (no universe); a per-item question shows a chip per item.
+- **Step 6e, stage 3b**: wire viewers list the units a wire carries, each with the value riding on it, headed by the
+  wire's type and its count ("23 Human Subjects Data Sources; 2 papers"); `edgeValue(e, src, id)` takes any item (an item
+  on a wire of parts: its own value; a paper there: all its parts, as before), so its ten callers work for items too.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
   - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
     - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it

@@ -2897,10 +2897,23 @@ function arrowFor(colors) {     // an arrowhead per colour set; two colours spli
 const VALUE_PORTS = ["answered", "text", "papers", "value", "old", "items", "pairs", "rows"];     // pairs: a Pairs or a Join node's
 const isValuePort = port => VALUE_PORTS.includes(port) || String(port || "").startsWith("col:") || String(port || "").startsWith("oa:");     // col:<id>: a Sheet column      // wires that carry a value, not just yes/no or an option
 const openViewers = new Set();
-function edgeValue(e, src, pid) {                 // {ok, head, lines} for one paper on one wire
-  const p = (run.papers || []).find(x => x.id === pid), res = (run.results || {})[pid] || {};
-  if (src.kind === "source") return { ok: true, head: p ? p.title : pid, lines: p && p.abstract ? [p.abstract] : [] };
-  if (!wireFires(e, pid)) return { ok: false, head: "not reached", lines: [] };
+function edgeValue(e, src, pid) {   // {ok, head, lines}: what a wire carries for one item (for a paper on a wire of its parts: all of them)
+  const W = sets().out(thru(e)), u = W.units.get(pid) || knownUnits().get(pid) || {}, p = (run.papers || []).find(x => x.id === pid);
+  const a0 = answerHere(src, pid, u), res = a0 ? { [src.id]: a0 } : {};
+  if (src.kind === "source") return { ok: true, head: p ? p.title : unitTitle(pid, u), lines: p && p.abstract ? [p.abstract] : [] };
+  if (!(W.units.has(pid) || W.pids.has(pid))) return { ok: false, head: "not reached", lines: [] };
+  if (u.pid && u.pid !== pid && u.item) {          // one item: its own value
+    const it = u.item;
+    if (src.kind === "attr" && it.lead) { const v = String(it[it.lead] || ""); return { ok: !!v && v !== "none", head: v || "none", lines: [] }; }
+    if (src.kind === "pairs") return { ok: true, head: pairLabel(it), lines: [] };
+    if (src.kind === "fill") return { ok: !!String(it.text || "").trim(), head: it.pair || pairLabel(it), lines: String(it.text || "").split("\n").filter(Boolean) };
+    if (src.kind === "map") { const v = mapValuesFor(src, pid); return { ok: v.length > 0, head: v.join(", ") || "no match", lines: [] }; }
+    if (a0 && src.kind === "noul") return { ok: true, head: (a0.noul ?? 0).toFixed(2), lines: [String(it.text || "")] };
+    if (a0 && src.kind === "choice") return { ok: !!a0.choice, head: a0.choice || "none", lines: [String(it.text || "")] };
+    if (a0 && a0.manual) return { ok: !!String(a0.value || "").trim(), head: String(a0.value || "–"), lines: [String(it.text || "")] };
+    const f = Object.entries(it).filter(([k, v]) => !["id", "text", "quotes", "theName", "from", "lead", "call", "first", "next", "pair"].includes(k) && v != null && v !== "" && typeof v !== "object").map(([k, v]) => `${k}: ${v}`);
+    return { ok: true, head: String(it.theName || it.text || "item"), lines: f };
+  }
   if (src.kind === "map") { const v = mapValuesFor(src, pid); return { ok: v.length > 0, head: v.join(", ") || "no match", lines: [] }; }
   if (src.kind === "attr") { const v = attrValsFor(src, pid); if (v == null) return { ok: false, head: "loading…", lines: [] };
     if (attrItemWire(src)) { const g = edgeGrain(e); return { ok: v.length > 0, head: v.length ? `${v.length} ${grainName(g[g.length - 1], v.length)}` : "none", lines: v }; }   // one value per item
@@ -2936,26 +2949,18 @@ function rowsOn(e) {         // [{tag, text, ok}] for a wire whose units are a S
     return { tag: `R${u.num}`, text: `${u.title}: ${v || "not sorted"}`, ok: e.port === "value" || src.answerKind === "text" ? !!v : v === e.port }; });
   return null;
 }
-function viewerHtml(e, src) {
-  const grain = edgeGrain(e), cap = `<div class="vcap">${esc(grain.join(" × "))}</div>`, rs = rowsOn(e);
+function viewerHtml(e, src) {     // what the wire carries: each unit, with the value riding on it
+  const grain = edgeGrain(e), cap = `<div class="vcap">${esc(typeText(wireType(e)))}</div>`, rs = rowsOn(e);
   if (rs) { const ok = rs.filter(r => r.ok).length;
     return cap + `<div class="vh">${ok} of ${rs.length} ${grain[1] === "pair" ? (rs.length === 1 ? "pair" : "pairs") : grainName((t => t.c && t.c !== "row" ? t.c : "row")(wireType(e)), rs.length)}</div><ul class="per">${rs.map(r => `<li class="${r.ok ? "" : "muted"}"><b>${r.tag}</b> ${esc(r.text)}</li>`).join("")}</ul>`; }
   if (!run || !run.papers) return cap + `<div class="vh muted">no results yet</div>`;
-  const papers = run.papers, li = xs => xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-  if (focusPaper) {
-    const v = edgeValue(e, src, focusPaper);
-    return cap + `<div class="vh${v.ok ? "" : " muted"}">${esc(v.head)}</div>${li(v.lines)}`;
-  }
-  const vs = papers.map(p => edgeValue(e, src, p.id)), ok = vs.filter(v => v.ok).length;
-  let head = src.kind === "source" ? nPapers(papers.length) : `${ok} of ${nPapers(papers.length)}`;
-  if (src.kind !== "source" && grain.length > 1) {   // finest grain first, then each coarser one: "32 Human Subjects Data Sources; 2 of 216 papers"
-    const fin = grain[grain.length - 1], items = papers.reduce((t, p, i) => t + (vs[i].ok ? itemsOn(e, p.id).length : 0), 0), parts = [`${items} ${grainName(fin, items)}`];
-    if (grain.includes("call")) { const calls = new Set();
-      papers.forEach((p, i) => { if (vs[i].ok) (((run.results[p.id] || {})[e.from] || {}).old || []).forEach(o => calls.add(o.call || "?")); });
-      parts.push(`${calls.size} ${grainName("call", calls.size)}`); }
-    head = parts.join(" · ") + "; " + head;
-  }
-  return cap + `<div class="vh">${esc(head)}</div><ul class="per">${papers.map((p, i) => `<li class="${vs[i].ok ? "" : "muted"}"><b>P${i + 1}</b> ${esc(src.kind === "source" ? p.title : vs[i].head)}${vs[i].ok && vs[i].lines.length && grain.length > 1 ? ": " + esc(vs[i].lines.join("; ")) : ""}</li>`).join("")}</ul>`;
+  const li = xs => xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  if (focusPaper) { const v = edgeValue(e, src, focusPaper); return cap + `<div class="vh${v.ok ? "" : " muted"}">${esc(v.head)}</div>${li(v.lines)}`; }
+  const W = sets().out(thru(e)), us = [...W.units].filter(([, u]) => !u.row).sort(unitOrder), fin = grain[grain.length - 1];
+  const wholes = new Set(us.map(([id, u]) => u.pid && u.pid !== id ? u.pid : null).filter(Boolean));
+  const head = `${us.length} ${grainName(fin, us.length)}${wholes.size ? `; ${nPapers(wholes.size)}` : ""}`;
+  return cap + `<div class="vh">${esc(head)}</div><ul class="per">${us.map(([id, u]) => { const v = edgeValue(e, src, id);
+    return `<li class="${v.ok ? "" : "muted"}"><b>${esc(unitTag(id, u))}</b> ${esc(src.kind === "source" ? unitTitle(id, u) : v.head)}${v.ok && v.lines.length && src.kind !== "source" ? ": " + esc(v.lines.join(" · ").slice(0, 200)) : ""}</li>`; }).join("")}</ul>`;
 }
 function itemLabel(n) { const f = (n.itemFields || []).find(x => x.name && (x.options || []).some(o => o.name)); return f ? f.name : null; }
 function concatSource(n) {
