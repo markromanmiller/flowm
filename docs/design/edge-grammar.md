@@ -150,6 +150,24 @@ The flow is read at about node scale, so the cues only need to work there, not z
   a fact about files, which the papers library asks the server for; embeddings stay in their on-disk cache (one vector
   is 21,848 characters as base64, about 15 abstracts); run times and cost are a run log.
 
+### A wire is ids and a type (decided 2026-12-04, later still)
+
+- **A wire is (a set of item ids, a type).** Nothing else rides on a unit: no parent, no "paper". The evaluator has no
+  notion of a paper; the word doesn't appear in it.
+- **A ▹ type names how to go from smaller to bigger**: `Paper ▹ OutputDevice (by N13)` means each id is an
+  OutputDevice, and N13's current call relates it to a bigger item by `{call} of {bigger} is {smaller}`. Whoever needs
+  the bigger item (a tag like P8.3, a Follow up the ▹) looks it up through that call; the wire doesn't carry it.
+- **Part and whole are relative.** A Sheet's row or a component's item is a whole in itself; it is a part only on a
+  wire whose type says ▹.
+- **An item has only its own values.** Nothing falls back to a bigger item's value, and nothing rolls a smaller
+  item's values up into a bigger one implicitly.
+- **Mixed inputs are allowed and say so.** A node whose inputs carry different types (e.g. a Cluster with dimensions
+  over Paper and over Paper ▹ OutputDevice) works on their union by default (type `Paper or Paper ▹ OutputDevice`); an
+  item a dimension doesn't see gets "missing". Cluster (and Plot) offer union or intersection.
+- **To use parts' values on their wholes** (facet papers by their devices' tiers): Follow up the ▹ to the bigger items
+  (deduplicated), then a Recode that reads the values through the type. So Recode takes items plus values reached
+  through a ▹, not only values on its own wire (later).
+
 ## Open
 
 - **Old results** of an extraction: their type, given that each earlier call made its own items.
