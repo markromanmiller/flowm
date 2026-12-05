@@ -559,8 +559,10 @@ for now (Mark didn't plan to change that code) but belongs in the optional entry
   project's papers, so the runner never saw links between two plain sets), and `docs/nodes.md` says items, not papers.
 - A Manual board's new options aren't added to an existing attribute it was switched to (6g).
 - `tools/migrate.py check` compares boards flat (done, 8f): it flattens an older nested doc first, and uses
-  `store.project_items` / `answers.project(included=)` (it still called the names 5/6 removed). All projects: same, 0
-  different (was 82 on human-duplex).
+  `store.project_items` / `answers.project(included=)` (it still called the names 5/6 removed). The 82 "different" on
+  human-duplex were in fact a Sheet's old row keys (`rk01`…): the page drops `terms.rows` once rows are items, and
+  manual/answers keeps the old keys until the page next saves answers; the check now finds those keys in the flow's
+  history. Same on the testing data, a fresh live copy and the frozen copy.
 - Link's grouping by whole (6i) is exercised only with items that aren't parts ("all").
 - Mark, on the testing server: the Route point is much smaller than expected (not refactor work).
 - Then (as planned): `docs/data.md` and AGENTS.md read through once more, linked nodes checked, the deploy list run on

@@ -772,6 +772,15 @@ def check(a, store, vocab):
         flow, man = doc(pdir, "flows/flow") or {}, doc(pdir, "manual/answers") or {}
         nodes = {n["id"]: n for n in flow.get("nodes", [])}
         rowitem = {k: v for n in nodes.values() for k, v in ((n.get("terms") or {}).get("rows") or {}).items()}
+        keyed = set(rowitem)                                                      # row keys the flow still uses as keys
+        for h in sorted((pdir / "history").glob("flow-*.json"), reverse=True):   # the page drops terms.rows once a Sheet's
+            try:                                                                  # rows are items; older keys are in history
+                hn = json.loads(h.read_text()).get("nodes", [])
+            except Exception:
+                continue
+            for n in hn:
+                for k, v in ((n.get("terms") or {}).get("rows") or {}).items():
+                    rowitem.setdefault(k, v)
         def item(k):
             if UID.fullmatch(k):
                 return k
@@ -839,7 +848,7 @@ def check(a, store, vocab):
         proj = answers.project(flow, man, rows, included=mine)
         pdiff = 0
         for nid in [i for i in man if (nodes.get(i) or {}).get("terms")]:
-            want = flat(man[nid])
+            want = {(rowitem[k] if k in rowitem and k not in keyed else k): v for k, v in flat(man[nid]).items()}   # rows now items
             group = (nodes[nid].get("link") or {}).get("group")
             for q in (store.projects() if group else []):    # a linked copy shares its group's answers about its papers
                 qf, qm = doc(store.config.PROJECTS / q["name"], "flows/flow") or {}, doc(store.config.PROJECTS / q["name"], "manual/answers") or {}
