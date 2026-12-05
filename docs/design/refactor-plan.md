@@ -439,6 +439,13 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   them. Checked on a copy of three-body: a Sheet wired from Papers, a column on theVenue shows all 52 venues; editing
   one writes one statement replacing it; back to its own gives a fresh attribute, the venue kept. Snapshot: the column
   choice on paug-meta's Sheets; planned calls 0/2/9/0.
+- **Step 6i: Link beyond extractions.** With no extraction wired in, a Link takes two inputs (old, new: `slotsOf`),
+  matched within each whole of their items (`biggerOf`), or all together (key `*`) when they aren't parts; its items
+  port carries the new side and its type. Added and Deleted were the strings "added" and "deleted" in the store, not
+  items; they are vocabulary items now (`LINK_ADDED`, `LINK_DELETED` in flowm/vocab.py), the page and
+  flowm/answers.py read either. `tools/migrate.py link-ends --write` rewrites the old ones (ismar: 7) with
+  replacements; on a copy, ismar's answers check stays 152 same. Checked on a copy of paug-meta: a Link from W2's rows
+  to W3's, one link and one Deleted, both stored and read back. Only the "all together" grouping is exercised there.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
@@ -458,7 +465,7 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     - Nothing open from the audit (2026-12-05): the Ask's inputs (5i), the "Paper:" text (5j), one Join (5k) and the
       pair terms (5l) are done; the tag letters stay.
   - At deploy: `python3 -m flowm.vocab --write` (the vocabulary, with 5l's intentions), `tools/migrate.py name-calls`
-    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up).
+    and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first).
 
 ## Why this order
 

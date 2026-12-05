@@ -110,9 +110,11 @@ def project(flow, manual, rows, papers=None):
                     else:
                         cells[cid] = r["value"]
         elif n["kind"] == "match":
-            for r in by_attr.get(t.get("attr"), ()):
-                if r["entity"] not in whole:
+            for r in by_attr.get(t.get("attr"), ()):                 # Added and Deleted: items in the store, words here
+                a = "added" if r["entity"] == vocab.LINK_ADDED else r["entity"]
+                b = "deleted" if r["value"] == vocab.LINK_DELETED else r["value"]
+                it = b if a == "added" else a
+                if it not in whole:
                     continue                                         # a part of another project's paper
-                w = whole[r["entity"]]
-                mine.setdefault(w, {}).setdefault("links", []).append([r["entity"], r["value"]])
+                mine.setdefault(whole[it], {}).setdefault("links", []).append([a, b])
     return out

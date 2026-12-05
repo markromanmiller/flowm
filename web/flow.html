@@ -1769,6 +1769,7 @@ const slotOf = e => e.slot || "a";      // an arrow drawn before the card had na
 function slotsOf(n) {            // [[key, label]] for kinds with named inputs
   if (n.kind === "set") return (n.op || "minus") === "minus" ? [["a", "from"], ["b", "take away"]] : [["a", "A"], ["b", "B"]];
   if (n.kind === "rjoin") return [["a", "left"], ["b", "right"]];
+  if (n.kind === "match" && !matchWires(n).ext) return [["a", "old"], ["b", "new"]];
   return null;
 }
 // Arrow ends come from where the cards and ports are on screen, so arrows follow whatever is displayed.
@@ -1927,6 +1928,7 @@ const TID = {      // Trunky ids the page writes with (flowm/store.py, flowm/voc
   name: "acf5cebb-8d80-45ad-9a1f-a3dd48682ef6", intent: "9ca34038-1a65-4ede-88c5-1492ab4bc249", component: "90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a",
   inclusion: "a320ff74-4942-4de1-9fe9-876803331d26", replacement: "8f9dc95b-c4d3-4500-9a6c-9ddc63cdecf9", removal: "7ede6e59-945b-4a85-94d8-cce67bf154cc",
   enumerated: "52f1a174-a1da-4594-9e7e-9e72fca7ba08", enumOption: "eb7d9144-af89-4b89-9958-8bbcc533a6d3", optionCrit: "7d68e971-604f-4639-9bb1-9b2292e05867",
+  linkAdded: "98280d16-f047-438a-8f45-c073777f9f8c", linkDeleted: "ab14daa5-b5f8-43a6-9d59-f47d5546f430",   // a Link's Added and Deleted (flowm/vocab.py)
   defined: "650c40e1-7840-4a27-a33c-144ea1a51325", nodeId: "88f4a800-61c8-49d4-ad27-c48d12d52fa4", flowmNode: "f69b4321-0364-4ae4-b81a-5b6b8fa4d794",
   sheetComp: "44eb0fee-07d0-409e-8092-5398aa3df009", note: "29a25e0e-3f32-4787-965e-3ecc917d6fef", pair: "53b34a81-ff0b-494e-b9bb-994ff4d73e85",
   first: "2818b279-904b-4cc3-884a-3073b8edfe16", next: "4e24372e-d633-4e6d-bee2-f9bf60198ef1",
@@ -2003,7 +2005,10 @@ function answersFromStatements(json) {
         cells[cid] = refs.has(cid) ? (cells[cid] ? cells[cid] + "\n" : "") + keyOfItem(r[3], rows) : r[3];
       }
     } else if (n.kind === "match") {
-      for (const r of stmtsUnder(t.attr)) { if (!whole.has(r[2])) continue; const m = at(mine, whole.get(r[2])); (m.links = m.links || []).push([r[2], r[3]]); }
+      const ext = matchWires(n).ext;
+      for (const r of stmtsUnder(t.attr)) {      // Added and Deleted are items in the store, "added" and "deleted" here
+        const a = r[2] === TID.linkAdded ? "added" : r[2], b = r[3] === TID.linkDeleted ? "deleted" : r[3], it = a === "added" ? b : a;
+        if (ext && !whole.has(it)) continue; const m = at(mine, whole.get(it) || "*"); (m.links = m.links || []).push([a, b]); }
     }
   }
   return out;
@@ -2527,7 +2532,7 @@ function answerTriples(ans, defs) {     // "attr|entity" -> {multi, vals: Map("t
         for (const [cid, raw] of Object.entries(a.cells || {})) { const c = cols.get(cid); if (!c || !t.columns[cid]) continue;
           if (c.type === "ref") for (const rk of refKeys(raw)) put(t.columns[cid], e, itemOfKey(rk, rows, defs), "uuid", true);
           else put(t.columns[cid], e, raw, "str", false); }
-      } else if (n.kind === "match") for (const [x, y] of a.links || []) put(t.attr, x, y, "uuid", true);
+      } else if (n.kind === "match") for (const [x, y] of a.links || []) put(t.attr, x === "added" ? TID.linkAdded : x, y === "deleted" ? TID.linkDeleted : y, "uuid", true);
     }
   }
   return out;
@@ -3013,7 +3018,8 @@ function wireType(e) {          // what one unit on this wire is
   const src = nodeById(e.from);
   if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return wireType(w); }
   if (src && src.kind === "manual") { const w = itemWire(src); if (w && w !== e) return wireType(w); }     // sorting items: its ports carry those items
-  if (src && src.kind === "match") { const m = matchSource(src); return tPart(m ? passType(m) : T_ITEM, tC((m && m.target) || "item"), m && m.id); }
+  if (src && src.kind === "match") { const m = matchSource(src); if (!m) { const w = matchWires(src); return w.cur ? wireType(thru(w.cur)) : T_ITEM; }
+    return tPart(passType(m), tC(m.target || "item"), m.id); }
   if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? wireType(w) : passType(src); }
   if (src && src.kind === "follow" && followMap(src)) return followType(src, wireType(followMap(src).w));
   if (src && src.kind === "follow") { const I = sets().inOf(src.id), k = followPick(src, I); return k ? attrTargetType(k, I.ids) : T_ITEM; }   // what the attribute points at
@@ -4380,13 +4386,31 @@ function bindSheet(el, n) {
 // item's answer on the current item linked to it until that item gets its own.
 GATE_NOTE.match = "Links an extraction's old results to its current items, paper by paper: drag from an old item's dot to the current item it became (one old item can become several, several can become one), or to Deleted; drag from Added to a current item that's new. Every item should be accounted for. Its items port carries the current items; a Manual board wired from it shows an old item's answer on the item it became.";
 const matchPick = {}; let matchArm = null;
-function matchWires(n) {
-  const ins = wires().filter(e => e.to === n.id && !isOrderWire(e) && (nodeById(e.from) || {}).kind === "extract" && nodeById(e.from).multi);
-  return { cur: ins.find(e => e.port === "answered") || null, old: ins.find(e => e.port === "old") || null };
+// Any two wires, too (step 6i): old (left input) and new (right input), items of the same kind, matched within each
+// whole they're parts of (through the type's ▹), or all together when they aren't parts. Its "items" port carries the
+// new side's items.
+function matchWires(n) {          // {cur, old, ext}: an extraction's each-answer and old-results ports, else the two inputs
+  const all = wires().filter(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from));
+  const ins = all.filter(e => nodeById(e.from).kind === "extract" && nodeById(e.from).multi && ["answered", "old"].includes(e.port));
+  if (ins.length) return { cur: ins.find(e => e.port === "answered") || null, old: ins.find(e => e.port === "old") || null, ext: true };
+  return { old: all.find(e => (e.slot || "a") === "a") || null, cur: all.find(e => e.slot === "b") || null, ext: false };
 }
-function matchSource(n) { const w = matchWires(n); return nodeById((w.cur || w.old || {}).from); }
+function matchSource(n) { const w = matchWires(n); return w.ext ? nodeById((w.cur || w.old || {}).from) : null; }   // the extraction it reads
+const matchKey = (O, id) => biggerOf(O.type, id) || "*";       // the group an item is matched in: its whole, else all together
+function matchGroups(n) {         // [{key, tag, title}]: the wholes whose items it matches
+  const w = matchWires(n);
+  if (w.ext) { const src = matchSource(n), I = sets().inOf(src.id), byId = new Map((PAPERS || []).map(p => [p.id, p]));   // each item the extraction was asked about
+    return [...I.ids].sort(itemOrder(I.type)).map(id => ({ key: id, tag: itemTag(id, I.type), title: (byId.get(id) || {}).title || itemTitle(id, I.type) })); }
+  const keys = new Set(); let T = null;
+  for (const e of [w.old, w.cur]) if (e) { const O = sets().out(thru(e)); T = T || O.type; O.ids.forEach(id => keys.add(matchKey(O, id))); }
+  return [...keys].sort((a, b) => (a === "*") - (b === "*") || itemOrder(null)(a, b)).map(k => k === "*" ? { key: k, tag: "all", title: "everything that comes in" } : { key: k, tag: itemTag(k, null), title: itemTitle(k) || "" });
+}
 function matchItems(n, pid) {     // {cur, old}: the paper's current items and old items (each with the call it came from)
-  const w = matchWires(n), res = resOf(pid);
+  const w = matchWires(n);
+  if (!w.ext) { const side = e => { if (!e) return []; const O = sets().out(thru(e));
+      return [...O.ids].filter(id => matchKey(O, id) === pid).sort(itemOrder(O.type)).map(id => ({ id, theName: itemTag(id, O.type), text: itemTitle(id, O.type) })); };
+    return { cur: side(w.cur), old: side(w.old) }; }
+  const res = resOf(pid);
   const curSrc = (w.cur || w.old || {}).from, oldSrc = (w.old || w.cur || {}).from;
   const cur = curSrc ? ((res[curSrc] || {}).items || []).filter(it => it.id) : [];
   const old = oldSrc ? ((res[oldSrc] || {}).old || []).flatMap(o => (o.items || []).filter(it => it.id).map(it => ({ ...it, call: o.call }))) : [];
@@ -4417,13 +4441,13 @@ function matchHtml(n) {
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>`;
-  if (!src) return h + `<div class="mxnote">Wire in a multi-answer extraction's current items (its each-answer port) and its old results.</div><div class="bd"></div><div class="ports">${matchPorts(n)}</div>`;
-  const I = sets().inOf(src.id), byId = new Map((PAPERS || []).map(p => [p.id, p]));      // each item the extraction was asked about
-  const list = [...I.ids].sort(itemOrder(I.type)).map(id => ({ p: byId.get(id) || { id, title: itemTitle(id, I.type) }, tag: itemTag(id, I.type), its: matchItems(n, id) })).filter(x => x.its.cur.length || x.its.old.length);
+  if (!src && !(w.old && w.cur)) return h + `<div class="mxnote">Wire in a multi-answer extraction's current items (its each-answer port) and its old results; or any two sets of items: the old into the left input, the new into the right.</div><div class="bd"></div><div class="ports">${matchPorts(n)}</div>`;
+  const I = src ? sets().inOf(src.id) : sets().out(thru(w.cur)), code = e => (nodeById(e.from) || {}).code || "?";
+  const list = matchGroups(n).map(g => ({ p: { id: g.key, title: g.title }, tag: g.tag, its: matchItems(n, g.key) })).filter(x => x.its.cur.length || x.its.old.length);
   const withOld = list.filter(x => x.its.old.length), left = x => matchLeft(n, x.p.id, x.its);
   let pick = list.find(x => x.p.id === matchPick[n.id]) || withOld.find(x => left(x)) || withOld[0] || list[0];
   const todo = withOld.filter(x => left(x)).length;
-  h += `<div class="mxnote">${esc(src.code || "")}'s old results (left) and current items (right). Drag between dots: an old item to what it became, or to Deleted; Added to a current item that's new. ${withOld.length ? `${todo ? `${todo} of ${withOld.length} ${esc(grainName(lastGrain(I.type), withOld.length))} with old results` : `All ${withOld.length} ${esc(grainName(lastGrain(I.type), withOld.length))} with old results`} ${todo ? "still have items to account for" : "are accounted for"}.` : "Nothing has old results yet: they appear when the extraction is run again with new text."}${!w.cur || !w.old ? ` (Only ${w.cur ? "the current items are" : "the old results are"} wired in; the other side comes from the same node.)` : ""}</div>`;
+  h += `<div class="mxnote">${src ? `${esc(src.code || "")}'s old results (left) and current items (right)` : `${esc(code(w.old))}'s items (old, left) and ${esc(code(w.cur))}'s (new, right)`}. Drag between dots: an old item to what it became, or to Deleted; Added to a current item that's new. ${withOld.length ? `${todo ? `${todo} of ${withOld.length} ${esc(grainName(lastGrain(I.type), withOld.length))} with old results` : `All ${withOld.length} ${esc(grainName(lastGrain(I.type), withOld.length))} with old results`} ${todo ? "still have items to account for" : "are accounted for"}.` : "Nothing has old results yet: they appear when the extraction is run again with new text."}${!w.cur || !w.old ? ` (Only ${w.cur ? "the current items are" : "the old results are"} wired in; the other side comes from the same node.)` : ""}</div>`;
   if (!pick) return h + `<div class="bd"><div class="mxempty">Nothing has items yet.</div></div><div class="ports">${matchPorts(n)}</div>`;
   matchPick[n.id] = pick.p.id;
   const opts = list.map(x => { const l = left(x); return `<option value="${x.p.id}"${x === pick ? " selected" : ""}>${esc(x.tag)} · ${x.its.old.length} old, ${x.its.cur.length} current${x.its.old.length || l ? (l ? ` · ${l} to account for` : " · ✓") : ""} · ${esc(x.p.title.slice(0, 60))}</option>`; }).join("");

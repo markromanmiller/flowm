@@ -218,8 +218,8 @@ def plan_project(name, store, vocab, rows, groups=None):
                     else:
                         st.append((attr, ent, raw, "str")); bump("cells")
             elif n["kind"] == "match":
-                for x, y in a.get("links") or []:
-                    st.append((t["attr"], x, y, "uuid")); bump("match links")
+                for x, y in a.get("links") or []:                     # Added and Deleted are items (flowm/vocab.py)
+                    st.append((t["attr"], vocab.LINK_ADDED if x == "added" else x, vocab.LINK_DELETED if y == "deleted" else y, "uuid")); bump("match links")
             if st:
                 answers.append((a.get("at"), note_for(n, a, "Entered" if n["kind"] == "sheet" else "Answered"), st))
     return defs, answers, terms, count
@@ -258,7 +258,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -280,6 +280,8 @@ def main():
         return name_calls(a, store, vocab)
     if a.cmd == "run-log":
         return run_log(a, store)
+    if a.cmd == "link-ends":
+        return link_ends(a, store, vocab)
     if a.write:
         out, said = vocab.plan()
         if out:
@@ -316,6 +318,28 @@ def main():
                 if isinstance(n.get("link"), dict) and isinstance(n["link"].get("base"), dict):
                     n["link"]["base"]["terms"] = terms[n["id"]]     # agreed with its copies: they have the same terms
         tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(raw, indent=1)); os.replace(tmp, f)
+
+
+def link_ends(a, store, vocab):
+    """Links migrated before Added and Deleted were items said `<attr> of <item> is deleted` (and `of added`), not
+    UUIDs: write each again with the item (flowm/vocab.py), the old statement replaced."""
+    import uuid as U
+    vw, _ = vocab.plan()
+    if vw and a.write:
+        store.write(vocab.SET, vw, "FlowM's vocabulary for the generic refactor (flowm/vocab.py).")
+    rows = store.current()
+    for p in (x["name"] for x in store.projects()):
+        fl = (doc(Path(store.config.PROJECTS) / p, "flows/flow") or {})
+        attrs = {(n.get("terms") or {}).get("attr") for n in fl.get("nodes", []) if n["kind"] == "match"} - {None}
+        st = []
+        for r in rows:
+            if r["attribute"] in attrs and (r["value"] == "deleted" or r["entity"] == "added"):
+                h = str(U.uuid4())
+                st += [(h, r["attribute"], vocab.LINK_ADDED if r["entity"] == "added" else r["entity"],
+                        vocab.LINK_DELETED if r["value"] == "deleted" else r["value"], "uuid"), (store.REPLACEMENT, r["handle"], h, "uuid")]
+        print(f"{p}: {len(st) // 2} links to rewrite" + ("" if a.write or not st else " (nothing written; --write to write)"))
+        if st and a.write:
+            store.write(f"{p}.csv", st, "FlowM: Link ends as items (tools/migrate.py link-ends).")
 
 
 def run_log(a, store):
@@ -688,7 +712,8 @@ def check(a, store, vocab):
                             want.append(("c", key, cid, [raw])); got.append(("c", key, cid, sorted(v.strip() for v in vs)))
                 elif n["kind"] == "match":
                     want.append(("m", sorted(map(tuple, x.get("links") or []))))
-                    got.append(("m", sorted({(e, v) for e, _ in x.get("links") or [] for v in by.get((t["attr"], e), [])})))
+                    ends = lambda e: vocab.LINK_ADDED if e == "added" else e
+                    got.append(("m", sorted({(e, "deleted" if v == vocab.LINK_DELETED else v) for e, _ in x.get("links") or [] for v in by.get((t["attr"], ends(e)), [])})))
                 for w, g in zip(want, got):
                     if w == g:
                         same += 1
