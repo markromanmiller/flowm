@@ -368,6 +368,10 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   to it narrows the source that has it (a source without it sends everything). Pairs pairs whatever reaches it, in
   item order; Fill's `{first.title}` is any item's name (a paper's title as before, so texts and digests are the same).
   The Dendrogram's selected leaf is found by item. Snapshot: same.
+- **Stage 5g: readers over items, not the paper list.** Calculate (Rank) lists what the questions it reads were asked
+  about (it listed every paper; same lists today), the And/Or table counts what reaches the nodes wired in (it counted
+  every paper), and Manual's answered list is what reaches it plus the items it has answers about (not every paper).
+  Counts and tags say what the items are ("13 Research Papers", O1→E1), not "papers". Snapshot: wording only.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:

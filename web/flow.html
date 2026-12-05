@@ -750,7 +750,7 @@ GATE_NOTE.fill = "Fills in the template for each pair wired in: {first.title}, {
 function pairLabel(it) { return it.first ? `${itemTag(it.first, null)} → ${itemTag(it.next, null)}` : String(it.text || "pair"); }
 function pairsBody(n) {
   const P = pairsOf(n), k = [...P.values()].reduce((t, xs) => t + xs.length, 0), pick = focusItem && P.get(focusItem);
-  return `<div class="pr"><span class="muted">${k ? `${k} ${grainName("pair", k)} from ${nPapers(P.size)}` : "No pairs: fewer than two papers reach it"}</span>${pick ? `<pre>${esc(pick.map(it => pairLabel(it) + "  " + it.text).join("\n"))}</pre>` : ""}</div>`;
+  return `<div class="pr"><span class="muted">${k ? `${k} ${grainName("pair", k)} from ${P.size} ${grainName(lastGrain(sets().inOf(n.id).type), P.size)}` : "No pairs: fewer than two items reach it"}</span>${pick ? `<pre>${esc(pick.map(it => pairLabel(it) + "  " + it.text).join("\n"))}</pre>` : ""}</div>`;
 }
 function fillBody(n) {
   const ro = canWrite ? "" : " disabled", pr = fillPairs(n), F = [...fillOf(n).values()], it = (focusItem && F.find(x => x.first === focusItem)) || F[0];
@@ -881,21 +881,22 @@ function rankItems(n) {     // per item (e.g. per pair) when a wired question is
   return rows.map(r => ({ ...r, ...calcScore(n, r.key, r.by) }));
 }
 function rankBody(n) {
-  const ro = canWrite ? "" : " disabled", papers = (PAPERS || []);
-  const num = pid => papers.findIndex(p => p.id === pid) + 1, f2 = v => v == null ? "?" : v.toFixed(2), lim = parseInt(n.limit) > 0 ? parseInt(n.limit) : 0;
-  const items = rankItems(n), byScore = (a, b) => (b.score ?? -1) - (a.score ?? -1);
-  const rows = items ? items.sort(byScore) : papers.map(p => ({ p, ...rankScore(n, p.id) })).filter(r => !(n.hideHave && r.p.fullText)).sort(byScore);
+  const ro = canWrite ? "" : " disabled", f2 = v => v == null ? "?" : v.toFixed(2), lim = parseInt(n.limit) > 0 ? parseInt(n.limit) : 0;
+  const I = setUnion(wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => sets().inOf(e.from)));   // what the questions it reads were asked about
+  const items = rankItems(n), byScore = (a, b) => (b.score ?? -1) - (a.score ?? -1), byId = new Map((PAPERS || []).map(p => [p.id, p]));
+  const rows = items ? items.sort(byScore) : [...I.ids].sort(itemOrder(I.type)).map(id => ({ p: byId.get(id) || { id, title: itemTitle(id, I.type) }, ...rankScore(n, id) }))   // what reaches it
+    .filter(r => !(n.hideHave && r.p.fullText)).sort(byScore);
   const asked = rows.filter(r => r.score != null).length, shown = lim ? rows.slice(0, lim) : rows, ca = calcAst(n);
   const err = ca.error || (rows.find(r => r.error) || {}).error;
-  const title = id => esc((papers.find(p => p.id === id) || {}).title || "?");
-  const line = r => items ? (r.it.first ? `<b>${esc(pairLabel(r.it))}</b> ${title(r.it.first)} <span class="muted">→</span> ${title(r.it.next)}` : `<b>P${num(r.pid)}</b> ${esc(r.it.text || "item")}`)
-    : `<b>P${num(r.p.id)}</b> ${esc(r.p.title)}${r.p.fullText ? ` <span class="rk-b">full text on file</span>` : ""}${r.p.pdf ? " " + pdfLink(r.p) : ""}`;
+  const title = id => esc(itemTitle(id) || "?");
+  const line = r => items ? (r.it.first ? `<b>${esc(pairLabel(r.it))}</b> ${title(r.it.first)} <span class="muted">→</span> ${title(r.it.next)}` : `<b>${esc(itemTag(r.key, I.type))}</b> ${esc(r.it.text || "item")}`)
+    : `<b>${esc(itemTag(r.p.id, I.type))}</b> ${esc(r.p.title)}${r.p.fullText ? ` <span class="rk-b">full text on file</span>` : ""}${r.p.pdf ? " " + pdfLink(r.p) : ""}`;
   const isrc = items && wires().map(e => e.to === n.id && nodeById(e.from) && itemSource(nodeById(e.from))).find(Boolean), unit = items ? grainName((isrc && isrc.target) || "item", rows.length) : null;
   return `<div class="rk"><div class="rk-top">${items ? "" : `<label><input type="checkbox" data-rkhave${n.hideHave ? " checked" : ""}${ro}> Hide papers with full text on file</label>`}
       <label class="calc-f">Formula <input type="text" data-calcf value="${esc(n.formula || "")}" placeholder="${esc(calcDefault(n) || "e.g. N3 * (N5.synchronous + N5.both)")}" spellcheck="false" autocomplete="off"${ro}></label>
       <label>Top <input type="number" min="0" step="1" data-rklimit value="${lim || ""}" placeholder="all" style="width:64px"${ro}></label><span class="sp"></span>
       <button class="run" data-act="runRank"${ro} title="Ask the wired questions (and what they wait on) for every paper; answers already stored are reused">${runLabel(n, "▶ Run")}</button></div>
-    ${err ? `<div class="calc-err" role="alert">${esc(err)}</div>` : ""}<div class="muted rk-n">${asked} of ${items ? rows.length + " " + unit : nPapers(rows.length)} scored${lim && rows.length > lim ? `; showing the top ${lim}` : ""}${!items && asked < rows.length ? "; ▶ Run to ask the rest" : ""}</div>
+    ${err ? `<div class="calc-err" role="alert">${esc(err)}</div>` : ""}<div class="muted rk-n">${asked} of ${items ? rows.length + " " + unit : rows.length + " " + esc(grainName(lastGrain(I.type), rows.length))} scored${lim && rows.length > lim ? `; showing the top ${lim}` : ""}${!items && asked < rows.length ? "; ▶ Run to ask the rest" : ""}</div>
     <ol class="rk-l">${shown.map((r, i) => `<li class="${!items && r.p.fullText ? "have" : ""}${r.score == null ? " un" : ""}"><span class="rk-i">${r.score == null ? "–" : i + 1}</span><span class="rk-s">${r.score == null ? "–" : r.score.toFixed(2)}</span>
       <span class="rk-t">${line(r)}
       <span class="rk-f">${r.parts.map(x => `${esc(x.code)}${x.ports.length ? " " + esc(x.ports.join("+")) : ""} ${f2(x.v)}`).join(" · ")}</span></span></li>`).join("")}</ol></div>`;
@@ -1214,7 +1215,6 @@ function setBody(n) {             // minus / both / either over whatever comes i
   const ro = canWrite ? "" : " disabled", op = n.op || "minus", S = sets(), ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e));
   const A = setUnion(ins.filter(e => slotOf(e) === "a").map(S.out)), B = setUnion(ins.filter(e => slotOf(e) === "b").map(S.out)), O = S.inOf(n.id);
   const last = lastGrain(setType(n)), word = k => grainName(last, k);
-  const papers = (PAPERS || []), title = pid => (papers.find(p => p.id === pid) || {}).title || pid;
   const name = id => itemTitle(id, O.type);
   return `<div class="lim"><div class="lim-row"><select data-xk="op"${ro}>${[["minus", "from, minus take away"], ["both", "in both A and B"], ["either", "in A or B (or both)"]].map(([k, l]) => `<option value="${k}"${k === op ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="muted">${op === "minus" ? "from" : "A"}: ${A.ids.size} ${word(A.ids.size)} · ${op === "minus" ? "take away" : "B"}: ${B.ids.size} ${word(B.ids.size)}</div>
@@ -1459,7 +1459,7 @@ function plotBody(n) {
     g += `<g><title>${esc(`${q.p.tag} ${q.p.title}\n${xv.name}: ${q.x}\n${yv.name}: ${q.y}${cv ? `\n${cv.name}: ${q.c}` : ""}`)}</title><circle cx="${q.X.toFixed(1)}" cy="${q.Y.toFixed(1)}" r="${q.p.id === focusItem ? 6 : 4}" fill="${col(q.c)}" fill-opacity="0.85" stroke="var(--panel)" stroke-width="1"/>${lab ? `<text x="${(q.X + (q.X > L + pw * 0.8 ? -6 : 6)).toFixed(1)}" y="${(q.Y - 5).toFixed(1)}" font-size="9"${q.X > L + pw * 0.8 ? ' text-anchor="end"' : ""}>${esc(lab)}</text>` : ""}</g>`; });
   h += `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(yv.name)} against ${esc(xv.name)}">${g}</svg>`;
   if (cv) h += `<div class="pl-leg">${cats.map(c => `<span><i style="background:${col(c)}"></i>${esc(c)}</span>`).join("")}</div>`;
-  return h + `<div class="muted">${nPapers(rows.length)} with both values</div></div>`;
+  return h + `<div class="muted">${rows.length} ${esc(grainName(lastGrain(PI.type), rows.length))} with both values</div></div>`;
 }
 GATE_NOTE.map = "Turns each value coming in into another. An arrow arriving from port X leaves on the port X maps to; a value with no row stops here. No call.";
 GATE_NOTE.mapFirst = "Rows are tried top to bottom; the first whose wire fires decides the one value this paper leaves with. Otherwise catches papers that arrived on some wire but matched no row (wire in e.g. the Papers node so every paper counts). No call.";
@@ -3068,7 +3068,7 @@ function viewerHtml(e, src) {     // what the wire carries: each unit, with the 
   if (focusItem) { const v = edgeValue(e, src, focusItem); return cap + `<div class="vh${v.ok ? "" : " muted"}">${esc(v.head)}</div>${li(v.lines)}`; }
   const W = sets().out(thru(e)), us = [...W.ids].sort(itemOrder(W.type)), fin = grain[grain.length - 1];
   const wholes = new Set(us.map(id => biggerOf(W.type, id)).filter(Boolean));
-  const head = `${us.length} ${grainName(fin, us.length)}${wholes.size ? `; ${nPapers(wholes.size)}` : ""}`;
+  const wt = (partTypes(W.type)[0] || {}).part, head = `${us.length} ${grainName(fin, us.length)}${wholes.size ? `; ${wholes.size} ${grainName(lastGrain(wt && wt[0]), wholes.size)}` : ""}`;
   return cap + `<div class="vh">${esc(head)}</div><ul class="per">${us.map(id => { const v = edgeValue(e, src, id);
     return `<li class="${v.ok ? "" : "muted"}"><b>${esc(itemTag(id, W.type))}</b> ${esc(src.kind === "source" ? itemTitle(id, W.type) : v.head)}${v.ok && v.lines.length && src.kind !== "source" ? ": " + esc(v.lines.join(" · ").slice(0, 200)) : ""}</li>`; }).join("")}</ul>`;
 }
@@ -3279,12 +3279,13 @@ function wireState(e, pid) {     // fires / doesn't / not run yet / stopped earl
 }
 const WS_ORDER = ["fires", "passes", "doesn't", "stops", "not run yet", "stopped earlier"];
 function andTable(n) {
-  const ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)), papers = (PAPERS || []);
-  if (!ins.length || !papers.length) return "";
+  const ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)), S = sets();
+  const U = setUnion(ins.map(e => S.inOf(e.from))), ids = [...U.ids].sort(itemOrder(U.type));    // what reaches the nodes wired in
+  if (!ins.length || !ids.length) return "";
   const lab = e => { const s = nodeById(e.from); return `${nodeName(s)}${GATE(s.kind) ? "" : ` → <i>${esc(e.port)}</i>`}`; };
-  const st = papers.map(p => ({ p, i: papers.indexOf(p) + 1, k: ins.map(e => wireState(e, p.id)) }));
+  const st = ids.map(id => ({ id, tag: itemTag(id, U.type), title: itemTitle(id, U.type), k: ins.map(e => wireState(e, id)) })), word = grainName(lastGrain(U.type), 2);
   const vals = ins.map((_, j) => WS_ORDER.filter(v => st.some(x => x.k[j] === v)));
-  const cell = (key, list, inn) => `<button class="acell${inn ? " in" : ""}${andOpen[n.id] === key ? " on" : ""}" data-acell="${esc(key)}" title="${esc(list.map(x => "P" + x.i).join(" "))}">${list.length}${inn ? " in" : ""}</button>`;
+  const cell = (key, list, inn) => `<button class="acell${inn ? " in" : ""}${andOpen[n.id] === key ? " on" : ""}" data-acell="${esc(key)}" title="${esc(list.map(x => x.tag).join(" "))}">${list.length}${inn ? " in" : ""}</button>`;
   const isIn = ks => ks.every(v => v === "fires" || v === "passes");
   let h;
   if (ins.length === 2) {
@@ -3292,11 +3293,11 @@ function andTable(n) {
       vals[0].map(a => `<tr><th>${esc(a)}</th>${vals[1].map(b => { const l = st.filter(x => x.k[0] === a && x.k[1] === b); return `<td>${l.length ? cell(a + "|" + b, l, isIn([a, b])) : ""}</td>`; }).join("")}</tr>`).join("") + `</table>`;
   } else {
     const combos = {}; st.forEach(x => (combos[x.k.join("|")] = combos[x.k.join("|")] || []).push(x));
-    h = `<table class="atab"><tr>${ins.map(e => `<th>${lab(e)}</th>`).join("")}<th>papers</th></tr>` +
+    h = `<table class="atab"><tr>${ins.map(e => `<th>${lab(e)}</th>`).join("")}<th>${esc(word)}</th></tr>` +
       Object.entries(combos).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => `<tr>${k.split("|").map(v => `<td>${esc(v)}</td>`).join("")}<td>${cell(k, l, isIn(k.split("|")))}</td></tr>`).join("") + `</table>`;
   }
   const open = andOpen[n.id] && st.filter(x => x.k.join("|") === andOpen[n.id]);
-  return `<div class="aand">${h}${open ? `<div class="alist">${open.length ? open.map(x => `<div><b>P${x.i}</b> ${esc(x.p.title)}</div>`).join("") : "No papers."}</div>` : `<div class="muted">Tap a count to list its papers.</div>`}</div>`;
+  return `<div class="aand">${h}${open ? `<div class="alist">${open.length ? open.map(x => `<div><b>${esc(x.tag)}</b> ${esc(x.title)}</div>`).join("") : "None."}</div>` : `<div class="muted">Tap a count to list them.</div>`}</div>`;
 }
 const nodeName = s => `<b>${esc(s.code || "")}</b> ${esc(s.title || (s.question || "").slice(0, 80) || KINDS[s.kind] || "")}`;
 // ---------------- Cluster node: every paper sorted into cells by the answers of the nodes wired in ----------------
@@ -3517,7 +3518,8 @@ function manualQueue(n) {        // papers that reach this Manual node: waiting 
   const waiting = here.filter(p => pending(p));
   if (k) { waiting.forEach(p => sc[p.id] = rankScore(k, p.id).score); waiting.sort((a, b) => (sc[b.id] ?? -1) - (sc[a.id] ?? -1)); }   // stable: unscored keep paper order
   return { node: n.id, waiting, rankedBy: k, score: sc,
-           answered: [...here, ...papers.filter(p => !I.ids.has(p.id) && (n.kind !== "fulltext" || mine[p.id]))].filter(p => !pending(p)) };
+           answered: [...here, ...(n.kind === "fulltext" ? papers.filter(p => !I.ids.has(p.id) && mine[p.id])   // your answers about items that don't reach it now
+             : [...((AN.get(n.id) || new Map()).keys())].filter(id => !I.ids.has(id) && knownIds().has(id)).map(id => byId.get(id) || { id, title: itemTitle(id) }))].filter(p => !pending(p)) };
 }
 function whyHtml(n, pid) {        // what came in on each wire, so you can see why this paper is here
   return wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => {
@@ -4989,7 +4991,7 @@ function openLink(id) {
   else if (ls.s === "loading") b = `<p class="muted">Loading the other projects…</p>`;
   else if (ls.s === "ok") {
     const mine = settingsOf(n), base = settingsOf(n.link.base);
-    const pn = pid => { const i = PAPERS.findIndex(p => p.id === pid); return "P" + (i + 1) + " " + (PAPERS[i].title || "").slice(0, 60); };
+    const pn = id => itemTag(id, null) + " " + String(itemTitle(id) || "").slice(0, 60);
     b += ls.peers.map((x, i) => {
       const th = settingsOf(x.t), code = x.t.code || x.t.id, both = x.set === "both", kept = !x.dot && (x.set === "theirs" || both);
       let h = `<div class="lpeer"><p><b>${esc(code)}</b> in <b>${esc(x.p)}</b>: ${x.set === "same" ? "same settings" : x.set === "theirs" ? (kept ? "changed there (you kept yours)" : "changed there") : x.set === "mine" ? "you changed this copy; it sees a dot" : x.set === "behind" ? "has an older version (it hasn't taken the latest change yet)" : (kept ? "changed in both (you kept yours)" : "changed here and there")}.</p>`;
