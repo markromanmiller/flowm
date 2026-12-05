@@ -333,6 +333,34 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   - Stage 5: runs/latest goes (paper list from statements plus `/api/papers` for PDF/full-text flags; Embed keyed by
     item, similarities computed when asked for from the vector cache, no stored similarity doc; run log); ismar E1 wired from Papers through
     `flows/additions`, on the copy, live with Mark's OK. Board and Link editing buffers keyed by item.
+  - **Papers and rows still special (audit, 2026-12-04).** Everything below goes; papers stay special only in the
+    papers library (Full text, OpenAlex data, Citations, Search, Citation list, PDF upload and matching, arXiv).
+    - Types: a wire's components from the items' aComponent statements (the graph rule only for items with none yet);
+      no hardcoded paper type (`T_PAPER`, 11 places); no row type (`{c: "row", sheet, sid}`) or `rows` flag on sets.
+    - Papers as the universe and the order: the Papers node's items come from `run.papers` (runs/latest), not from
+      inclusion statements; P-numbers from that list (`paperNum`); `knownIds` adds "the project's papers"; Attribute
+      caches reset when the paper list changes (`papersFresh`). Tags per component, not three hardcoded cases.
+    - The selection is a paper (`focusPaper`, about 20 functions: previews, viewers, boards, Plot, Dendrogram, Embed,
+      the run panel): it becomes a selected item.
+    - Answers bundled per paper (`resOf(pid)`, 10 readers: StringFormat text, Sheets, And's table, …): read by item.
+    - Ask inputs: "title + abstract" and "full text" are built-in input kinds read off a paper (`askTexts` returns
+      nothing for a non-paper; asks carry `paper:` beside `entity`). They become ResearchPaper's virtual mappings,
+      picked like any other (node table, papers library defaults); the executor drops `paper` (text by entity).
+    - Pairs pair only papers (`pairsOf` filters by `paperNum`); Fill reads {first.title} off papers. Join (one kind,
+      pairs virtual) replaces Pairs and the rows-only `rjoin`.
+    - Rows: known from the Sheet node in the flow (`n.rows`), with `sheet:key` ids until minted; reference cells hold
+      row keys, not item ids; R-numbers. Rows become items of the Sheet's component, minted when made; the Sheet is
+      their editor. Items by component and Single item stop posing as Sheet rows (`isItemSrc` → `sheet: true`).
+    - Node logic split by rows vs papers: Filter's two bodies (`filterRowsBody`, `filterPapersBody`,
+      `filterRowWire`), Follow's column mode on Sheet row objects, Set's grains, Sheet fed items vs own rows
+      (`sheetRows`, `rowFeed`, `refRows`), an Ask over rows (`itemAskText`).
+    - Embed by paper (`embedPapers`, units by first paper); Link (`match*`) tied to one extraction's old results per
+      paper; the run panel, `answerDiffs`, `openLink` and linked nodes' answer comparison (`answers.project(...,
+      papers=)`) per paper; counts worded "papers" (`grainName("paper")`, `nPapers`).
+    - Python: `execute.py` asks carry `paper` (text, grouping, runs/latest "ran" stamps); its `pairs` and `fill`
+      derives are dead code (pairs virtual, Fill computed on the page); `runs/latest` results and `manual/answers`
+      keyed by paper; `/api/attrs`, `/api/attr` (old, by paper or runs/latest items); `calls.pair_ids` still writes
+      pairs up front where it's called.
   - At deploy: `tools/migrate.py name-calls`, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up).
 
 ## Why this order
