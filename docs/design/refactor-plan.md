@@ -391,6 +391,14 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   the text each round. An Attribute over parts gives its values alone. `itemState()` is gone (migrate.py keeps its
   copy for the old digests). Only N16 in three-body and triads read the old text (inactive; one shared call, 37
   answers): turned on again, it asks them again, about $0.0005. Snapshot: card notes only; planned calls 0/2/9/0.
+- **Stage 5k: one Join.** Pairs and Join are one kind (`rjoin`, "Join"): **every pair** or **pairs that agree on**
+  picked attributes, never an item with itself unless asked; with nothing on the right, the left is paired with itself.
+  A Pairs node in an older flow becomes a Join with every pair when the page loads it (`pairsAsJoin`, also for linked
+  copies' agreed versions and the other projects' copies), and the next save stores it: no migration (only ismar's D1).
+  A new Join starts with every pair. A StringFormat (Fill) reads any Join. Pair ids are `pairIdOf` either way, so
+  stored answers stay. Checked: same ids on every wire (D1 272 pairs, F1 272 texts, JN1 4); a headless round trip
+  on a copy of ismar (self-pairs 289, back to 272; saved as `rjoin`); planned calls 0/2/9/0. PEERS no longer carries
+  a papers set.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
@@ -408,8 +416,6 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
       text by entity, no `paper` on asks, no pairs/fill derives (5c); `/api/attrs` and `/api/attr` gone (5c);
       `calls.pair_ids` only mints a pair when an answer about it is written (already so).
     - Open, for Mark:
-      - One Join kind for Pairs and Join: Pairs would be Join of a set with itself, every pair (no attribute to agree
-        on). Needs a kind rename in stored flows (a live migration through flows/additions) and a UI choice.
       - The FlowMPair term's description in the store says "two different papers"; correcting it is a new statement.
       - Tag letters (P, N, O, E, K…) are my choice: see 5e step 3.
   - At deploy: `tools/migrate.py name-calls`, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up).
