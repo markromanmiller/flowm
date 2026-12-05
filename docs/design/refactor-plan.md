@@ -486,6 +486,18 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   - At deploy: `python3 -m flowm.vocab --write` (the vocabulary, with 5l's intentions), `tools/migrate.py name-calls`
     and `run-log`, ismar E1 wired from Papers, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up). Then `tools/migrate.py link-ends --write` (it writes the vocabulary first).
 
+## After step 7 (not done yet)
+
+- Data names that still say papers, shared with the server and agents: `runs/request` / `runs/status` `papers`, the
+  Papers node's `papers` port key, the runner's `paper` progress field. Renaming needs the server to accept both.
+- The board and Link editing buffers are keyed by the bigger item for parts; key them by the part itself.
+- A Manual board's new options aren't added to an existing attribute it was switched to (6g).
+- `tools/migrate.py check` expects a nested board where human-duplex's is flat (82 "different", values the same).
+- Link's grouping by whole (6i) is exercised only with items that aren't parts ("all").
+- Mark, on the testing server: the Route point is much smaller than expected (not refactor work).
+- Then (as planned): `docs/data.md` and AGENTS.md read through once more, linked nodes checked, the deploy list run on
+  the live data, and the branch merged to master, each with Mark's OK.
+
 ## Why this order
 
 - Steps 1 and 2 change the logic without touching data, and the snapshot can check them exactly (same data in, same
