@@ -1183,6 +1183,12 @@ function filterVals(e, pid, fires) {   // the values one paper sends down a wire
   if (src.kind === "sheet") return clean(sheetOut(src, res[src.id], e.port).split("\n"));
   const v = edgeValue(e, src, pid); return v.ok ? clean([v.head]) : [];
 }
+function itemVals(e, id, u) {     // one item's own value(s) on a wire: an extraction's answer text, the attribute picked for it, else its value
+  const src = nodeById(e.from), it = u.item || {}, clean = xs => xs.map(x => String(x == null ? "" : x).trim()).filter(Boolean);
+  if (src.kind === "attr" && attrItemWire(src)) return clean(attrValsOf(src, id) || []);
+  if (src.kind === "extract") return clean([it.text]);
+  const v = edgeValue(e, src, id); return v.ok ? clean([v.head]) : [];
+}
 function filterTest(n, vals) {
   const op = n.op || "one", arg = String(n.arg || "").trim().toLowerCase(), lo = vals.map(v => v.toLowerCase()), picks = (n.picks || []).map(x => String(x).toLowerCase());
   const num = v => LIM_NUM.test(v) ? +v : null, a = num(arg);
@@ -1226,18 +1232,19 @@ function filterPapersBody(n) {
   let h = `<div class="lim"><div class="lim-row"><label>Value <select data-fk="on"${ro}>${vws.map(e => `<option value="${esc(wireKey(e))}"${ve === e ? " selected" : ""}>${esc(label(e))}</option>`).join("") || `<option value="">(wire a value in)</option>`}</select></label>
     <select data-fk="op"${ro}>${FILTER_OPS.map(([k, l]) => `<option value="${k}"${k === op ? " selected" : ""}>${l}</option>`).join("")}</select>
     ${["eq", "ne", "has", "gt", "ge", "lt", "le"].includes(op) ? `<input type="text" data-fk="arg" value="${esc(n.arg || "")}" placeholder="${["gt", "ge", "lt", "le"].includes(op) ? "a number" : "text"}"${ro}>` : ""}</div>`;
-  const here = papers.filter(p => reachedFor(p.id).has(n.id)), seen = {};
+  const S = sets(), here = [...S.inOf(n.id).units].filter(([, u]) => !u.row), seen = {};
   let pass = 0;
-  for (const p of here) { const vs = ve ? filterVals(ve, p.id) : []; if (filterTest(n, vs)) pass++; new Set(vs).forEach(v => { seen[v] = (seen[v] || 0) + 1; }); }
+  for (const [id, u] of here) { const vs = S.filterValsAt(n, id, u); if (filterTest(n, vs)) pass++; new Set(vs).forEach(v => { seen[v] = (seen[v] || 0) + 1; }); }
   if (op === "one" || op === "none") {
     const picks = n.picks || [], keys = Object.keys(seen).sort((a, b) => seen[b] - seen[a] || a.localeCompare(b));
     picks.filter(x => !keys.includes(x)).forEach(x => keys.push(x));
-    h += `<div class="flt-picks">${keys.slice(0, 80).map(v => `<label title="${esc(v)}"><input type="checkbox" data-fpick="${esc(v)}"${picks.includes(v) ? " checked" : ""}${ro}> ${esc(v.slice(0, 60))} <span class="muted" title="papers with this value">(${seen[v] || 0})</span></label>`).join("") || `<span class="muted">No values have come in yet.</span>`}${keys.length > 80 ? `<span class="muted">…and ${keys.length - 80} more values</span>` : ""}</div>`;
+    h += `<div class="flt-picks">${keys.slice(0, 80).map(v => `<label title="${esc(v)}"><input type="checkbox" data-fpick="${esc(v)}"${picks.includes(v) ? " checked" : ""}${ro}> ${esc(v.slice(0, 60))} <span class="muted" title="how many have this value">(${seen[v] || 0})</span></label>`).join("") || `<span class="muted">No values have come in yet.</span>`}${keys.length > 80 ? `<span class="muted">…and ${keys.length - 80} more values</span>` : ""}</div>`;
   }
-  h += `<div><b>${pass} of ${nPapers(here.length)} pass</b>${here.length - pass ? ` · ${here.length - pass} fail` : ""}</div>`;
+  const grain = here.some(([id, u]) => u.pid && u.pid !== id) ? grainName(edgeGrain(ve || all[0]).slice(-1)[0], here.length) : nPapers(here.length).replace(/^\d+ /, "");
+  h += `<div><b>${pass} of ${here.length} ${grain} pass</b>${here.length - pass ? ` · ${here.length - pass} fail` : ""}</div>`;
   return h + `</div>`;
 }
-GATE_NOTE.filter = "Tests each paper's value on a wire coming in (an attribute, OpenAlex data, a Sheet column, an extraction's answer): pass goes on where the test holds, fail where it doesn't. Fed a Sheet's own rows, it tests a column of each row and passes the rows on. A paper with several values (e.g. an attribute with two) passes if any of them does (\"is none of\" and \"is not\": if none does). Numbers compare as numbers. No call.";
+GATE_NOTE.filter = "Tests each item's value on a wire coming in (an attribute, OpenAlex data, a Sheet column, an extraction's answer): pass goes on where the test holds, fail where it doesn't. An item has only its own values: one the tested wire doesn't carry has none. Fed a Sheet's own rows, it tests a column of each row and passes the rows on. An item with several values (e.g. an attribute with two) passes if any of them does (\"is none of\" and \"is not\": if none does). Numbers compare as numbers. No call.";
 // ---------------- Limit node: the first N of what reaches it, by an order wired in or a seeded shuffle ----------------
 // The same order is worked out by the runner (flowm/runner.py, lim_rank): keep the two in step.
 // Shuffle: each unit's key is SHA-256(its id) (first 128 bits) XOR the node's 128-bit seed, sorted as hex. Not for
@@ -1376,13 +1383,13 @@ function plotBody(n) {
   const sel = (k, cur, none) => `<select data-pk="${k}"${ro}>${none ? `<option value="">${none}</option>` : ""}${V.map(v => `<option value="${v.id}"${v.id === cur ? " selected" : ""}>${esc(v.name)}</option>`).join("")}</select>`;
   let h = `<div class="pl"><div class="pl-ctl"><label>x ${sel("px", xv && xv.id)}</label><label>y ${sel("py", yv && yv.id)}</label><label>color ${sel("pc", cv && cv.id, "none")}</label></div>
     <div class="pl-ctl"><label>Draw <select data-pk="geom"${ro}>${[["point", "points"], ["line", "points and lines"]].map(([k, l]) => `<option value="${k}"${(n.geom || "point") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-    <label>Labels <select data-pk="label"${ro}>${[["none", "none"], ["number", "paper number"], ["title", "short title"]].map(([k, l]) => `<option value="${k}"${(n.label || "none") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label>Labels <select data-pk="label"${ro}>${[["none", "none"], ["number", "number"], ["title", "short title"]].map(([k, l]) => `<option value="${k}"${(n.label || "none") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
     <label><input type="checkbox" data-pk="logX"${n.logX ? " checked" : ""}${ro}> log x</label><label><input type="checkbox" data-pk="logY"${n.logY ? " checked" : ""}${ro}> log y</label></div>`;
   if (V.length < 2) return h + `<div class="muted">Wire in at least two values (e.g. an OpenAlex data node's “first on arXiv” and “citations”).</div></div>`;
-  const all = (run && run.papers) || [], num = pid => all.findIndex(p => p.id === pid) + 1;
-  const val = (v, p) => { if (!v) return null; const r = edgeValue(v.e, v.src, p.id); return r.ok ? String(r.head).trim() : null; };
-  const rows = all.filter(p => reachedFor(p.id).has(n.id)).map(p => ({ p, x: val(xv, p), y: val(yv, p), c: cv ? val(cv, p) || "(none)" : "" })).filter(r => r.x != null && r.y != null && r.x !== "" && r.y !== "");
-  if (!rows.length) return h + `<div class="muted">No paper has both ${esc(xv.name)} and ${esc(yv.name)} yet.</div></div>`;
+  const val = (v, p) => { if (!v) return null; const r = unitValue(v.e, v.src, p.id); return r.ok ? String(r.head).trim() : null; };
+  const rows = [...sets().inOf(n.id).units].filter(([, u]) => !u.row).sort(unitOrder).map(([id, u]) => ({ id, u, tag: unitTag(id, u), title: unitTitle(id, u) }))     // each item on its input
+    .map(p => ({ p, x: val(xv, p), y: val(yv, p), c: cv ? val(cv, p) || "(none)" : "" })).filter(r => r.x != null && r.y != null && r.x !== "" && r.y !== "");
+  if (!rows.length) return h + `<div class="muted">Nothing here has both ${esc(xv.name)} and ${esc(yv.name)} yet.</div></div>`;
   const W = 560, H = 340, L = 48, B = 34, T = 10, R = 14, pw = W - L - R, ph = H - T - B;
   const sx = plotScale(rows.map(r => r.x), pw, !!n.logX, false), sy = plotScale(rows.map(r => r.y), ph, !!n.logY, true);
   const cats = cv ? [...new Set(rows.map(r => r.c))].sort() : [], col = c => cv ? `var(--cat-${cats.indexOf(c) % 6 + 1})` : "var(--accent)";
@@ -1394,8 +1401,8 @@ function plotBody(n) {
   const pts = rows.map(r => ({ ...r, X: L + sx.pos(r.x), Y: T + sy.pos(r.y) }));
   if ((n.geom || "point") === "line") (cv ? cats : [""]).forEach(c => { const ps = pts.filter(q => !cv || q.c === c).sort((a, b) => a.X - b.X);
     if (ps.length > 1) g += `<path d="M${ps.map(q => q.X.toFixed(1) + "," + q.Y.toFixed(1)).join("L")}" fill="none" stroke="${col(c)}" stroke-width="1.2"/>`; });
-  pts.forEach(q => { const lab = n.label === "number" ? `P${num(q.p.id)}` : n.label === "title" ? shortTitle(q.p.title) : "";
-    g += `<g><title>${esc(`P${num(q.p.id)} ${q.p.title}\n${xv.name}: ${q.x}\n${yv.name}: ${q.y}${cv ? `\n${cv.name}: ${q.c}` : ""}`)}</title><circle cx="${q.X.toFixed(1)}" cy="${q.Y.toFixed(1)}" r="${q.p.id === focusPaper ? 6 : 4}" fill="${col(q.c)}" fill-opacity="0.85" stroke="var(--panel)" stroke-width="1"/>${lab ? `<text x="${(q.X + (q.X > L + pw * 0.8 ? -6 : 6)).toFixed(1)}" y="${(q.Y - 5).toFixed(1)}" font-size="9"${q.X > L + pw * 0.8 ? ' text-anchor="end"' : ""}>${esc(lab)}</text>` : ""}</g>`; });
+  pts.forEach(q => { const lab = n.label === "number" ? q.p.tag : n.label === "title" ? shortTitle(q.p.title) : "";
+    g += `<g><title>${esc(`${q.p.tag} ${q.p.title}\n${xv.name}: ${q.x}\n${yv.name}: ${q.y}${cv ? `\n${cv.name}: ${q.c}` : ""}`)}</title><circle cx="${q.X.toFixed(1)}" cy="${q.Y.toFixed(1)}" r="${q.p.id === focusPaper ? 6 : 4}" fill="${col(q.c)}" fill-opacity="0.85" stroke="var(--panel)" stroke-width="1"/>${lab ? `<text x="${(q.X + (q.X > L + pw * 0.8 ? -6 : 6)).toFixed(1)}" y="${(q.Y - 5).toFixed(1)}" font-size="9"${q.X > L + pw * 0.8 ? ' text-anchor="end"' : ""}>${esc(lab)}</text>` : ""}</g>`; });
   h += `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(yv.name)} against ${esc(xv.name)}">${g}</svg>`;
   if (cv) h += `<div class="pl-leg">${cats.map(c => `<span><i style="background:${col(c)}"></i>${esc(c)}</span>`).join("")}</div>`;
   return h + `<div class="muted">${nPapers(rows.length)} with both values</div></div>`;
@@ -2474,17 +2481,19 @@ const setsStale = () => { setsMemo = null; };
 function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, filterAt, limitOf, done}; filled lazily, so the
   const papers = (run && run.papers) || [], W = wires();     // readers its leaves call see it
   const nodeIn = new Map(), wire = new Map(), onPath = new Set(), wOnPath = new Set(), mapV = new Map(), filt = new Map(), lims = new Map();
-  const ctx = setsMemo = { nodeIn, wire, inOf: id => inOf(id), out: e => out(e), mapAt, filterAt, limitOf, reached: new Map(), done: false };
+  const ctx = setsMemo = { nodeIn, wire, inOf: id => inOf(id), out: e => out(e), mapAt, filterAt: (n, id, u) => filterAt(n, id, u), filterValsAt: (n, id, u) => filterValsAt(n, id, u), limitOf, reached: new Map(), done: false };
   function mapAt(n, pid) {      // the value(s) a Map node gives one paper: from its wires in that carry the paper
     let m = mapV.get(n.id); if (!m) mapV.set(n.id, m = new Map());
     if (!m.has(pid)) m.set(pid, mapPick(n, W.filter(f => f.to === n.id && nodeById(f.from) && !isOrderWire(f) && f.from !== n.id && (out(f).units.has(pid) || out(f).pids.has(pid)))));
     return m.get(pid);
   }
-  function filterAt(n, pid) {   // does this paper pass a Filter node: its value on the tested wire
+  function filterValsAt(n, id, u) {   // an item's own values on a Filter's tested wire (none if the wire doesn't carry it)
     let m = filt.get(n.id); if (!m) filt.set(n.id, m = new Map());
-    if (!m.has(pid)) { const fp = filterParts(n).ve; m.set(pid, filterTest(n, fp ? filterVals(fp, pid, out(fp).pids.has(pid)) : [])); }
-    return m.get(pid);
+    if (!m.has(id)) { const fp = filterParts(n).ve, W = fp && out(fp);
+      m.set(id, !W || !W.units.has(id) ? [] : u && u.pid && u.pid !== id ? itemVals(fp, id, W.units.get(id)) : filterVals(fp, id, true)); }
+    return m.get(id);
   }
+  const filterAt = (n, id, u) => filterTest(n, filterValsAt(n, id, u));
   function limitOf(n) { inOf(n.id); return lims.get(n.id) || { grain: "paper", units: [], keep: new Set(), byPid: new Set(), num: false }; }
   const every = () => { const o = newSet(); papers.forEach(p => { if (!narrowTo || narrowTo.has(p.id)) setAdd(o, p.id, { pid: p.id }); }); return o; };
   function inOf(nid) {
@@ -2520,14 +2529,14 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     else if (src) {
       const I = inOf(src.id);
       if (makesParts(src, e)) for (const pid of I.pids) {    // a node that makes parts: each whole's parts, as the node made them
-        const pick = src.kind === "map" ? { map: mapAt(src, pid) } : src.kind === "filter" ? { filter: filterAt(src, pid) } : {};
+        const pick = src.kind === "map" ? { map: mapAt(src, pid) } : src.kind === "filter" ? { filter: filterAt(src, pid, { pid }) } : {};
         if (!portTest(e, src, resOf(pid), pick)) continue;
         itemsAt(e, pid).forEach((it, i) => setAdd(S, it.id || `${pid}:#${i}`, { pid, item: it }));
       }
       else if (src.kind === "concat") I.units.forEach((u, id) => { const w = u.pid || id; if (!S.units.has(w)) setAdd(S, w, u.pid ? { pid: w } : u); });   // one text per paper: the wholes, once each
       else for (const [id, u] of I.units) {                 // everything else passes on what came in, each unit tested on its own answer
-        const a = ansOf(src.id, id) ?? (u.pid && u.pid !== id ? ansOf(src.id, u.pid) : null);   // a question asked of the whole: its answer
-        const pick = src.kind === "map" ? { map: mapAt(src, id) } : src.kind === "filter" ? { filter: filterAt(src, u.pid || id) } : {};
+        const a = ansOf(src.id, id);                          // its own answer only
+        const pick = src.kind === "map" ? { map: mapAt(src, id) } : src.kind === "filter" ? { filter: filterAt(src, id, u) } : {};
         if (!portTest(e, src, a ? { [src.id]: a } : {}, pick)) continue;
         setAdd(S, id, u);
       }
@@ -2582,9 +2591,11 @@ function reachedFor(pid) {      // the nodes this paper reaches (itself, or thro
   return r;
 }
 const reachesNode = (nid, pid) => sets().inOf(nid).pids.has(pid);
+function unitValue(e, src, id) {   // what a wire carries for one item: its own value, or nothing if it doesn't carry it
+  return sets().out(thru(e)).units.has(id) ? edgeValue(e, src, id) : { ok: false, head: "not reached", lines: [] };
+}
 const wireFires = (e, pid) => sets().out(thru(e)).pids.has(pid);     // does this wire carry the paper (itself, or items of it)?
 const mapValuesFor = (n, pid) => sets().mapAt(n, pid);
-const filterPasses = (n, pid) => sets().filterAt(n, pid);
 const limitKeep = n => sets().limitOf(n);     // {grain, units (in order), keep: ids kept, byPid: papers with something kept, num}
 // ---------------- Units on cards (step 6e) ----------------
 // A card lists the items on its input set, each with its own answer (ansOf), and the items asked about ahead that
@@ -2601,7 +2612,7 @@ function knownUnits() {          // every unit on any wire or node of the flow, 
   flow.nodes.forEach(n => add(S.inOf(n.id))); wires().forEach(e => add(S.out(e)));
   if (S.done) S.known = k; return k;
 }
-const answerHere = (n, id, u) => ansOf(n.id, id) ?? (u && u.pid && u.pid !== id ? ansOf(n.id, u.pid) : null);   // a question asked of the whole
+const answerHere = (n, id) => ansOf(n.id, id);
 function unitTag(id, u) {
   const pn = paperNum(id); if (pn) return "P" + pn;
   if (u && u.row) return "R" + u.row.num;
@@ -3122,7 +3133,7 @@ function downstreamQuestions(nid) {
       const t = nodeById(e.to); if (t && !t.inactive && ["noul", "choice", "extract"].includes(t.kind)) qs.push(t.id); }); }
   return qs;
 }
-const passingPapers = n => ((run && run.papers) || []).filter(p => reachedFor(p.id).has(n.id)).map(p => p.id);
+const passingUnits = n => [...sets().inOf(n.id).units.keys()];
 function mapRows(n) {
   const ro = canWrite ? "" : " disabled", ins = wires().filter(e => e.to === n.id && nodeById(e.from)), rows = n.map || [];
   const ws = [...new Map(ins.map(e => [e.from + "|" + e.port, e])).values()], ports = [...new Set(ins.map(e => e.port))];   // not "wires": that would hide wires()
@@ -3145,7 +3156,7 @@ function joinHtml(n) {
   const ro = canWrite ? "" : " disabled";
   const sl = slotsOf(n);
   let h = `${n.kind === "source" || n.kind === "search" || n.kind === "citelist" ? "" : sl ? sl.map(([k, l], i) => `<div class="in-port slot" data-slot="${k}" style="left:${(i + 1) * 100 / (sl.length + 1)}%" title="Drop an arrow here: ${esc(l)}"></div><span class="slot-lab" style="left:${(i + 1) * 100 / (sl.length + 1)}%">${esc(l)}</span>`).join("") : `<div class="in-port"></div>`}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span>${kindHtml(n)}${n.kind === "concat" || n.kind === "embed" || n.kind === "limit" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
-    ${(n.kind === "and" || n.kind === "join") && run && downstreamQuestions(n.id).length ? (k => `<button class="run" data-act="runDown"${ro}${k ? "" : " disabled"} title="Run every question below this node (${esc(downstreamQuestions(n.id).map(id => nodeById(id).code).join(", "))}) on the ${k} paper${k === 1 ? "" : "s"} passing here now">${runLabel(n, `▶ Run the ${k} below`)}</button>`)(passingPapers(n).length) : ""}
+    ${(n.kind === "and" || n.kind === "join") && run && downstreamQuestions(n.id).length ? (k => `<button class="run" data-act="runDown"${ro}${k ? "" : " disabled"} title="Run every question below this node (${esc(downstreamQuestions(n.id).map(id => nodeById(id).code).join(", "))}) on the ${k} item${k === 1 ? "" : "s"} passing here now">${runLabel(n, `▶ Run the ${k} below`)}</button>`)(passingUnits(n).length) : ""}
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: not run, hidden unless shown. Tap to reactivate" : "Make inactive: not run, and hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Label" data-ph="Label">${esc(n.title)}</div>
@@ -3199,9 +3210,9 @@ function clusterDims(n) {
   return ds;
 }
 const DIM_LATE = ["not run yet", "gate failed", "not reached", "waiting", "none", "not stated", "stops"];
-function dimValue(src, pid) {     // this node's answer for one paper, as a category
-  const res = resOf(pid), reached = reachesNode(src.id, pid), r = res[src.id];
-  if (src.kind === "attr") { const v = attrValsFor(src, pid); return v == null ? "loading…" : v.length ? [...v].sort().join(" + ") : "none"; }   // e.g. a published coding, to compare with
+function dimValue(src, pid, u) {  // this node's answer about one item, as a category: its own only
+  const I = sets().inOf(src.id), reached = I.units.has(pid), r = ansOf(src.id, pid), part = u && u.pid && u.pid !== pid;
+  if (src.kind === "attr") { const v = part ? (attrItemWire(src) ? attrValsOf(src, pid) : []) : attrValsFor(src, pid); return v == null ? "loading…" : v.length ? [...v].sort().join(" + ") : "none"; }   // e.g. a published coding, to compare with
   if (GATE(src.kind)) { if (src.kind === "map") { const v = reached ? mapValuesFor(src, pid) : []; return v.length ? v.join(" + ") : "none"; } return reached ? "passes" : "stops"; }
   if (isManual(src)) {
     if (!r) { const d = defaultOf(src); return reached ? (d ? d + " (unchecked)" : "waiting") : "not reached"; }
@@ -3222,13 +3233,15 @@ function sortVals(src, vals) {
   return [...vals].sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0); });
 }
 function clusterBody(n) {
-  const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [], ds = clusterDims(n);
+  const ro = canWrite ? "" : " disabled", ds = clusterDims(n), U = new Map();
+  ds.forEach(d => sets().inOf(d.id).units.forEach((u, id) => { if (!u.row && !U.has(id)) U.set(id, u); }));   // its items: everything its dimensions see
+  const papers = [...U].sort(unitOrder).map(([id, u]) => ({ id, u, title: unitTitle(id, u), tag: unitTag(id, u) }));
   const cfg = ds.length ? `<div class="xcfg">${ds.map((d, i) => `<div class="xdim"><span class="xn">${nodeName(nodeById(d.id))}</span>
       <select data-xrole="${d.id}"${ro}>${[["row", "rows"], ["col", "columns"], ["facet", "facets"]].map(([v, l]) => `<option value="${v}"${d.role === v ? " selected" : ""}>${l}</option>`).join("")}</select>
       <button class="mini" data-xup="${d.id}"${ro}${i ? "" : " disabled"} title="Earlier in the nesting">↑</button></div>`).join("")}</div>` : `<div class="muted xempty">Wire any nodes in (any port). Each becomes a row, column or facet.</div>`;
   if (!ds.length || !papers.length) return `<div class="xc">${cfg}</div>`;
-  const nums = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
-  const val = Object.fromEntries(papers.map(p => [p.id, Object.fromEntries(ds.map(d => [d.id, dimValue(nodeById(d.id), p.id)]))]));
+  const nums = Object.fromEntries(papers.map(p => [p.id, p.tag]));
+  const val = Object.fromEntries(papers.map(p => [p.id, Object.fromEntries(ds.map(d => [d.id, dimValue(nodeById(d.id), p.id, p.u)]))]));
   const of = role => ds.filter(d => d.role === role);
   const R = of("row"), C = of("col"), F = of("facet"), SEP = "\u241f";
   const keyOf = (pid, dd) => dd.map(d => val[pid][d.id]).join(SEP);
@@ -3241,18 +3254,18 @@ function clusterBody(n) {
     const ps = papers.filter(p => keyOf(p.id, F) === fkey);
     let h = `<div class="xwrap"><table class="xtab">`;
     C.forEach((d, j) => { h += `<tr><th class="xdn" colspan="${lead}">${nodeName(nodeById(d.id))} →</th>${ck.map(k => `<th>${esc(k.split(SEP)[j])}</th>`).join("")}</tr>`; });
-    h += `<tr>${R.length ? R.map(d => `<th class="xdn">${nodeName(nodeById(d.id))} ↓</th>`).join("") : `<th></th>`}${C.length ? ck.map(() => `<th></th>`).join("") : `<th>papers</th>`}</tr>`;
+    h += `<tr>${R.length ? R.map(d => `<th class="xdn">${nodeName(nodeById(d.id))} ↓</th>`).join("") : `<th></th>`}${C.length ? ck.map(() => `<th></th>`).join("") : `<th>count</th>`}</tr>`;
     rk.forEach(r => {
       const inRow = ps.filter(p => keyOf(p.id, R) === r); if (!inRow.length && F.length) return;
       h += `<tr>${R.length ? r.split(SEP).map(v => `<th>${esc(v)}</th>`).join("") : `<th>all</th>`}${(C.length ? ck : [""]).map(c => {
         const l = inRow.filter(p => keyOf(p.id, C) === c), key = [fkey, r, c].join("\u00a7");
-        return `<td>${l.length ? `<button class="acell${clusterOpen[n.id] === key ? " on" : ""}" data-xcell="${esc(key)}" title="${esc(l.map(p => "P" + nums[p.id]).join(" "))}">${l.length}</button>` : ""}</td>`; }).join("")}</tr>`;
+        return `<td>${l.length ? `<button class="acell${clusterOpen[n.id] === key ? " on" : ""}" data-xcell="${esc(key)}" title="${esc(l.map(p => nums[p.id]).join(" "))}">${l.length}</button>` : ""}</td>`; }).join("")}</tr>`;
     });
     return h + `</table></div>`;
   };
   const body = F.length ? fk.map(f => `<div class="xfacet"><div class="xft">${F.map((d, i) => `${nodeName(nodeById(d.id))} = <b>${esc(f.split(SEP)[i])}</b>`).join(" · ")} <span class="muted">(${papers.filter(p => keyOf(p.id, F) === f).length})</span></div>${table(f)}</div>`).join("") : table("");
   const ok = clusterOpen[n.id] && clusterOpen[n.id].split("\u00a7"), open = ok && papers.filter(p => keyOf(p.id, F) === ok[0] && keyOf(p.id, R) === ok[1] && keyOf(p.id, C) === ok[2]);
-  return `<div class="xc">${cfg}${body}${open ? `<div class="alist">${open.map(p => `<div><b>P${nums[p.id]}</b> ${esc(p.title)}</div>`).join("") || "No papers."}</div>` : ""}</div>`;
+  return `<div class="xc">${cfg}${body}${open ? `<div class="alist">${open.map(p => `<div><b>${esc(nums[p.id])}</b> ${esc(p.title)}</div>`).join("") || "None."}</div>` : ""}</div>`;
 }
 // ---------------- Citations node: the works most cited by the papers reaching it, outside this review ----------------
 // References come from the store (aCitedWork statements, written by tools/fetch_openalex.py); references to the
@@ -4530,7 +4543,7 @@ function bindNode(el, n) {
     if (a === "run") queueRun([n.id]);
     if (a === "runAll") queueRun(null);
     if (a === "runRank") queueRun([n.id], true);
-    if (a === "runDown") { const ps = passingPapers(n); if (ps.length) queueRun([n.id, ...downstreamQuestions(n.id)], true, ps); }
+    if (a === "runDown") { if (passingUnits(n).length) queueRun([n.id, ...downstreamQuestions(n.id)], true); }   // the questions below see only what passes: no narrowing needed
     if (a === "inactive") change(() => { n.inactive = !n.inactive; if (!n.inactive) delete n.inactive; });
     if (a === "del") change(() => { flow.nodes = flow.nodes.filter(x => x.id !== n.id); flow.edges = flow.edges.filter(e => e.from !== n.id && e.to !== n.id); });
     if (a === "addOpt") change(() => { (n.options = n.options || []).push({ name: "option " + ((n.options || []).length + 1), criterion: "" }); n.editedAt = now(); });
