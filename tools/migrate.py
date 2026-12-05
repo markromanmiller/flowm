@@ -258,7 +258,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items", "paper-files", "fulltext-answers", "oadata", "flat-boards"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items", "paper-files", "fulltext-answers", "oadata", "flat-boards", "author-order"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -281,6 +281,25 @@ def main():
         return name_calls(a, store, vocab)
     if a.cmd == "run-log":
         return run_log(a, store)
+    if a.cmd == "author-order":
+        # Papers FlowM added wrote anAuthor statements without Trunky's theAuthorOrder; their order was the order written.
+        about = {}
+        for r in store.current():
+            about.setdefault(r["entity"], []).append(r)
+        n, done = 0, set()
+        for pr in store.projects():
+            st = []
+            for pid in store.project_items(pr["name"]):
+                if pid in done:
+                    continue
+                done.add(pid)
+                hs = [r["handle"] for r in about.get(pid, ()) if r["attribute"] == papers.AUTHOR]
+                if hs and not any(r["attribute"] == papers.AUTHOR_ORDER for r in about.get(pid, ())):
+                    st += papers.author_order(pid, hs); n += 1
+            if st and a.write:
+                store.write(pr["set"], st, "Author order as Trunky's OrderedList (tools/migrate.py author-order).")
+        print(f"papers given theAuthorOrder: {n}" + ("" if a.write else " (nothing written; --write to write)"))
+        return
     if a.cmd == "flat-boards":
         # A board's part answers were nested under their whole ({whole: {items: {part: answer}}}); the page now keeps
         # each under the part and reads no nesting: move them there. The statements already hold them (plain migration).

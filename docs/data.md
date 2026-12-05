@@ -53,8 +53,8 @@ is added.
 ## Papers (the papers library)
 
 A project's papers are its review item's `anInclusion` values, in order. Attributes the papers library reads and writes
-(`flowm/papers.py`; all in the vocabulary): `theName` (the title), `anAuthor` (one statement per author, read
-in the order written), `thePublicationDate`, `theVenue`, `theDOI`, `theOpenAlexID`, `theArXivID`, `theAbstract`,
+(`flowm/papers.py`; all in the vocabulary): `theName` (the title), `anAuthor` (one statement per author; their byline
+order is `theAuthorOrder`, Trunky's OrderedList of those statements' handles), `thePublicationDate`, `theVenue`, `theDOI`, `theOpenAlexID`, `theArXivID`, `theAbstract`,
 `aCitedWork`, `thePDFLocation`, `theFullTextLocation` (nil: you said it can't be had), `theCitationCount` (OpenAlex's,
 as of its statement's recorded time; a changed count replaces the old) and `theArXivFirstVersionDate`.
 

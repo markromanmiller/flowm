@@ -571,6 +571,11 @@ for now (Mark didn't plan to change that code) but belongs in the optional entry
   flat-boards); the service restarted on the new code; the two `tools/migrations/` items applied through it. After:
   check and check-results the same, every project's page loads without errors (on a copy), planned calls 0/2/9/0.
   The guest instance (`~/flowm-guest`, its own data) is untouched.
+- **Authors in order (done, 9c):** `add_paper` writes Trunky's `theAuthorOrder` (an OrderedList of its anAuthor
+  statements' handles, as `trunky-v0.7/tools/systems/fetch_metadata.py` does); `papers.authors()` reads it (else the
+  order written); the list terms are in the vocabulary (COPIED, Trunky's intentions; `store.ordered_list`,
+  `store.list_members`). `tools/migrate.py author-order --write` gives a list to papers that have none (frozen copy: 71
+  of 336; first-author bylines unchanged for all). Deploy: `python3 -m flowm.vocab --write`, then that.
 - **Docs read through (done, 9a):** `docs/data.md` rewritten for statements everywhere (papers, calls, what people
   enter, the editing copy, what stays outside); AGENTS.md (file map, `manual/answers`, how reuse works now, the library
   hooks and accessors, linked copies); `docs/nodes.md`'s Manual row; stale comments about runs/latest.

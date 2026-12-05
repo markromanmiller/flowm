@@ -2,7 +2,8 @@
 about them. The core (flowm/store.py, execute.py, runner.py, server.py) never names a paper: it reads an item's texts
 through flowm/sources.py, which this module fills, and serves this library's endpoints through papers_http.py.
 
-A project's papers are its included items (store.included) with their statements: theName, theAbstract, anAuthor,
+A project's papers are its included items (store.included) with their statements: theName, theAbstract, anAuthor (in
+the order theAuthorOrder gives: Trunky's OrderedList),
 thePublicationDate, theVenue, theDOI, theOpenAlexID, theArXivID, aCitedWork, and the bridges to files too large for
 statements: thePDFLocation (data/pdfs/), theFullTextLocation (data/fulltext/, GROBID's text).
 """
@@ -11,7 +12,8 @@ import uuid
 from . import config, fulltext, sources, store
 from .store import COMPONENT, INCLUSION, NAME, REPLACEMENT, current, values, write
 
-AUTHOR = "b6d0e1e4-7472-47df-935d-ecdecef92345"         # anAuthor (in order)
+AUTHOR = "b6d0e1e4-7472-47df-935d-ecdecef92345"         # anAuthor (their order: theAuthorOrder)
+AUTHOR_ORDER = "e224355b-f867-4812-859b-bbbe8b911d9b"   # theAuthorOrder: an OrderedList of the anAuthor statements' handles
 DATE = "d610fcca-8f7f-48bd-a14c-fa744e5de8a6"           # thePublicationDate
 VENUE = "0edf762a-9a26-4849-8002-bc071fb74d9c"          # theVenue
 DOI = "a8aecffd-c667-46e3-8f4f-ad3a642d31fe"            # theDOI
@@ -40,8 +42,11 @@ VOCAB_NEW = [   # this library's own terms (flowm/vocab.py writes them): (id, na
      "replacements is the count's history."),
     (ARXIV_DATE, "theArXivFirstVersionDate",
      "The day version 1 of this work appeared on arXiv (YYYY-MM-DD), from arXiv's own API."),
+    (AUTHOR_ORDER, "theAuthorOrder",      # Trunky's own term, as Trunky has it
+     "The OrderedList giving a research paper's byline order. Its wrappers' theMember values are the paper's own anAuthor "
+     "statements, by handle."),
 ]
-VOCAB_SLOTS = [(RESEARCH_PAPER, SLOT_OPT, a) for a in (FULLTEXT_LOC, ARXIV, CITATION_COUNT, ARXIV_DATE)]
+VOCAB_SLOTS = [(RESEARCH_PAPER, SLOT_OPT, a) for a in (FULLTEXT_LOC, ARXIV, CITATION_COUNT, ARXIV_DATE, AUTHOR_ORDER)]
 
 NOUN = ("research paper", "paper")
 TEXTS = ("title + abstract", "full text")      # a paper's own texts, as a question's Reads names them
@@ -51,14 +56,38 @@ def _oa(v):
     return v.strip().rstrip("/").rsplit("/", 1)[-1]
 
 
+def authors(ids):
+    """{item: [author names in byline order]}: by theAuthorOrder where it has one, else as the statements were written."""
+    want, about = set(ids), {}
+    for r in current():
+        about.setdefault(r["entity"], []).append(r)
+    out = {}
+    for i in want:
+        rows = [r for r in about.get(i, ()) if r["attribute"] == AUTHOR]
+        order = store.list_members(AUTHOR_ORDER, i, about)
+        if order:
+            by = {r["handle"]: r["value"] for r in rows}
+            named = [by[h] for h in order if h in by]
+            rows_left = [r["value"] for r in rows if r["handle"] not in set(order)]   # added since: after the list
+            out[i] = named + rows_left
+        else:
+            out[i] = [r["value"] for r in rows]
+    return out
+
+
+def author_order(pid, handles):
+    """theAuthorOrder for a paper's anAuthor statements (their handles, in byline order)."""
+    return store.ordered_list(AUTHOR_ORDER, pid, handles)
+
+
 def papers(review):
     """The review's papers, in inclusion order: [{id, title, abstract, who, year, venue, doi, openalex, arxiv}]."""
     ids = store.included(review)
-    vals = values(ids)
+    vals, names = values(ids), authors(ids)
     out = []
     for i in ids:
         v = vals.get(i, {})
-        au = v.get(AUTHOR, [])
+        au = names.get(i, [])
         who = (au[0].split()[-1] + (" et al." if len(au) > 2 else f" & {au[1].split()[-1]}" if len(au) == 2 else "")) if au else ""
         date = (v.get(DATE) or [""])[0]
         out.append({"id": i, "title": (v.get(NAME) or [""])[0], "abstract": (v.get(ABSTRACT) or [""])[0], "who": who,
@@ -73,7 +102,8 @@ def add_paper(review, set_name, p, note):
     p: {title, authors: [...], year, venue, doi, openalex, abstract}. Returns the new item id."""
     pid = str(uuid.uuid4())
     st = [(COMPONENT, pid, RESEARCH_PAPER, "uuid"), (NAME, pid, p["title"], "str")]
-    st += [(AUTHOR, pid, a, "str") for a in p.get("authors") or []]
+    hs = [str(uuid.uuid4()) for _ in p.get("authors") or []]
+    st += [(h, AUTHOR, pid, a, "str") for h, a in zip(hs, p.get("authors") or [])] + author_order(pid, hs)   # in byline order
     for attr, k in ((DATE, "year"), (VENUE, "venue"), (DOI, "doi"), (OPENALEX, "openalex"), (ABSTRACT, "abstract")):
         if p.get(k):
             st.append((attr, pid, str(p[k]), "str"))

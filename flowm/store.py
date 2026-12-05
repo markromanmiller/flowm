@@ -29,6 +29,12 @@ PROVENANCE = "d9496c5d-6e55-43ca-84bf-72d565c33419"     # theProvenance (stateme
 RECORDED = "a1e6a161-773d-4011-aaa6-13869931f59f"       # theRecordedTime
 PROVENANCE_INFO = "622966de-0519-4a9b-a2d5-95a99850ba42"  # class: ProvenanceInfo
 NIL = "00000000-0000-0000-0000-000000000000"
+ORDERED_LIST = "07113780-565e-452c-880f-e3bbc90b2453"     # OrderedList: theFirst/theLast wrappers, theNext between
+ORDERED_ITEM = "33a57005-dc0b-463e-b4e6-251938b846c7"     # OrderedListItem: a wrapper, holding theMember
+LIST_FIRST = "bf93f20a-bbb3-4655-b832-ad8d2b07e897"       # theFirst (of an OrderedList; FlowMPair's theFirst is another term)
+LIST_NEXT = "78587753-20ed-4d00-8ca4-a94f65b551a0"        # theNext (of an OrderedListItem)
+LIST_LAST = "e58bb5bc-fa24-4cd8-99db-a43fc12f600a"        # theLast
+LIST_MEMBER = "5b5201fb-6b2e-4486-b73c-194022bae390"      # theMember
 COLUMNS = ["handle", "attribute", "entity", "value", "value_type"]
 
 _lock = threading.Lock()
@@ -164,6 +170,39 @@ def project_items(name):
     """A project's items, in order."""
     p = project(name)
     return included(p["review"]) if p else []
+
+
+def ordered_list(attr, entity, members):
+    """Statements for Trunky's OrderedList: `<attr> of <entity> is <list>`, its theFirst and theLast wrappers, each wrapper
+    an OrderedListItem holding one member (an item, or a statement's handle) and pointing at the next by theNext."""
+    if not members:
+        return []
+    new = lambda: str(uuid.uuid4())
+    lst, ws = new(), [new() for _ in members]
+    out = [(attr, entity, lst, "uuid"), (COMPONENT, lst, ORDERED_LIST, "uuid"), (LIST_FIRST, lst, ws[0], "uuid"),
+           (LIST_LAST, lst, ws[-1], "uuid")]
+    for i, (w, m) in enumerate(zip(ws, members)):
+        out += [(COMPONENT, w, ORDERED_ITEM, "uuid"), (LIST_MEMBER, w, m, "uuid")]
+        if i + 1 < len(ws):
+            out.append((LIST_NEXT, w, ws[i + 1], "uuid"))
+    return out
+
+
+def list_members(attr, entity, about):
+    """The members of `<attr> of <entity>`'s OrderedList, in order (from theFirst along theNext), or None when it has
+    none. about: {entity: [current statements about it]}."""
+    one = lambda e, a: next((r["value"] for r in about.get(e, ()) if r["attribute"] == a), None)
+    lst = one(entity, attr)
+    if not lst:
+        return None
+    out, w, seen = [], one(lst, LIST_FIRST), set()
+    while w and w not in seen:
+        seen.add(w)
+        m = one(w, LIST_MEMBER)
+        if m:
+            out.append(m)
+        w = one(w, LIST_NEXT)
+    return out
 
 
 def write(set_name, statements, note, recorded=None):

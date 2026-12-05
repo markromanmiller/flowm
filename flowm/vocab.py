@@ -87,6 +87,19 @@ SLOTS = [   # (component, slot kind, attribute): by id, never by name (names cha
 ]
 COMPONENTS = [(JEV_CHOICE_CALL, FLOWM_QUESTION)]   # aComponent of x is y
 COPIED = [   # Trunky's own terms, copied with Trunky's ids (the intention as Trunky has it, or widened where noted)
+    (store.ORDERED_LIST, "OrderedList", "Tags an entity as the head of an ordered sequence, built like a functional-language "
+     "linked list. theFirst and theLast point at its end OrderedListItem wrappers; the order is read by starting at theFirst "
+     "and following theNext until reaching theLast. Each wrapper's theMember is the actual listed item, so the listed items "
+     "themselves carry nothing and can appear in any number of lists."),
+    (store.ORDERED_ITEM, "OrderedListItem", "Tags an entity as one position (a wrapper cell) in exactly one OrderedList. It "
+     "points at the listed item via theMember and at the following position via theNext."),
+    (store.LIST_MEMBER, "theMember", "The item (an entity or a statement handle) that an OrderedListItem wrapper holds in its "
+     "position."),
+    (store.LIST_FIRST, "theFirst", "The first OrderedListItem wrapper of an OrderedList."),
+    (store.LIST_LAST, "theLast", "The last OrderedListItem wrapper of an OrderedList. Lets a reader confirm that following "
+     "theNext reached the true end, rather than a gap."),
+    (store.LIST_NEXT, "theNext", "The OrderedListItem wrapper that comes immediately after this one in the same OrderedList. "
+     "The last wrapper has none."),
     (ENUMERATED, "EnumeratedOptions", "Tags an attribute as having a fixed, closed set of allowed values, enumerated via "
      "anEnumeratedOption -- as opposed to free text. A value not among the listed options should be treated as "
      "invalid/unexpected."),
