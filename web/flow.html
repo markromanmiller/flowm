@@ -4244,21 +4244,22 @@ function matchSave(n, pid, L) {
   remerge(); saveManual(true); render();
 }
 function matchHtml(n) {
-  const ro = canWrite ? "" : " disabled", src = matchSource(n), w = matchWires(n), papers = (PAPERS || []);
+  const ro = canWrite ? "" : " disabled", src = matchSource(n), w = matchWires(n);
   let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS.match}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
     <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node">✕</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Short label" data-ph="Short label">${esc(n.title)}</div>`;
   if (!src) return h + `<div class="mxnote">Wire in a multi-answer extraction's current items (its each-answer port) and its old results.</div><div class="bd"></div><div class="ports">${matchPorts(n)}</div>`;
-  const list = papers.map((p, i) => ({ p, i, its: matchItems(n, p.id) })).filter(x => x.its.cur.length || x.its.old.length);
+  const I = sets().inOf(src.id), byId = new Map((PAPERS || []).map(p => [p.id, p]));      // each item the extraction was asked about
+  const list = [...I.ids].sort(itemOrder(I.type)).map(id => ({ p: byId.get(id) || { id, title: itemTitle(id, I.type) }, tag: itemTag(id, I.type), its: matchItems(n, id) })).filter(x => x.its.cur.length || x.its.old.length);
   const withOld = list.filter(x => x.its.old.length), left = x => matchLeft(n, x.p.id, x.its);
   let pick = list.find(x => x.p.id === matchPick[n.id]) || withOld.find(x => left(x)) || withOld[0] || list[0];
   const todo = withOld.filter(x => left(x)).length;
-  h += `<div class="mxnote">${esc(src.code || "")}'s old results (left) and current items (right). Drag between dots: an old item to what it became, or to Deleted; Added to a current item that's new. ${withOld.length ? `${todo ? `${todo} of ${withOld.length} papers with old results` : `All ${withOld.length} papers with old results`} ${todo ? "still have items to account for" : "are accounted for"}.` : "No paper has old results yet: they appear when the extraction is run again with new text."}${!w.cur || !w.old ? ` (Only ${w.cur ? "the current items are" : "the old results are"} wired in; the other side comes from the same node.)` : ""}</div>`;
-  if (!pick) return h + `<div class="bd"><div class="mxempty">No paper has items yet.</div></div><div class="ports">${matchPorts(n)}</div>`;
+  h += `<div class="mxnote">${esc(src.code || "")}'s old results (left) and current items (right). Drag between dots: an old item to what it became, or to Deleted; Added to a current item that's new. ${withOld.length ? `${todo ? `${todo} of ${withOld.length} ${esc(grainName(lastGrain(I.type), withOld.length))} with old results` : `All ${withOld.length} ${esc(grainName(lastGrain(I.type), withOld.length))} with old results`} ${todo ? "still have items to account for" : "are accounted for"}.` : "Nothing has old results yet: they appear when the extraction is run again with new text."}${!w.cur || !w.old ? ` (Only ${w.cur ? "the current items are" : "the old results are"} wired in; the other side comes from the same node.)` : ""}</div>`;
+  if (!pick) return h + `<div class="bd"><div class="mxempty">Nothing has items yet.</div></div><div class="ports">${matchPorts(n)}</div>`;
   matchPick[n.id] = pick.p.id;
-  const opts = list.map(x => { const l = left(x); return `<option value="${x.p.id}"${x === pick ? " selected" : ""}>P${x.i + 1} · ${x.its.old.length} old, ${x.its.cur.length} current${x.its.old.length || l ? (l ? ` · ${l} to account for` : " · ✓") : ""} · ${esc(x.p.title.slice(0, 60))}</option>`; }).join("");
+  const opts = list.map(x => { const l = left(x); return `<option value="${x.p.id}"${x === pick ? " selected" : ""}>${esc(x.tag)} · ${x.its.old.length} old, ${x.its.cur.length} current${x.its.old.length || l ? (l ? ` · ${l} to account for` : " · ✓") : ""} · ${esc(x.p.title.slice(0, 60))}</option>`; }).join("");
   const l = left(pick), L = matchLinks(n, pick.p.id), on = new Set(L.flat());
   const arm = id => matchArm && matchArm.node === n.id && matchArm.pid === pick.p.id && matchArm.id === id ? " armed" : "";
   const card = (it, side) => `<div class="mxk${on.has(it.id) ? "" : " todo"}" title="${esc(it.text || "")}"><b>${esc(it.theName || "item")}</b><span class="t">${esc(it.text || "")}</span><span class="mxdot${on.has(it.id) ? " on" : ""}${arm(it.id)}" data-dot="${it.id}" data-side="${side}" role="button" aria-label="${side === "L" ? "Old" : "Current"} item ${esc(it.theName || "")}: drag to link"></span></div>`;
@@ -4941,11 +4942,11 @@ function settleLinks() {                       // every copy already matches: th
   if (k) queueSave();
 }
 const ansPick = e => e ? { value: e.value ?? null, status: e.status ?? null } : null;
-function answerDiffs(n, P, t) {                // their Manual answers, for papers both projects have, that differ from ours
+function answerDiffs(n, P, t) {                // their Manual answers about items both projects have that differ from ours
   if (!isManual(n)) return [];
-  const mine = manualAns[n.id] || {}, th = P.answers[t.id] || {};
-  return ((PAPERS || [])).filter(p => P.papers.has(p.id) && th[p.id] && stable(ansPick(th[p.id])) !== stable(ansPick(mine[p.id])))
-    .map(p => ({ pid: p.id, here: mine[p.id], there: th[p.id] }));
+  const mine = manualAns[n.id] || {}, th = P.answers[t.id] || {}, known = knownIds();   // theirs are only about their own items (answers.project)
+  return Object.keys(th).filter(k => th[k] && known.has(itemOfAnsKey(k)) && stable(ansPick(th[k])) !== stable(ansPick(mine[k])))
+    .sort(itemOrder(null)).map(k => ({ pid: k, here: mine[k], there: th[k] }));
 }
 function linkState(n) {
   if (!n.link) return null;
@@ -4991,7 +4992,7 @@ function openLink(id) {
   else if (ls.s === "loading") b = `<p class="muted">Loading the other projects…</p>`;
   else if (ls.s === "ok") {
     const mine = settingsOf(n), base = settingsOf(n.link.base);
-    const pn = id => itemTag(id, null) + " " + String(itemTitle(id) || "").slice(0, 60);
+    const pn = k => { const id = itemOfAnsKey(k); return itemTag(id, null) + " " + String(itemTitle(id) || "").slice(0, 60); };
     b += ls.peers.map((x, i) => {
       const th = settingsOf(x.t), code = x.t.code || x.t.id, both = x.set === "both", kept = !x.dot && (x.set === "theirs" || both);
       let h = `<div class="lpeer"><p><b>${esc(code)}</b> in <b>${esc(x.p)}</b>: ${x.set === "same" ? "same settings" : x.set === "theirs" ? (kept ? "changed there (you kept yours)" : "changed there") : x.set === "mine" ? "you changed this copy; it sees a dot" : x.set === "behind" ? "has an older version (it hasn't taken the latest change yet)" : (kept ? "changed in both (you kept yours)" : "changed here and there")}.</p>`;
@@ -4999,7 +5000,7 @@ function openLink(id) {
         const keys = [...new Set([...Object.keys(mine), ...Object.keys(th)])].filter(k => stable(mine[k]) !== stable(th[k]));
         h += `<table><tr><th>Field</th><th>Here</th><th>In ${esc(x.p)}</th>${both ? "<th>When they last matched</th>" : ""}</tr>${keys.map(k => `<tr><th>${esc(k)}</th><td>${esc(showVal(mine[k]))}</td><td>${esc(showVal(th[k]))}</td>${both ? `<td>${esc(showVal(base[k]))}</td>` : ""}</tr>`).join("")}</table>`;
       }
-      if (x.ans.length && x.ansNew) h += `<p style="margin-top:8px"><b>Answers that differ</b> (papers both projects have)</p><table><tr><th>Paper</th><th>Here</th><th>In ${esc(x.p)}</th></tr>${x.ans.map(a => `<tr><td>${esc(pn(a.pid))}</td><td>${esc(ansText(a.here))}</td><td>${esc(ansText(a.there))}</td></tr>`).join("")}</table>`;
+      if (x.ans.length && x.ansNew) h += `<p style="margin-top:8px"><b>Answers that differ</b> (about items both projects have)</p><table><tr><th>Item</th><th>Here</th><th>In ${esc(x.p)}</th></tr>${x.ans.map(a => `<tr><td>${esc(pn(a.pid))}</td><td>${esc(ansText(a.here))}</td><td>${esc(ansText(a.there))}</td></tr>`).join("")}</table>`;
       const upd = x.set === "theirs" || both;
       h += `<div class="acts">${upd ? `<button class="mini${x.dot ? " primary" : ""}" data-la="update" data-lp="${i}"${ro}>Update from ${esc(x.p)}${x.ans.length ? " (settings and answers)" : ""}</button>` : ""}
         ${!upd && x.ans.length ? `<button class="mini${x.ansNew ? " primary" : ""}" data-la="answers" data-lp="${i}"${ro}>Take their answers</button>` : ""}

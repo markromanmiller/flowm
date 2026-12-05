@@ -372,6 +372,10 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   about (it listed every paper; same lists today), the And/Or table counts what reaches the nodes wired in (it counted
   every paper), and Manual's answered list is what reaches it plus the items it has answers about (not every paper).
   Counts and tags say what the items are ("13 Research Papers", O1→E1), not "papers". Snapshot: wording only.
+- **Stage 5h: Link and linked answers by item.** Link lists the items its extraction was asked about (it listed every
+  paper with items): ismar H1 now shows 1 paper with old results, not 3; the other two have old results from N16 but
+  don't reach N16 now (their links are kept). Linked nodes compare answers about any item both projects have, not only
+  papers (checked on a copy with a planted difference: old and new find the same ones).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
