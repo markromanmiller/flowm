@@ -342,6 +342,9 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   of whatever it was asked about (`passType(src) ▹ C`), a Pairs node pairs whatever comes in, and a node with nothing
   wired in is Item. The card's unit label is its type, written as the type cue writes it (`unitHtml`), not "paper ×
   X". Snapshot: only card labels (ResearchPaper ▹ ConversationalMetric where it said paper × ConversationalMetric).
+- **Stage 5e, step 1: a row is its item.** A Sheet's row id is its item; older flows' short keys (`terms.rows`) are
+  turned into items when the page loads a flow (`rowsAsItems`, which also rekeys a board's positions), and the next
+  save writes them. `flowm/answers.py` reads both, so no migration is needed. Snapshot: same ids everywhere.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:

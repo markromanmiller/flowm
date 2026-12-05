@@ -1921,12 +1921,9 @@ const hasTerms = n => !!(n && n.terms && TERMS_KINDS.has(n.kind));
 let manualJson = {};             // manual/answers as stored
 let answersBase = {};            // the answers as last read from statements: what saveManual compares yours with
 let syncing = null, syncAgain = false;
-function rowItems() {            // row item -> [sheet id, row key]
+function rowItems() {            // a Sheet's own row (its item) -> [sheet id, the item]
   const m = new Map();
-  for (const n of (flow && flow.nodes) || []) if (n.kind === "sheet") {
-    for (const [k, it] of Object.entries((n.terms || {}).rows || {})) m.set(it, [n.id, k]);
-    for (const r of n.rows || []) if (isUid(r.id) && !m.has(r.id)) m.set(r.id, [n.id, r.id]);
-  }
+  for (const n of (flow && flow.nodes) || []) if (n.kind === "sheet") for (const r of n.rows || []) if (!m.has(r.id)) m.set(r.id, [n.id, r.id]);
   return m;
 }
 const oneValue = (e, a) => { const r = stmtsAbout(e).find(r => r[1] === a); return r ? r[3] : null; };
@@ -2086,14 +2083,21 @@ function fillOf(F) {             // pair -> the pair with the template filled in
     out.set(id, { ...it, pair: it.text, text: t.replace(/\{\s*(first|next)\.([^{}]+?)\s*\}/g, (m, w, nm) => fillSlot(it[w], nm)) }); }
   memo.set(F.id, out); return out;
 }
-function rowItemOf(sid, key) {   // a Sheet's row key -> the row's item (a row not minted yet: "sheet:key")
-  if (isUid(key)) return key; const S = nodeById(sid); return (((S && S.terms) || {}).rows || {})[key] || `${sid}:${key}`;
+function rowsAsItems(fl) {        // older flows keyed a Sheet's rows by a short key, its item in terms.rows: key them by item
+  const m = {};                    // (tools/migrate.py row-ids does the same to the stored flow)
+  for (const n of fl.nodes) if (n.kind === "sheet" && n.terms && n.terms.rows) { Object.assign(m, n.terms.rows); delete n.terms.rows; }
+  if (!Object.keys(m).length) return;
+  for (const n of fl.nodes) {
+    if (n.kind === "sheet") n.rows = (n.rows || []).map(r => m[r.id] ? { ...r, id: m[r.id] } : r);
+    const pos = n.board && n.board.pos;     // a board's positions over rows
+    if (pos) n.board.pos = Object.fromEntries(Object.entries(pos).map(([k, v]) => [m[k] || k, v]));
+  }
 }
+const rowItemOf = (sid, key) => key;   // a row's key is its item (rowsAsItems)
 function itemOfAnsKey(key) {
   if (isUid(key)) return key;
   if (key.includes("~")) { const [a, b] = key.split("~", 2).map(itemOfAnsKey); return pairIdOf(a, b); }
-  for (const n of flow.nodes) { const it = ((n.terms || {}).rows || {})[key]; if (it) return it; }
-  const S = flow.nodes.find(n => n.kind === "sheet" && (n.rows || []).some(r => r.id === key)); return S ? `${S.id}:${key}` : key;
+  return key;
 }
 function buildAnswers() {
   const A = new Map(), put = (nid, id, a) => { if (!id || !a) return; let m = A.get(nid); if (!m) A.set(nid, m = new Map()); m.set(id, a); };
@@ -2380,10 +2384,10 @@ function ensureTerms(n, defs) {  // n's attributes, options, columns, component 
     for (const c of n.columns || []) if (!t.columns[c.id]) t.columns[c.id] = mint(String(c.name || "").trim() || "(unnamed column)");
     if ((n.rows || []).length) {
       if (!t.component) { t.component = mint(title); defs.push([TID.component, t.component, TID.sheetComp, "uuid"]); }
-      t.rows = t.rows || {};
       const member = new Set(stmtsUnder(TID.component).filter(r => r[3] === t.component).map(r => r[2]));
       for (const r of n.rows) {
-        const it = isUid(r.id) ? r.id : t.rows[r.id] || (t.rows[r.id] = newUid());
+        if (!isUid(r.id)) r.id = newUid();      // a row is its item, minted when made
+        const it = r.id;
         if (!member.has(it) && !defs.some(d => d[0] === TID.component && d[1] === it && d[2] === t.component)) defs.push([TID.component, it, t.component, "uuid"]);
       }
     }
@@ -2399,7 +2403,6 @@ function itemOfKey(key, rows, defs) {   // the item a key stands for; a new pair
     if (made) return made[1];
     const m = newUid(); defs.push([TID.component, m, TID.pair, "uuid"], [TID.first, m, a, "uuid"], [TID.next, m, b, "uuid"]); return m;
   }
-  for (const n of flow.nodes) { const it = ((n.terms || {}).rows || {})[key]; if (it) return it; }
   return null;
 }
 function answerTriples(ans, defs) {     // "attr|entity" -> {multi, vals: Map("type|value" -> [value, type])}, for nodes with terms
@@ -2449,7 +2452,7 @@ function answerChanges(defs = []) {     // statements that turn the answers as l
 function rowRemovals() {          // rows taken out of a Sheet: their membership ends
   const out = [], stamp = new Date().toISOString();
   for (const n of flow.nodes.filter(n => n.kind === "sheet" && (n.terms || {}).component)) {
-    const keep = new Set((n.rows || []).map(r => isUid(r.id) ? r.id : (n.terms.rows || {})[r.id]));
+    const keep = new Set((n.rows || []).map(r => r.id));
     for (const r of stmtsUnder(TID.component)) if (r[3] === n.terms.component && !keep.has(r[2])) out.push([TID.removal, r[0], stamp, "str"]);
   }
   return out;
@@ -5112,6 +5115,7 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     if (s.metadata.hasPendingWrites || (incoming && incoming === lastSaved)) return;
     if (dirty && !first) return;
     flow = d ? { name: d.name, nodes: d.nodes || [], edges: d.edges || [], panels: d.panels || {}, applied: d.applied || [], updated: d.updated } : { name: "Untitled flow", nodes: [], edges: [], panels: {}, applied: [] };
+    rowsAsItems(flow);
     baseUpdated = d ? d.updated || null : null;
     lastSaved = incoming || "";
     if (s.metadata.fromCache) setStatus("Loaded from this device; checking for newer changes…");

@@ -41,15 +41,16 @@ PROBE = r"""
       for (const n of flow.nodes) nodes[n.id] = { kind: n.kind, code: n.code || "", inactive: !!n.inactive, reached: [] };
       for (const e of W) {
         const k = key(e); ws[k] = { from: e.from, port: e.port || "", to: e.to, slot: e.slot || "", order: !!isOrderWire(e), fires: [] };
-        try { const r = rowsOnWire(e); if (r) ws[k].rows = r.map(rowId).sort(); } catch (x) { ws[k].rowError = String(x); }
+        if (typeof rowsOnWire === "function") try { const r = rowsOnWire(e); if (r) ws[k].rows = r.map(rowId).sort(); } catch (x) { ws[k].rowError = String(x); }
       }
       if (RULES === "sets") {                          // the set evaluator (refactor step 1)
         const E = evalSets();          // a set is ids and a type: rows, parts (through the type's ▹) and the rest are told apart by lookups
-        const rowsIn = S => [...S.ids].map(id => rowOf(S.type, id)).filter(Boolean).map(rowId);
-        const wholes = S => [...new Set([...S.ids].filter(id => !rowOf(S.type, id)).map(id => biggerOf(S.type, id) || id))];
-        const parts = S => [...S.ids].filter(id => !rowOf(S.type, id) && (biggerOf(S.type, id) || itemOf(id)));
-        for (const n of flow.nodes) { const S = E.nodeIn.get(n.id); if (!S) continue; nodes[n.id].reached = wholes(S); const r = rowsIn(S); if (r.length) nodes[n.id].rows = r; }
-        for (const e of W) { const S = E.wire.get(wireId(e)), w = ws[key(e)]; if (!S) continue; w.fires = wholes(S); if (S.type) w.type = typeText(S.type);
+        const isRow = (S, id) => typeof rowOf === "function" && !!rowOf(S.type, id);
+        const rowsIn = S => typeof rowOf !== "function" ? [] : [...S.ids].map(id => rowOf(S.type, id)).filter(Boolean).map(rowId);
+        const wholes = S => [...new Set([...S.ids].filter(id => !isRow(S, id)).map(id => biggerOf(S.type, id) || id))];
+        const parts = S => [...S.ids].filter(id => !isRow(S, id) && (biggerOf(S.type, id) || itemOf(id)));
+        for (const n of flow.nodes) { const S = E.nodeIn.get(n.id); if (!S) continue; nodes[n.id].reached = wholes(S); nodes[n.id].ids = [...S.ids]; const r = rowsIn(S); if (r.length) nodes[n.id].rows = r; }
+        for (const e of W) { const S = E.wire.get(wireId(e)), w = ws[key(e)]; if (!S) continue; w.fires = wholes(S); w.ids = [...S.ids]; if (S.type) w.type = typeText(S.type);
           const its = parts(S); if (its.length) w.items = its; }
       } else for (const pid of papers) {               // as reachedFor() does
         const res = resOf(pid), memo = {};
@@ -64,7 +65,7 @@ PROBE = r"""
         }
       }
       if (RULES !== "sets") for (const n of flow.nodes) { try { const rs = rowsInto(n); if (rs.length) nodes[n.id].rows = rs.map(rowId).sort(); } catch (x) {} }
-      for (const v of [...Object.values(nodes), ...Object.values(ws)]) { (v.reached || v.fires).sort(); if (v.items) v.items.sort(); if (v.rows) v.rows.sort(); }
+      for (const v of [...Object.values(nodes), ...Object.values(ws)]) { (v.reached || v.fires).sort(); if (v.items) v.items.sort(); if (v.rows) v.rows.sort(); if (v.ids) v.ids.sort(); }
       if (typeof matchPick === "object") { Object.keys(matchPick).forEach(k => delete matchPick[k]); render(); }   // its first pick depends on load order
       const cards = {}, flat = t => String(t || "").replace(/\s+/g, " ").trim();     // what the page shows: each card's text, and the wires as drawn
       document.querySelectorAll(".node[data-id]").forEach(el => { cards[el.dataset.id] = flat(el.textContent); });
@@ -179,7 +180,7 @@ def compare(a):
             for k in sorted(set(xs) | set(ys)):
                 if k not in xs or k not in ys:
                     lines.append(f"  {part[:-1]} {k}: only in {'B' if k not in xs else 'A'}"); continue
-                for f in (field, "rows", "items"):
+                for f in (field, "rows", "items", "ids"):
                     p, q = set(xs[k].get(f) or []), set(ys[k].get(f) or [])
                     if p != q:
                         lab = xs[k].get("code") or k
