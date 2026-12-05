@@ -258,7 +258,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls", "run-log", "link-ends", "cited-items"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -280,6 +280,11 @@ def main():
         return name_calls(a, store, vocab)
     if a.cmd == "run-log":
         return run_log(a, store)
+    if a.cmd == "cited-items":
+        items = store.oa_items()
+        n = store.cited_to_items(items) if a.write else sum(1 for r in store.current() if r["attribute"] == store.CITED and r["value_type"] == "str" and store._oa(r["value"]) in items)
+        print(f"aCitedWork naming an item by its OpenAlex ID: {n}" + ("" if a.write else " (nothing written; --write to write)"))
+        return
     if a.cmd == "link-ends":
         return link_ends(a, store, vocab)
     if a.write:

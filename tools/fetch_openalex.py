@@ -20,7 +20,7 @@ def main(name):
         raise SystemExit(f"no project {name!r} (or it has no papers)")
     vals = store.values([p["id"] for p in ps])
     todo = {p["openalex"][0]: p for p in ps if p["openalex"] and not vals.get(p["id"], {}).get(store.CITED)}
-    st, got_ab, got_refs = [], 0, 0
+    st, got_ab, got_refs, items = [], 0, 0, store.oa_items()
     ids = sorted(todo)
     for i in range(0, len(ids), 50):
         r = openalex.get("works", filter="openalex:" + "|".join(ids[i:i + 50]), per_page=50,
@@ -33,7 +33,7 @@ def main(name):
             if ab and not p["abstract"]:
                 st.append((store.ABSTRACT, p["id"], ab, "str")); got_ab += 1
             refs = [openalex.short(x) for x in w.get("referenced_works") or []]
-            st += [(store.CITED, p["id"], x, "str") for x in refs]
+            st += [(store.CITED, p["id"], *store.cited_value(x, items)) for x in refs]   # the work's item, if it is one
             got_refs += bool(refs)
     if st:
         store.write(f"openalex-{name}.csv", st, "Abstracts and references from OpenAlex (tools/fetch_openalex.py).")

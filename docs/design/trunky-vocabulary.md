@@ -50,6 +50,12 @@ from then on it's "the existing thing named X", bound by its UUID, and renaming 
   Today's `aFieldOption`/`theOptionCriterion` on the `anItemField` statement's handle goes away. The call still
   records what it sent (field prompts).
 
+- **aCitedWork** (Mark, 2026-12-05): a work's references stay OpenAlex IDs (`str`) while the cited work isn't an item.
+  When a paper with that OpenAlex ID becomes an item (`store.add_paper`), every `aCitedWork` naming it by ID is
+  rewritten to name the item (`uuid`), the old statement replaced (`store.cited_to_items`); references written after
+  that name the item at once. Works that were items before the rule: `tools/migrate.py cited-items --write`.
+  Search results and citing works stay in the OpenAlex cache: they aren't items until someone adds one.
+
 ## Open, for later
 
 - **Fallback for theName**: when an item has no `theName`, look for any attribute tagged with a component such as

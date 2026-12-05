@@ -16,15 +16,21 @@ def load(project, forward=True):
     ps = store.project_papers(project)
     ids = {p["id"] for p in ps}
     own = {w for p in ps for w in p["openalex"]}
-    by_oa = {}                                   # OpenAlex ID -> an item in the store that has it (any project)
+    by_oa = store.oa_items()                     # OpenAlex ID -> an item in the store that has it (any project)
+    oa_of = {}
+    for w, item in by_oa.items():
+        oa_of.setdefault(item, w)
     names = store.names()
-    for r in store.current():
-        if r["attribute"] == store.OPENALEX:
-            by_oa.setdefault(openalex.short(r["value"]), r["entity"])
     raw = {}
-    for r in store.current():
+    for r in store.current():                    # aCitedWork: the cited work's item, or (not an item yet) its OpenAlex ID
         if r["attribute"] == store.CITED and r["entity"] in ids:
-            raw.setdefault(r["entity"], []).append(openalex.short(r["value"]))
+            if r["value_type"] == "uuid":
+                if r["value"] in ids or r["value"] not in oa_of:
+                    continue                     # one of this project's papers (or an item with no OpenAlex ID)
+                w = oa_of[r["value"]]
+            else:
+                w = openalex.short(r["value"])
+            raw.setdefault(r["entity"], []).append(w)
     info = {}
 
     def note(w):

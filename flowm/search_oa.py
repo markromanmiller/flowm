@@ -129,7 +129,8 @@ def add(project, wid, where="an OpenAlex Search node"):
     pid = store.add_paper(pr["review"], pr["set"], f, f"Added from {where} ({wid}).")
     refs = list(dict.fromkeys(openalex.short(x) for x in w.get("referenced_works") or []))
     if refs:                               # its references, from the same record (as tools/fetch_openalex.py writes them)
-        store.write(pr["set"], [(store.CITED, pid, x, "str") for x in refs], f"References from OpenAlex ({wid}).")
+        items = store.oa_items()             # a reference that is already an item is written as that item
+        store.write(pr["set"], [(store.CITED, pid, *store.cited_value(x, items)) for x in refs], f"References from OpenAlex ({wid}).")
     return {"id": pid, "reused": False, "abstract": bool(f.get("abstract")), "refs": len(refs)}
 
 

@@ -24,7 +24,7 @@ VENUE = "0edf762a-9a26-4849-8002-bc071fb74d9c"          # theVenue
 DOI = "a8aecffd-c667-46e3-8f4f-ad3a642d31fe"            # theDOI
 OPENALEX = "5fab6903-91fa-46a3-8322-6f7ec954f4bb"       # theOpenAlexID
 ABSTRACT = "8da56a78-03af-4a22-b119-e052f686e3fb"       # theAbstract
-CITED = "db8bbae7-7691-4746-b170-565341f3698a"          # aCitedWork (OpenAlex ID of a work this paper cites)
+CITED = "db8bbae7-7691-4746-b170-565341f3698a"          # aCitedWork (a work this paper cites: its item, else its OpenAlex ID)
 INCLUSION = "a320ff74-4942-4de1-9fe9-876803331d26"      # anInclusion (review -> paper)
 PDF = "8df284b1-73e5-4c52-ba1a-8c556c2554d8"            # thePDFLocation
 COMPONENT = "90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a"      # aComponent (an item's kind)
@@ -234,7 +234,36 @@ def add_paper(review, set_name, p, note):
             st.append((attr, pid, str(p[k]), "str"))
     st.append((INCLUSION, review, pid, "uuid"))
     write(set_name, st, note)
+    if p.get("openalex"):
+        cited_to_items({_oa(p["openalex"]): pid})
     return pid
+
+
+def oa_items():
+    """{OpenAlex ID (short): the item that has it} across the store (the first, where two items share one)."""
+    out = {}
+    for r in current():
+        if r["attribute"] == OPENALEX:
+            out.setdefault(_oa(r["value"]), r["entity"])
+    return out
+
+
+def cited_value(w, items):
+    """An aCitedWork value for OpenAlex work w: (its item, "uuid") when it is one, else (w, "str")."""
+    return (items[w], "uuid") if w in items else (w, "str")
+
+
+def cited_to_items(found):
+    """found: {OpenAlex ID: item}. Every aCitedWork still naming one of those works by its OpenAlex ID now names the item:
+    a new statement in the same set, the old one replaced (so readers that follow replacements see only the item)."""
+    by_set = {}
+    for r in current():
+        if r["attribute"] == CITED and r["value_type"] == "str" and _oa(r["value"]) in found:
+            h = str(uuid.uuid4())
+            by_set.setdefault(r["set"], []).extend([(h, CITED, r["entity"], found[_oa(r["value"])], "uuid"), (REPLACEMENT, r["handle"], h, "uuid")])
+    for s, st in by_set.items():
+        write(s, st, "FlowM: cited works that are now items in the store (aCitedWork names the item, not its OpenAlex ID).")
+    return sum(len(st) // 2 for st in by_set.values())
 
 
 # ---------------- projects ----------------
