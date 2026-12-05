@@ -345,6 +345,18 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
 - **Stage 5e, step 1: a row is its item.** A Sheet's row id is its item; older flows' short keys (`terms.rows`) are
   turned into items when the page loads a flow (`rowsAsItems`, which also rekeys a board's positions), and the next
   save writes them. `flowm/answers.py` reads both, so no migration is needed. Snapshot: same ids everywhere.
+- **Stage 5e, step 2: no row type.** A Sheet's own rows are items of its component (type: the component's name, as
+  the store says); an Items node's are of the component picked. No row type, no `rows` flag on sets, no `rowOf`.
+  Filter has one body: it tests a wire's value or one of the items' own attributes (`itemAttrs`, `attrValsAt`: a
+  Sheet's cells as typed, else the store). Follow without an Attribute follows an item-valued attribute picked on the
+  card; Join pairs any items whose picked attributes agree and now carries pair ids (it passed its input rows through
+  before: JN1 6+1 rows -> 4 pairs, which W6 already listed). A Sheet lists its own rows or whatever comes in, with the
+  columns of the Sheets those items are rows of. A Manual sorting rows or an Items node's items keeps each answer under
+  the item (it nested them under the Sheet or node: same statements, flat buffer; answers.py too). An Ask with the
+  built-in paper input reads any other item as its Sheet row's columns, else its attributes. Pair text names its two
+  items whatever they are. Fixed on the way: "+ row" did nothing on this branch since 4b (a comment swallowed it).
+  Checked: snapshot ids identical except JN1; planned calls 0/2/9/0; a save round trip on a copy (rows stored by
+  item, no terms.rows, a typed cell is one statement about the row's item, nothing else rewritten).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:

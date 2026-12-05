@@ -18,7 +18,7 @@ UID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
 def item_sources_above(flow, nid, by_attr):
     """{item: node id} for the Items by component / Single item nodes upstream of a node (the page's itemSrcsAbove):
-    a Manual sorting their items keeps its answers under the node they come from."""
+    the items a Manual may sort as themselves (this project's, though they're neither papers nor rows)."""
     nodes = {n["id"]: n for n in (flow or {}).get("nodes", [])}
     comp = {}
     for r in by_attr.get(store.COMPONENT, ()):
@@ -87,8 +87,8 @@ def project(flow, manual, rows, papers=None):
             name, isrc = {v: k for k, v in (t.get("options") or {}).items()}, item_sources_above(flow, n["id"], by_attr)
             for r in by_attr.get(t.get("attr"), ()):
                 e, v = r["entity"], name.get(r["value"], r["value"]) if r["value_type"] == "uuid" else r["value"]
-                w = isrc.get(e) or (row_of[e][0] if e in row_of and n.get("view") == "board" else whole.get(e) if e not in papers else None)
-                if not (w or e in papers or e in row_of or is_pair(e)):
+                w = None if e in isrc or e in row_of or e in papers else whole.get(e)   # an item sorted as itself: under itself; a part: its paper
+                if not (w or e in papers or e in row_of or e in isrc or is_pair(e)):
                     continue                                         # another project's paper, or a part of one
                 if w:
                     mine.setdefault(w, {}).setdefault("items", {})[key(e)] = {"value": v}
