@@ -171,6 +171,32 @@ def call_def(call, by_ent, ids):
             "component": (names.get(comp) or UNNAMED) if comp else None, "quotes": one(st, "theQuotePolicy"), "fields": fields}
 
 
+def _camel(text):
+    """"co-presence measure" -> "CoPresenceMeasure"; a name already in that shape is kept."""
+    words = [w for w in __import__("re").split(r"[^0-9A-Za-z]+", str(text or "")) if w]
+    return "".join(w if w[1:] != w[1:].lower() and w[0].isupper() else w[:1].upper() + w[1:] for w in words)
+
+
+def call_name(n, kind, component, ordinal):
+    """A call's theName, as an attribute of its answers: multiplicity, what the values are, node code.call number
+    ("aCoPresenceMeasure N17.3", "theScore N1.4", "theBestOption N5.1", "theAnswer N7.2"; items of an unnamed
+    component: "anAnswer N19.1"). The number is the call's
+    place among the node's calls, in the order they were made. A rename later is a new theName (names needn't stay
+    current or be unique)."""
+    code = f"{n.get('code') or n['id']}.{ordinal}"
+    if kind == "noul":
+        return f"theScore {code}"
+    if kind == "choice":
+        return f"theBestOption {code}"
+    if not component:
+        return f"theAnswer {code}"
+    raw = "anAnswer" if component == UNNAMED else component                       # items of a component nobody named
+    if __import__("re").fullmatch(r"(a|an)[A-Z][0-9A-Za-z]*", str(raw).strip()):   # already says it's several
+        return f"{str(raw).strip()} {code}"
+    c = _camel(raw)
+    return f"{'an' if c[:1].lower() in 'aeiou' else 'a'}{c} {code}"
+
+
 def _point(node, attr, value, by_ent, out):
     """theCurrentCall / theLastRunCall of node is value: written once, later values replace the earlier statement."""
     old = [r for r in by_ent.get(node, []) if r["attribute"] == attr]
@@ -204,7 +230,8 @@ def call_for(project, n):
         call = u()
         st += [(store.COMPONENT, call, ids["FlowMExtraction"], "uuid"), (ids["theInstructions"], call, want["instructions"], "str"),
                (ids["theModel"], call, want["model"], "str"), (ids["theInputSection"], call, want["input"], "str"),
-               (ids["theQuotePolicy"], call, want["quotes"], "str"), (ids["aCall"], node, call, "uuid")]
+               (ids["theQuotePolicy"], call, want["quotes"], "str"), (ids["aCall"], node, call, "uuid"),
+               (store.NAME, call, call_name(n, "extract", want["component"], len(calls) + 1), "str")]
         if want["component"] == UNNAMED:        # no component named: the node's own, unnamed (the one its earlier calls used)
             comp = next((r["value"] for c in calls for r in by_ent.get(c, []) if r["attribute"] == ids["theItemComponent"]
                          and r["value"] not in store.names()), None) or u()
@@ -352,7 +379,8 @@ def jev_call_for(project, n, want=None, note=None):
         call = u()
         st += [(store.COMPONENT, call, V.JEV_NOUL_CALL if want["kind"] == "noul" else V.JEV_CHOICE_CALL, "uuid"),
                (V.INSTRUCTIONS, call, want["instructions"], "str"), (V.MODEL, call, want["model"], "str"),
-               (V.INPUT_TEXT, call, want["input"], "str"), (V.A_CALL, node, call, "uuid")]
+               (V.INPUT_TEXT, call, want["input"], "str"), (V.A_CALL, node, call, "uuid"),
+               (store.NAME, call, call_name(n, want["kind"], None, len(calls) + 1), "str")]
         if want["kind"] == "noul":
             st += [(V.TRUE_CRIT, call, want["true"], "str"), (V.FALSE_CRIT, call, want["false"], "str")]
         for name, crit in want.get("choices") or []:

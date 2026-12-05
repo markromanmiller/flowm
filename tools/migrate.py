@@ -23,6 +23,10 @@ The flow gets each node's Trunky ids in `terms` (a field linked copies don't com
 columns: {column id: attr}, component, rows: {row key: item}}. A key that is already a UUID is the item itself.
 Full text answers (PDFs on file) stay in manual/answers until the papers library moves (step 7).
 
+`name-calls` gives every call that has no theName one, as calls.py names new calls ("aCoPresenceMeasure N17.3":
+multiplicity, what the values are, node code.call number in the order the node's calls were made). A call several
+nodes share is named after the first of them.
+
 `results` (step 4d) writes what runs/latest holds and calls.py didn't already write, through calls.py, each answer
 recorded at the time its paper was run: Jev noul and choice answers (JevNoulCall, JevChoiceCall), per item where they
 were asked of each answer, and extraction answers from before calls.py (their items get ids then; a per-item Jev answer
@@ -251,7 +255,7 @@ def iso(at):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results"])
+    ap.add_argument("cmd", nargs="?", default="plan", choices=["plan", "check", "results", "check-results", "name-calls"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--project")
     ap.add_argument("--write", action="store_true")
@@ -269,6 +273,8 @@ def main():
         return results(a, store, vocab)
     if a.cmd == "check-results":
         return check_results(a, store, vocab)
+    if a.cmd == "name-calls":
+        return name_calls(a, store, vocab)
     if a.write:
         out, said = vocab.plan()
         if out:
@@ -305,6 +311,47 @@ def main():
                 if isinstance(n.get("link"), dict) and isinstance(n["link"].get("base"), dict):
                     n["link"]["base"]["terms"] = terms[n["id"]]     # agreed with its copies: they have the same terms
         tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(raw, indent=1)); os.replace(tmp, f)
+
+
+def name_calls(a, store, vocab):
+    """theName for every call without one (see the module notes)."""
+    from flowm import calls as C, config
+    rows = store.current()
+    by_ent = {}
+    for r in rows:
+        by_ent.setdefault(r["entity"], []).append(r)
+    names = store.names()
+    named = {r["entity"] for r in rows if r["attribute"] == store.NAME}
+    ext, comp_attr = C.KNOWN["FlowMExtraction"], C.KNOWN["theItemComponent"]
+    total = 0
+    for p in store.projects():
+        if a.project and p["name"] != a.project:
+            continue
+        flow = doc(config.PROJECTS / p["name"], "flows/flow") or {}
+        nodes = {n["id"]: n for n in flow.get("nodes", [])}
+        st, said = [], []
+        for r in rows:
+            if r["attribute"] != store.FLOWM_NODE_ID or not str(r["value"]).startswith(p["name"] + "/"):
+                continue
+            nid = r["value"].split("/", 1)[1]
+            n = nodes.get(nid) or {"id": nid, "code": nid}               # a node since deleted: named by its id
+            calls = [x["value"] for x in by_ent.get(r["entity"], []) if x["attribute"] == vocab.A_CALL]
+            for i, c in enumerate(calls, 1):
+                if c in named:
+                    continue
+                kinds = {x["value"] for x in by_ent.get(c, []) if x["attribute"] == store.COMPONENT}
+                kind = "noul" if vocab.JEV_NOUL_CALL in kinds else "choice" if vocab.JEV_CHOICE_CALL in kinds else "extract" if ext in kinds else None
+                if not kind:
+                    continue
+                comp = next((x["value"] for x in by_ent.get(c, []) if x["attribute"] == comp_attr), None)
+                cname = (names.get(comp) or C.UNNAMED) if comp else None
+                name = C.call_name(n, kind, cname, i)
+                st.append((store.NAME, c, name, "str")); named.add(c); said.append(name)
+        print(f"{p['name']}: {len(st)} calls to name" + (": " + ", ".join(said) if said else ""))
+        total += len(st)
+        if a.write and st:
+            store.write(p["set"], st, "FlowM: names for calls made before calls were named (tools/migrate.py name-calls).")
+    print(f"{total} in all" + ("" if a.write else " (nothing written; --write to write)"))
 
 
 def utc(t):
