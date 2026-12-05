@@ -35,11 +35,11 @@ def path_name(a, names):
 
 
 def listing(values, with_ids=False):
-    """[{id, name, papers}] most-covered first ("papers": how many of the things have it, papers or items; with_ids:
+    """[{id, name, count}] most-covered first ("count": how many of the things have it; with_ids:
     "ids", which ones, so the page can count only the items that still reach the node)."""
     names = store.names()
-    return sorted(({"id": a, "name": path_name(a, names), "papers": len(v), **({"ids": list(v)} if with_ids else {})} for a, v in values.items()),
-                  key=lambda x: (-x["papers"], x["name"].lower()))
+    return sorted(({"id": a, "name": path_name(a, names), "count": len(v), **({"ids": list(v)} if with_ids else {})} for a, v in values.items()),
+                  key=lambda x: (-x["count"], x["name"].lower()))
 
 
 def of_items(ids):
