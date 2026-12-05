@@ -148,6 +148,8 @@ The flow is read at about node scale, so the cues only need to work there, not z
 - **runs/latest goes.** Pair text and Fill (StringFormat) text are computed; whether a paper has a PDF or full text is
   a fact about files, which the papers library asks the server for; embeddings stay in their on-disk cache (one vector
   is 21,848 characters as base64, about 15 abstracts); run times and cost are a run log.
+- **Embed is keyed by item, and its similarities are computed when asked for** (decided 2026-12-04) from the vector
+  cache, for the items on its wire now; nothing but the vectors is kept.
 
 ### A wire is ids and a type (decided 2026-12-04, later still)
 
@@ -163,10 +165,18 @@ The flow is read at about node scale, so the cues only need to work there, not z
 - **Mixed inputs are allowed and say so.** A node whose inputs carry different types (e.g. a Cluster with dimensions
   over Paper and over Paper ▹ OutputDevice) works on their union by default (type `Paper or Paper ▹ OutputDevice`); an
   item a dimension doesn't see is "not reached" there. Cluster (and Plot) offer union or intersection.
-- **Roll-up is Follow up a ▹** (decided 2026-12-04). Following `Set[Paper ▹ C] + (C → V)` back up gives `Set[Paper]
-  + (Paper → [V])`: each bigger item once, carrying its parts' values as several values. Recode, StringFormat and the
-  rest take that as any multi-valued mapping (a StringFormat slot joins the values, one per line). StringFormat works
-  per item; nothing rolls up implicitly.
+- **Attribute and Follow** (decided 2026-12-04, replacing "roll-up is Follow up a ▹" from earlier the same day):
+  - **Attribute** takes `Set[T]` and puts out `Set[T] + (T → [V])`: each item's own values, as stored. It only reads:
+    a path through an Ask's call never asks that Ask or waits for it (which items would it ask about?). If the Ask
+    runs anyway, a later round reads what it wrote.
+  - **Follow** is the image of a set under an item-valued mapping: `Set[T] + (T → [C])` gives `Set[C]`, each item
+    once. The mapping rides in from an Attribute or is picked in the card (a Sheet's reference column).
+  - **Going up a ▹ is a mapping too**: on `Set[Paper ▹ C]` an Attribute offers "whole by N17" (`C → Paper`, read
+    backwards from N17's call statements); Follow then gives `Set[Paper]`.
+  - **Roll-up is a path**: on papers, "N17 → text" gives `Paper → [Str]` (a StringFormat slot joins the values, one per
+    line). Steps through stored attributes first; steps through computed mappings (a Recode's output) later, once
+    it's decided what happens to items that never reached that node along the wires.
+  - StringFormat works per item; nothing rolls up implicitly.
 
 ## Open
 

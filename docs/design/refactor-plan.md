@@ -320,10 +320,14 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
     OpenAlex data, Citations, Dendrogram, Embed's text, `runPanel`, `answerDiffs`, `openLink`, `remerge`.
-  - Stage 5: runs/latest goes (paper list from statements plus `/api/papers` for PDF/full-text flags; Embed's items
-    and similarities in the embed doc, keyed by item, not by first paper; run log); ismar E1 wired from Papers through
+  - Stage 5: runs/latest goes (paper list from statements plus `/api/papers` for PDF/full-text flags; Embed keyed by
+    item, similarities computed when asked for from the vector cache, no stored similarity doc; run log); ismar E1 wired from Papers through
     `flows/additions`, on the copy, live with Mark's OK. Board and Link editing buffers keyed by item.
-  - At deploy: apply `tools/migrations/rollup-c3-follow-up.json` (three-body and triads C3 through Follow up).
+  - Follow and Attribute as decided (edge grammar, "Attribute and Follow"): Follow takes an item-valued mapping
+    (from an Attribute, or a reference column picked in the card) and carries no values; Attribute offers "whole by
+    <node>" on parts and names call steps by their node ("N17 → theAnswerText"); 3f's Follow (up) is replaced. C3
+    becomes N17 → Attribute (whole by N17) → Follow → Attribute (N17 → theAnswerText) → StringFormat.
+  - At deploy: apply `tools/migrations/rollup-c3-follow-up.json` (to be redone for the new C3 chain) (three-body and triads C3 through Follow up).
 
 ## Why this order
 
