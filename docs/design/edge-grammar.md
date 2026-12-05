@@ -2,7 +2,7 @@
 
 Status: decisions as of 2026-12-04, from Mark's sessions of 2026-12-01 to 12-04. The earlier running notes are on
 the `trunky-facts` branch (`docs/trunky-facts-notes.md`). The visual studies are in `wire-cues/`, next to this file.
-Nothing here is built yet.
+What's built so far, on `trunky-facts`, is listed in `refactor-plan.md` (Progress).
 
 The aim: research papers become one kind of thing FlowM handles, not the shape of the whole program. Every fact
 FlowM keeps lives in Trunky statements. Paper-specific nodes (Full text, OpenAlex, Citations) become a library.
@@ -162,7 +162,7 @@ The flow is read at about node scale, so the cues only need to work there, not z
   item's values up into a bigger one implicitly.
 - **Mixed inputs are allowed and say so.** A node whose inputs carry different types (e.g. a Cluster with dimensions
   over Paper and over Paper ▹ OutputDevice) works on their union by default (type `Paper or Paper ▹ OutputDevice`); an
-  item a dimension doesn't see gets "missing". Cluster (and Plot) offer union or intersection.
+  item a dimension doesn't see is "not reached" there. Cluster (and Plot) offer union or intersection.
 - **Roll-up is Follow up a ▹** (decided 2026-12-04). Following `Set[Paper ▹ C] + (C → V)` back up gives `Set[Paper]
   + (Paper → [V])`: each bigger item once, carrying its parts' values as several values. Recode, StringFormat and the
   rest take that as any multi-valued mapping (a StringFormat slot joins the values, one per line). StringFormat works

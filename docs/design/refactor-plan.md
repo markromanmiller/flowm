@@ -316,23 +316,14 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   (`calls.py` agrees). No flow has an extraction there, so no signature changes. Cluster and Plot take the items of any
   input (union, default) or of every input (intersection), the `combine` setting: on three-body's X1 (measures and
   papers) intersection shows nothing; on human-duplex's Y1 it keeps 7 of 15 papers. Snapshot: only the new control.
-- **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
-  - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
-    - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it
-      (shown inactive); the selected paper (`focusPaper`) becomes a selected item; `detailFor`, `focusFor`, `focusHtml`;
-    - wire viewers (`viewerHtml`, `edgeValue`), counts ("N of M papers"), `unitOf`;
-    - Manual (`manualHtml`, `boardUnits`, `bindBoard`, `groupCards`, `cardInput`, queue), Sheets wired from items
-      (`sheetRows`, `sheetHtml`), Link (`match*`);
-    - Filter, Recode, Limit, Calculate (`filterVals`, `mapAt`, `limitVal`, `calcScore`/`rankItems`), Cluster
-      (`dimValue`), Plot, Dendrogram, Embed, OpenAlex data, Attribute (`attrValsFor` per unit);
-    - Items by component / Single item as plain items (no rows shim); Sheet rows as items for Follow, Join, Filter;
-    - `runPanel`, `answerDiffs`, `openLink`, `remerge` (manual answers only through `ansOf`).
-  - Stage 4, runs per item: `askRound` per Ask per unit of its input set (entity = the unit, text from its input
-    mapping); pairs virtual (`a~b` until written; the executor mints a pair when it records an answer about one,
-    looking for an existing one first); Fill computed on the page; derive keeps only Embed.
-  - Stage 5: runs/latest goes (paper list from statements plus `/api/papers` for PDF/full-text flags; Embed units in
-    the embed doc; run log); no "every paper" default (sources only; ismar E1 wired from Papers through
-    `flows/additions`, on the copy, live with Mark's OK).
+- **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
+  - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
+    Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
+    OpenAlex data, Citations, Dendrogram, Embed's text, `runPanel`, `answerDiffs`, `openLink`, `remerge`.
+  - Stage 5: runs/latest goes (paper list from statements plus `/api/papers` for PDF/full-text flags; Embed's items
+    and similarities in the embed doc, keyed by item, not by first paper; run log); ismar E1 wired from Papers through
+    `flows/additions`, on the copy, live with Mark's OK. Board and Link editing buffers keyed by item.
+  - At deploy: apply `tools/migrations/rollup-c3-follow-up.json` (three-body and triads C3 through Follow up).
 
 ## Why this order
 
