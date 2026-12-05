@@ -456,6 +456,7 @@ class Handler(BaseHTTPRequestHandler):
         POST /api/upload?paper=&node=[&token=]   file a PDF under a paper (body, or a kept one by token); text it
         POST /api/oadata/fetch?node=         OpenAlex data node: every paper's citation count and dates, fetched fresh
         POST /api/arxiv?node= {papers: [ids]}  fetch those papers' PDFs from arXiv and text them (Full text node)
+        POST /api/attrs/of {ids}, /api/attr/of {ids, id}   Attribute node: the attributes of the items on its wire, one's values
         POST /api/statements {statements: [[attribute, entity, value, value_type] or [handle, ...]], note}   append to the
                                              project's set (one ProvenanceInfo for the batch); returns the handles"""
         u = urlparse(self.path)
@@ -466,6 +467,17 @@ class Handler(BaseHTTPRequestHandler):
         pr = self.project()
         if not pr:
             return self.send(404, '{"error": "no such project"}')
+        if u.path in ("/api/attrs/of", "/api/attr/of"):   # Attribute node: {ids} -> its list; {ids, id} -> one attribute's values
+            from . import attrs
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except ValueError:
+                return self.send(400, '{"error": "send JSON"}')
+            al, values = attrs.of_items([str(x) for x in body.get("ids") or []])
+            if u.path == "/api/attrs/of":
+                return self.send(200, json.dumps(al))
+            v = values.get(str(body.get("id") or ""), {})
+            return self.send(200, json.dumps({"values": v, "names": attrs.item_names(v) if any(a["id"] == body.get("id") and a.get("items") for a in al) else {}}))
         if u.path in ("/api/citelist/read", "/api/citelist/match"):      # Citation list node (B#)
             from . import citelist
             try:

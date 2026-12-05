@@ -3,9 +3,10 @@ or, when the node is wired from a multi-answer extraction, that extraction's ite
 from . import store
 
 
-def values_of(ids, rows=None):
+def values_of(ids, rows=None, items=False):
     """{attr id: {entity: [values]}} for the given entities. Names are left out. An attribute whose values are item ids
-    (uuid) is followed one step: "a.b" is attribute b of the items that a points to (aSupportingQuote.theDescription)."""
+    (uuid) is followed one step: "a.b" is attribute b of the items that a points to (aSupportingQuote.theDescription).
+    items: also the item-valued attributes themselves, their values the item ids (what Follow follows)."""
     ids, values, rows = set(ids), {}, list(rows if rows is not None else store.current())
     hops = {}                                          # target item -> [(entity, a)]
     def add(a, ent, v):
@@ -19,6 +20,8 @@ def values_of(ids, rows=None):
             add(r["attribute"], r["entity"], r["value"])
         elif r["attribute"] != store.COMPONENT:
             hops.setdefault(r["value"], []).append((r["entity"], r["attribute"]))
+            if items:
+                add(r["attribute"], r["entity"], r["value"])
     for r in rows:
         if r["entity"] in hops and r.get("value_type", "str") != "uuid" and r["attribute"] != store.NAME:
             for ent, a in hops[r["entity"]]:
@@ -59,6 +62,22 @@ def load_items(ids):
     """(attrs, values) for items: values = {attr id: {item id: [values]}}."""
     values = values_of(ids)
     return listing(values, with_ids=True), values
+
+
+def of_items(ids):
+    """The Attribute node's view of the items on its input wire (any items: papers, parts, rows): [{id, name, papers,
+    items?}] most-covered first, "items" marking an attribute whose values are items."""
+    rows = list(store.current())
+    values = values_of(ids, rows, items=True)
+    uuids = {r["attribute"] for r in rows if r["entity"] in set(ids) and r.get("value_type") == "uuid"}
+    return [{**a, **({"items": True} if a["id"] in uuids else {})} for a in listing(values)], values
+
+
+def item_names(vals):
+    """{item id: name} for the item ids among an attribute's values."""
+    ids = {v for vs in vals.values() for v in vs}
+    names = store.names()
+    return {i: names[i] for i in ids if i in names}
 
 
 class ItemValues:

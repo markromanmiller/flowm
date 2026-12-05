@@ -308,7 +308,7 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   bigger item once, carrying its parts' values (`followVals()`; the value is what put it on the wire, through Filters,
   Limits, Sets and Ors: `valueWire()`). StringFormat passes items through one by one and reads a Follow slot as a list
   under the name of the node the values came from. Without rewiring, three-body's and triads' C3 now give M2 one card
-  per measure; rewired through Follow (the additions item in `tools/migrations/rollup-c3-follow-up.json`, applied on a
+  per measure; rewired through Follow (an additions item, since replaced by 3h's `rollup-c3-path.json`, applied on a
   copy with the server's own merge), C3's text is identical for every paper reaching M2, and M2's and X1's cards are
   unchanged. Live, that item is applied when the refactor is deployed, not before (master's code has no Follow up).
 - **Step 6e, stage 3g: Attribute per item; union or intersection.** An Attribute gives an item only its own values
@@ -316,6 +316,16 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   (`calls.py` agrees). No flow has an extraction there, so no signature changes. Cluster and Plot take the items of any
   input (union, default) or of every input (intersection), the `combine` setting: on three-body's X1 (measures and
   papers) intersection shows nothing; on human-duplex's Y1 it keeps 7 of 15 papers. Snapshot: only the new control.
+- **Step 6e, stage 3h: calls named; Attribute reads its wire; Follow along a mapping.** `calls.py` names each new call
+  ("aCoPresenceMeasure N17.3": multiplicity, what the values are, node code.call number; `migrate.py name-calls` names
+  the 20 made before, on the copy). An Attribute lists and reads what the store says about the items on its input wire
+  (`POST /api/attrs/of`, `/api/attr/of`: any items, no runs/latest), plus "whole by N17" on parts; it only reads.
+  Follow takes an item-valued Attribute and passes on the items it points to, each once, carrying nothing; 3f's
+  Follow (up) is gone. C3, rebuilt on a copy as N17 answers → Attribute (whole by N17) → Follow → Attribute
+  (aCoPresenceMeasure N17.1 → theAnswerText) → C3, gives the same text for every paper (9 in three-body, 7 in triads)
+  except the header line, which names the Attribute (V3) instead of N17. Snapshot: only Attribute menus and counts
+  (now out of the items on their wire); planned runs make the same calls (0, 2, 9). Migration item:
+  `tools/migrations/rollup-c3-path.json`.
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and probes):
   - Stages 3 and 4 are done for the evaluator, cards, wire viewers, Manual, Filter, Limit, Recode, Calculate, Cluster,
     Plot, Attribute, StringFormat, Follow and the planner (3a to 3g, 4a to 4d). Readers still to go through by item:
@@ -323,11 +333,7 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
   - Stage 5: runs/latest goes (paper list from statements plus `/api/papers` for PDF/full-text flags; Embed keyed by
     item, similarities computed when asked for from the vector cache, no stored similarity doc; run log); ismar E1 wired from Papers through
     `flows/additions`, on the copy, live with Mark's OK. Board and Link editing buffers keyed by item.
-  - Follow and Attribute as decided (edge grammar, "Attribute and Follow"): Follow takes an item-valued mapping
-    (from an Attribute, or a reference column picked in the card) and carries no values; Attribute offers "whole by
-    <node>" on parts and names call steps by their node ("N17 → theAnswerText"); 3f's Follow (up) is replaced. C3
-    becomes N17 → Attribute (whole by N17) → Follow → Attribute (N17 → theAnswerText) → StringFormat.
-  - At deploy: apply `tools/migrations/rollup-c3-follow-up.json` (to be redone for the new C3 chain) (three-body and triads C3 through Follow up).
+  - At deploy: `tools/migrate.py name-calls`, then apply `tools/migrations/rollup-c3-path.json` (three-body and triads C3 through Follow up).
 
 ## Why this order
 

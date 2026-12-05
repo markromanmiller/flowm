@@ -671,7 +671,7 @@ const GATE_NOTE = { join: "Passes when any arrow into it fires. No call.", and: 
   sketch: "A placeholder for a step not built yet. No call: it passes whatever reaches it.",
   source: "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection." };
 const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", source: "P", map: "T", rank: "K", attr: "V", cluster: "X", cites: "L", search: "Q", citelist: "B", match: "H", pairs: "D", fill: "F", embed: "E", dendro: "G", oadata: "O", plot: "Y", route: "J", limit: "I", filter: "U", follow: "FW", set: "ST", rjoin: "JN", items: "IC", item: "SI" };
-GATE_NOTE.attr = "Passes one attribute on as text, read from the store in data/sets: of the paper, or, wired from a multi-answer extraction, of each of its items (one value per item, and the items carry on down the wire). Wire its text into a Manual node, a concatenation or a question. With nothing wired in, every paper passes. No call.";
+GATE_NOTE.attr = "Passes the items wired in on, each with one attribute's values, read from the store: anything recorded about them, a path one step through an item-valued attribute (aCoPresenceMeasure N17.1 → theAnswerText), or, on parts, the whole each came from (whole by N17). It only reads: it never asks a question. An item-valued attribute can go into Follow. Wire its text into a Manual node, a concatenation or a question. With nothing wired in, every paper passes. No call.";
 const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for papers
 function attrItemWire(n) {      // the wire bringing a multi-answer extraction's items into an Attribute node (straight, or through a Match node), if any
   return n && n.kind === "attr" ? wires().find(e => e.to === n.id && ((e.port === "answered" || e.port === "old") && (nodeById(e.from) || {}).kind === "extract" && nodeById(e.from).multi
@@ -683,8 +683,34 @@ function manualItemSrc(m) {     // the extraction whose items a Manual node sort
   return !s ? null : s.kind === "match" ? matchSource(s) : s.kind === "extract" && s.multi ? s : null;
 }
 function attrItemSrc(n) { const w = attrItemWire(n), m = w && nodeById(w.from); return !m ? null : m.kind === "match" ? matchSource(m) : m.kind === "manual" ? manualItemSrc(m) : m; }   // the extraction whose items it reads
-function attrScope(n) { const w = attrItemWire(n); if (!w) return ""; const m = nodeById(w.from);
-  return m.kind === "match" || m.kind === "manual" ? `&src=${encodeURIComponent(attrItemSrc(n).id)}&port=answered` : `&src=${encodeURIComponent(w.from)}&port=${w.port}`; }
+// An Attribute reads, for the items on its input wire, what the store says about them (POST /api/attrs/of with their
+// ids), and on parts the bigger item each came from ("whole by N17", read backwards from N17's call statements).
+// It only reads: nothing here asks a question or waits for one.
+const ATTR_BY = "~by:";
+function idsKey(ids) { let h = 0; for (const x of [...ids].sort().join(",")) h = (h * 31 + x.charCodeAt(0)) | 0; return ids.size + ":" + h; }
+function partTypes(t, out = []) { if (!t) return out; if (t.part) out.push(t); (t.or || t.and || []).forEach(x => partTypes(x, out)); return out; }
+function attrWholes(n, I) {      // "whole by <node>" for each ▹ in the input's type
+  return partTypes(I.type).filter(t => t.by && nodeById(t.by)).map(t => ({ id: ATTR_BY + t.by, name: `whole by ${nodeById(t.by).code || t.by}`, items: true,
+    papers: [...I.ids].filter(x => biggerOf(t, x)).length }));
+}
+function attrIdsOf(n, id, I) {   // the values of n's attribute for one item, as stored (item ids for an item-valued one); null while loading
+  const a = n.attribute; if (!a) return [];
+  I = I || sets().inOf(n.id);
+  if (a.startsWith(ATTR_BY)) { const t = partTypes(I.type).find(t => t.by === a.slice(ATTR_BY.length)), b = t && biggerOf(t, id); return b ? [b] : []; }
+  papersFresh(); const k = a + "|" + idsKey(I.ids);
+  if (!attrAsked[k]) { attrAsked[k] = "pending"; const ids = [...I.ids];
+    fetch("/api/attr/of", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, id: a }) }).then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(v => { attrVals[k] = v; }).catch(() => { attrVals[k] = attrVals[k] || { values: {}, names: {} }; }).then(() => { attrAsked[k] = true; if (!busy) render(); }); }
+  if (!attrVals[k]) return null;
+  return attrVals[k].values[id] || [];
+}
+function attrValsOf(n, id, I) {  // the same, as text: an item-valued attribute's items by name
+  const v = attrIdsOf(n, id, I); if (v == null || !n.attribute) return v;
+  if (n.attribute.startsWith(ATTR_BY)) { I = I || sets().inOf(n.id); const t = partTypes(I.type).find(t => t.by === n.attribute.slice(ATTR_BY.length));
+    return v.map(b => itemTitle(b, t ? t.part[0] : null) || b); }
+  const names = (attrVals[n.attribute + "|" + idsKey((I || sets().inOf(n.id)).ids)] || {}).names || {};
+  return v.map(x => names[x] || x);
+}
 let papersKey = null;                            // the paper list the store data below was read for
 function papersFresh() {                         // a paper was added since: read attributes and citations again
   const ps = (run && run.papers) || [], k = ps.length + ":" + (ps.length ? ps[ps.length - 1].id : "");
@@ -694,39 +720,30 @@ function papersFresh() {                         // a paper was added since: rea
 function storeFresh() {                          // a run saved answers (new items, new statements): read attributes again
   for (const k in attrListAsked) delete attrListAsked[k]; for (const a in attrAsked) delete attrAsked[a];
 }
-function loadAttrs(n) {                          // the attribute list: whatever the store records about these papers (or items)
-  papersFresh(); const k = attrScope(n); if (attrListAsked[k]) return attrLists[k]; attrListAsked[k] = true;
-  fetch("/api/attrs?" + k.slice(1)).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(a => { attrLists[k] = a; if (!busy) render(); }).catch(() => { attrLists[k] = []; });
-  return attrLists[k];
+function loadAttrs(n) {                          // the attribute list: whatever the store records about the items on its wire
+  papersFresh(); const I = sets().inOf(n.id), k = idsKey(I.ids);
+  if (!attrListAsked[k]) { attrListAsked[k] = true;
+    fetch("/api/attrs/of", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [...I.ids] }) }).then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(a => { attrLists[k] = a; if (!busy) render(); }).catch(() => { attrLists[k] = []; }); }
+  return attrLists[k] ? attrWholes(n, I).concat(attrLists[k]) : null;
 }
-function attrValsOf(n, id) {                     // values of n's attribute for one paper or item; null while loading
-  const a = n.attribute; if (!a) return [];
-  papersFresh(); const k = a + attrScope(n);
-  if (!attrAsked[k]) { attrAsked[k] = "pending"; fetch("/api/attr?id=" + encodeURIComponent(a) + attrScope(n)).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(v => { attrVals[k] = v; }).catch(() => { attrVals[k] = attrVals[k] || {}; }).then(() => { attrAsked[k] = "done"; if (!busy) render(); }); }
-  if (!attrVals[k] || (!(id in attrVals[k]) && attrAsked[k] === "pending")) return null;     // a new paper: loading until read again
-  return attrVals[k][id] || [];
+function attrLines(n, v) {        // an Attribute's values as text: one per line, bulleted when it holds several (a/an, by Trunky's convention)
+  if (!v || !v.length) return "none";
+  return /^an?[A-Z]/.test(n.attrName || "") || v.length > 1 ? v.map(x => "- " + x).join("\n") : String(v[0]);
 }
-function attrValsFor(n, id) {     // an item's own values; null while loading (no roll-up: Follow up a ▹ carries parts' values)
+function attrValsFor(n, id) {     // an item's own values; null while loading (no roll-up: an Attribute path does that)
   return attrValsOf(n, id);
 }
 function attrBody(n) {
-  const got = loadAttrs(n), w = attrItemWire(n), of = w ? attrItemSrc(n) : null;
-  const ro = canWrite ? "" : " disabled", papers = (run && run.papers) || [], list = got || [];
-  const cur = list.find(a => a.id === n.attribute), num = pid => papers.findIndex(p => p.id === pid) + 1;
-  const W = w && sets().out(thru(w)), wired = W ? new Set([...W.ids].filter(x => !/:#\d+$/.test(x))) : null, total = w ? wired.size : papers.length;
-  const bigs = W ? new Set([...W.ids].map(x => biggerOf(W.type, x))) : null, on = w ? papers.filter(p => bigs.has(p.id)) : papers;     // the papers whose parts reach it
-  const have = a => a.ids && wired ? a.ids.filter(id => wired.has(id)).length : a.papers;
-  const opts = (n.attribute && !cur ? [`<option value="${esc(n.attribute)}" selected>${esc(n.attrName || n.attribute.slice(0, 8))}${w ? " (not on these items)" : ""}</option>`] : [])
-    .concat(list.map(a => `<option value="${esc(a.id)}"${a.id === n.attribute ? " selected" : ""}>${esc(a.name)} · ${have(a)} of ${total || "?"}${w ? " " + esc(of.target || "item") + "s" : ""}</option>`));
-  const show = (focusPaper ? papers.filter(p => p.id === focusPaper) : w ? on.filter(p => itemsOn(w, p.id).length).slice(0, 2) : papers.slice(0, 3));
+  const got = loadAttrs(n), I = sets().inOf(n.id), list = got || [], ro = canWrite ? "" : " disabled";
+  const g = typeGrain(I.type || {}), grain = g[g.length - 1] || "item", total = I.ids.size, cur = list.find(a => a.id === n.attribute);
+  const opts = (n.attribute && !cur ? [`<option value="${esc(n.attribute)}" selected>${esc(n.attrName || n.attribute.slice(0, 8))}${got ? " (not on these items)" : ""}</option>`] : [])
+    .concat(list.map(a => `<option value="${esc(a.id)}"${a.id === n.attribute ? " selected" : ""}>${esc(a.name)} · ${a.papers} of ${total} ${esc(grainName(grain, total))}</option>`));
+  const ids = [...I.ids].sort(itemOrder(I.type)), show = focusPaper && I.ids.has(focusPaper) ? [focusPaper] : ids.slice(0, 3);
   const clip = t => esc(t.slice(0, 220)) + (t.length > 220 ? "…" : "");
-  const prev = !n.attribute ? `<p class="muted">Pick an attribute.</p>` : show.map(p => {
-    if (w) return itemsOn(w, p.id).slice(0, 4).map(it => { const v = attrValsOf(n, it.id);
-      return `<div class="at-p"><b>P${num(p.id)}</b> <span class="muted">${esc(String(it.text || "item").slice(0, 60))}:</span> ${v == null ? `<span class="muted">loading…</span>` : v.length ? clip(v.join(" · ")) : `<span class="muted">none</span>`}</div>`; }).join("");
-    const v = attrValsFor(n, p.id);
-    return `<div class="at-p"><b>P${num(p.id)}</b> ${v == null ? `<span class="muted">loading…</span>` : v.length ? clip(v.join(" · ")) : `<span class="muted">none</span>`}</div>`; }).join("");
-  const label = w ? `Attribute of each ${esc(of.target || "item")} of ${esc(of.code || "the extraction")} (from the store)` : "Attribute (from the store)";
-  return `<div class="at"><label class="f"><span>${label}</span><select data-attr${ro}>${n.attribute ? "" : `<option value="" selected>${got ? "pick one…" : "loading…"}</option>`}${opts.join("")}</select></label>${prev}</div>`;
+  const prev = !total ? `<p class="muted">Wire in the items to read.</p>` : !n.attribute ? `<p class="muted">Pick an attribute.</p>` : show.map(id => { const v = attrValsOf(n, id, I);
+    return `<div class="at-p"><b>${esc(itemTag(id, I.type))}</b> ${v == null ? `<span class="muted">loading…</span>` : v.length ? clip(v.join(" · ")) : `<span class="muted">none</span>`}</div>`; }).join("");
+  return `<div class="at"><label class="f"><span>Attribute of each ${esc(grain)} (from the store)</span><select data-attr${ro}>${n.attribute ? "" : `<option value="" selected>${got ? "pick one…" : "loading…"}</option>`}${opts.join("")}</select></label>${prev}</div>`;
 }
 GATE_NOTE.pairs = "For each paper that reaches it, one pair with every other paper that reaches it: (this paper, that one), never a paper with itself. Ordered: (A, B) and (B, A) are two pairs. Each pair is an item in the store (FlowMPair: theFirst, theNext). No call.";
 GATE_NOTE.fill = "Fills in the template for each pair wired in: {first.title}, {next.abstract}, or any attribute either paper has in the store ({first.theAbstract}). A Jev question wired from it is asked once per pair. No call.";
@@ -1100,26 +1117,17 @@ function followCol(n, S) { const refs = ((S && S.columns) || []).filter(c => c.t
 // Follow up a ▹: from parts (an extraction's answers, Paper ▹ Measure) back to the items they're parts of (Paper), each
 // once, carrying the values that rode on the parts as several values (Paper → [V]). The roll-up: a StringFormat slot
 // fed by it joins them, one per line.
-const hasPart = t => !!t && (t.part ? true : (t.or || t.and || []).some(hasPart));
-function followUp(n) { return wires().find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && hasPart(wireType(e))) || null; }
-const PASS_KINDS = ["filter", "limit", "set", "join", "and", "route"];
-function valueWire(w) {          // the wire whose source put on the values this one carries (through Filters, Limits, Sets and Ors)
-  for (let i = 0; i < 20 && w; i++) { const m = nodeById(w.from); if (!m || !PASS_KINDS.includes(m.kind)) return w;
-    w = wires().find(e => e.to === m.id && !isOrderWire(e) && nodeById(e.from)) || null; }
-  return w;
+// Follow along an item-valued mapping (an Attribute wired in: a reference, or "whole by N17" to go up a ▹): the items
+// the input's items point to, each once. It carries no values (roll-up is an Attribute path).
+function followMap(n) {
+  const w = wires().find(e => e.to === n.id && !isOrderWire(e) && (nodeById(e.from) || {}).kind === "attr"), m = w && nodeById(w.from);
+  return m && m.attribute && (m.attribute.startsWith(ATTR_BY) || m.attrItems) ? { w, m } : null;
 }
-function partValue(w, x) {       // one part's value on a wire: an extraction's answer text, else what the wire shows for it
-  const v = valueWire(w), m = v && nodeById(v.from); if (!m) return null;
-  if (m.kind === "extract") return String((itemOf(x) || {}).text || "").trim() || null;
-  const r = edgeValue(v, m, x); return r.ok ? String(r.head) : null;
+function followType(n, inType) { // what it gives: the whole, going up a ▹; else items of whatever component
+  const f = followMap(n), a = f && f.m.attribute; if (!a) return tC("Item");
+  if (a.startsWith(ATTR_BY)) { const t = partTypes(inType).find(t => t.by === a.slice(ATTR_BY.length)); return t ? t.part[0] : tC("Item"); }
+  return tC("Item");
 }
-function followVals(n, b) {      // the values a Follow (up) carries for one bigger item: one per part, in the parts' order
-  const w = followUp(n); if (!w) return [];
-  const W = sets().out(thru(w)), ps = [...W.ids].filter(x => biggerOf(W.type, x) === b), order = partsOf(W.type, b);
-  ps.sort((x, y) => order.indexOf(x) - order.indexOf(y));
-  return ps.map(x => partValue(w, x)).filter(v => v != null);
-}
-function followOrigin(n) { const w = followUp(n), v = w && valueWire(w); return v ? nodeById(v.from) : null; }
 function followRows(n) {          // the rows the picked reference column of the rows coming in points at
   const rs = rowsInto(n), S = sheetOfRows(rs, n), col = followCol(n, S), T = col && nodeById((col.ref || {}).sheet); if (!T) return [];
   const keys = new Set(rs.flatMap(r => refKeys(rowCells(r)[col.id])));
@@ -1157,10 +1165,10 @@ function setsListHtml(units, more) {
   return units.length ? `<ol class="lim-list">${units.slice(0, 12).map(u => `<li>${esc(String(u).slice(0, 100))}</li>`).join("")}${units.length > 12 ? `<li class="muted">…and ${units.length - 12} more</li>` : ""}</ol>` : `<div class="muted">${more || "Nothing yet."}</div>`;
 }
 function followBody(n) {
-  const up = followUp(n);
-  if (up) { const W = sets().out(thru(up)), O = sets().out({ from: n.id, port: "value", to: "" }), g = typeGrain(W.type || {}), o = followOrigin(n);
-    return `<div class="lim"><div class="muted">Up from ${W.ids.size} ${grainName(g[g.length - 1], W.ids.size)}${o ? " of " + esc(o.code || "") : ""} to what they're part of</div>
-      <div><b>${O.ids.size} ${grainName(g[0], O.ids.size)}</b>, each with its ${esc(g[g.length - 1])}s' values</div>${setsListHtml([...O.ids].map(b => `${itemTag(b, O.type)} · ${followVals(n, b).length}`))}</div>`; }
+  const f = followMap(n);
+  if (f) { const I = sets().inOf(n.id), O = sets().out({ from: n.id, port: "rows", to: "" }), g = typeGrain(I.type || {}), og = typeGrain(O.type || {});
+    return `<div class="lim"><div class="muted">Follows ${esc(f.m.attrName || "the attribute")} (${esc(f.m.code || "")}) from ${I.ids.size} ${esc(grainName(g[g.length - 1] || "item", I.ids.size))}</div>
+      <div><b>${O.ids.size} ${esc(grainName(og[og.length - 1] || "item", O.ids.size))}</b> <span class="muted">(each once)</span></div>${setsListHtml([...O.ids].sort(itemOrder(O.type)).map(x => `${itemTag(x, O.type)} ${itemTitle(x, O.type) || ""}`))}</div>`; }
   const ro = canWrite ? "" : " disabled", rs = rowsInto(n), S = sheetOfRows(rs, n), refs = ((S && S.columns) || []).filter(c => c.type === "ref"), col = followCol(n, S), out = followRows(n), T = col && nodeById((col.ref || {}).sheet);
   if (!S) return `<div class="lim muted">Wire in a Sheet's rows (a column, its rows port, or a Filter's pass).</div>`;
   if (!refs.length) return `<div class="lim muted">${esc(S.code || "")} has no reference column: set a column's type to → another Sheet.</div>`;
@@ -1190,7 +1198,7 @@ function joinBody(n) {
     <div class="muted">left: ${A.length} ${grainName("row", A.length)} · right: ${B.length} ${grainName("row", B.length)}</div>
     <div><b>${ps.length} ${ps.length === 1 ? "pair" : "pairs"}</b></div>${setsListHtml(ps.map(pairName), "No two rows agree yet.")}</div>`;
 }
-GATE_NOTE.follow = "Takes rows of a Sheet and follows one of their reference columns: passes on the rows they point at, each once. Or takes parts (an extraction's answers) and goes back up to what they're part of, each once, carrying the parts' values: a StringFormat fed by it joins them, one per line. No call.";
+GATE_NOTE.follow = "Passes on the items that the items wired in point to, each once: along an item-valued attribute (an Attribute node wired in; \"whole by N17\" goes from an extraction's answers up to their papers), or along a Sheet's reference column picked here. No call.";
 GATE_NOTE.set = "Two sets: from minus take away (what's in the first and not the second), in both, or in either. Papers, their items, a Sheet's rows or a component's items: whatever comes into the first input, it passes on; an item goes with its paper (take a paper away and its items go too). Wire each set into its own input at the top. No call.";
 GATE_NOTE.rjoin = "Pairs every left row with every right row whose picked columns agree (two references to the same Sheet agree when they point at the same row; text, ignoring case). Wire a Sheet's rows into each side; a Sheet wired from its pairs port gets a row per pair. No call.";
 // ---------------- Filter node: pass or fail each paper by a value wired in (no call) ----------------
@@ -1669,7 +1677,7 @@ function portsOf(n) {
   if (n.kind === "route") return [{ key: "out", label: "", cls: "" }];
   if (n.kind === "limit") return [{ key: "pass", label: "pass", cls: "yes" }];
   if (n.kind === "filter") return [{ key: "pass", label: "pass", cls: "yes" }, { key: "fail", label: "fail", cls: "no" }];
-  if (n.kind === "follow" && followUp(n)) return [{ key: "value", label: "value", cls: "" }];     // up a ▹: the bigger items, each with its parts' values
+  if (n.kind === "follow" && followMap(n)) return [{ key: "rows", label: "items", cls: "" }];     // along a mapping: the items it points to
   if (n.kind === "follow" || n.kind === "set") return [{ key: "rows", label: "rows", cls: "" }];
   if (isItemSrc(n)) return [{ key: "rows", label: n.kind === "item" ? "item" : "items", cls: "" }, ...itemCols(n).map(c => ({ key: "col:" + c.id, label: c.name, cls: "" }))];
   if (n.kind === "rjoin") return [{ key: "pairs", label: "pairs", cls: "" }];     // carries whatever its one wire in carries (see thru)
@@ -2154,7 +2162,7 @@ function askInput(n) {           // runner.py source_of: what a question reads
 }
 const attrLabel = n => ((loadAttrs(n) || []).find(a => a.id === n.attribute) || {}).name || n.attrName || "attribute";
 function askAnswerText(m, a, pid) {   // runner.py answer_text
-  if (m.kind === "attr") return (attrValsFor(m, pid) || []).join("\n") || "none";
+  if (m.kind === "attr") return attrLines(m, attrValsFor(m, pid));
   if (m.kind === "map") return mapValuesFor(m, pid).join(", ") || "none";
   if (a.manual && a.items && typeof a.items === "object" && !Array.isArray(a.items))
     return Object.entries(a.items).map(([k, x]) => `- ${(x || {}).label || k}: ${(x || {}).value}`).join("\n") || "none";
@@ -2173,9 +2181,8 @@ function askResult(m, pid) {     // what the runner had in res for a node: its a
 function concatAskText(c, pid) { // runner.py text_for(("concat", key))
   const reached = reachedFor(pid), title = m => m.title || m.question || "";
   const ins = wires().filter(e => e.to === c.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m).sort((a, b) => ((a.m.y || 0) - (b.m.y || 0)) || ((a.m.x || 0) - (b.m.x || 0)));
-  const parts = ins.filter(({ e, m }) => m.kind === "follow" ? wireFires(e, pid) : reached.has(m.id) && (m.kind === "sheet" || e.port === "old" ? wireFires(e, pid) : askResult(m, pid) || ["map", "attr"].includes(m.kind)))
+  const parts = ins.filter(({ e, m }) => reached.has(m.id) && (m.kind === "sheet" || e.port === "old" ? wireFires(e, pid) : askResult(m, pid) || ["map", "attr"].includes(m.kind)))
     .map(({ e, m }) => {
-      if (m.kind === "follow") { const o = followOrigin(m) || m; return `${o.code || ""} ${title(o)}:\n${followVals(m, pid).map(v => "- " + v).join("\n") || "none"}`; }
       if (m.kind === "sheet") {
         const cells = (askResult(m, pid) || {}).cells || {};
         if (e.port === "rows") return `${m.code || ""} rows:\n${(m.columns || []).map(k => [k, cellOut(m, k.id, cells[k.id])]).filter(x => x[1]).map(([k, v]) => `${k.name || "column"}: ${v}`).join("\n")}`;
@@ -2611,7 +2618,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
       else if (src.kind === "match") matchOut(src).forEach(x => S.ids.add(x));
       else if (makesParts(src, e)) { S.rows = false;          // each item's parts, as the node made them
         for (const x of I.ids) if (portTest(e, src, resOf(x), {})) partsAt(e, x).forEach(y => S.ids.add(y)); }
-      else if (src.kind === "follow" && followUp(src)) I.ids.forEach(x => { const b = biggerOf(I.type, x); if (b) S.ids.add(b); });   // up a ▹: each bigger item once
+      else if (src.kind === "follow" && followMap(src)) { const m = followMap(src).m; I.ids.forEach(x => (attrIdsOf(m, x, I) || []).forEach(v => S.ids.add(v))); }   // along the mapping: each item once
       else for (const x of I.ids) {                         // everything else passes on what came in, each item tested on its own answer
         const a = ansOf(src.id, x), pick = src.kind === "map" ? { map: mapAt(src, x) } : src.kind === "filter" ? { filter: filterAt(src, x) } : {};
         if (portTest(e, src, a ? { [src.id]: a } : {}, pick)) S.ids.add(x);
@@ -2623,7 +2630,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     const src = nodeById(e.from); if (!src) return null;
     if (sheetOwn(src)) return (src.rows || []).map(r => rowItemOf(src.id, r.id));
     if (isItemSrc(src)) return srcItems(src).map(r => rowItemOf(r.sid, r.key));
-    if (src.kind === "follow" && !followUp(src)) return followRows(src).map(r => rowItemOf(r.sid, r.key));
+    if (src.kind === "follow" && !followMap(src)) return followRows(src).map(r => rowItemOf(r.sid, r.key));
     return null;
   }
   function partsAt(e, x) {      // the parts a many-answer extraction made of one item (its answers about it), as ids
@@ -2882,7 +2889,7 @@ function wireType(e) {          // what one unit on this wire is
   if (src && src.kind === "match") { const m = matchSource(src); return tPart(T_PAPER, tC((m && m.target) || "item"), m && m.id); }
   if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? wireType(w) : T_PAPER; }
   if (src && src.kind === "filter") { const w = filterRowWire(src); return w ? wireType(w) : passType(src); }     // fed rows: passes rows
-  if (src && src.kind === "follow" && followUp(src)) { const up = t => t.part ? t.part[0] : t.or ? typeOr(t.or.filter(hasPart).map(up)) : t; return up(wireType(followUp(src))); }   // the bigger items
+  if (src && src.kind === "follow" && followMap(src)) return followType(src, wireType(followMap(src).w));
   if (src && src.kind === "follow") { const rs = rowsInto(src), col = followCol(src, sheetOfRows(rs, src)); return tRow(col && nodeById((col.ref || {}).sheet)); }
   if (src && src.kind === "set") return setType(src);
   if (isItemSrc(src)) return { c: compName(src.kind === "item" ? itemComp(src.entity) : src.component), sheet: true, sid: src.id };   // that component's items, carried as rows
@@ -2988,8 +2995,6 @@ function edgeValue(e, src, pid) {   // {ok, head, lines}: what a wire carries fo
     const g = edgeGrain(e), ls = vs.map(v => v.join(" · ") || "none"); return { ok: ls.length > 0, head: ls.length ? `${ls.length} ${grainName(g[g.length - 1], ls.length)}` : "none", lines: ls }; }
   if (src.kind === "attr") { const v = attrValsFor(src, pid); if (v == null) return { ok: false, head: "loading…", lines: [] };
     return { ok: v.length > 0, head: v.length ? v[0] : "none", lines: v.slice(1) }; }
-  if (src.kind === "follow" && followUp(src)) { const vs = followVals(src, pid), g = typeGrain(wireType(followUp(src)));
-    return { ok: vs.length > 0, head: vs.length ? `${vs.length} ${grainName(g[g.length - 1], vs.length)}` : "none", lines: vs }; }
   if (src.kind === "match") { const its = itemsOn(e, pid), g = edgeGrain(e);      // the current items it passes on
     return { ok: its.length > 0, head: its.length ? `${its.length} ${grainName(g[g.length - 1], its.length)}` : "none", lines: its.map(it => it.theName || it.text || "item") }; }
   if (src.kind === "concat") { const t = concatText(src, pid) || ""; return { ok: !!t.trim(), head: t.trim() ? t.trim().split("\n")[0] : "empty", lines: t.trim().split("\n").slice(1).filter(Boolean) }; }
@@ -3013,7 +3018,7 @@ function rowsOn(e) {         // [{tag, text, ok}] for a wire whose units are a S
     return (src.rows || []).map((r, i) => { const c = ((cells[r.id] || {}).cells) || {}, v = e.port === "rows" ? rowLines(src, c).join("; ") : cellOut(src, col, c[col]); return { tag: `R${i + 1}`, text: v || "empty", ok: !!v }; }); }
   if (isItemSrc(src)) { const col = String(e.port).slice(4); return srcItems(src).map(r => { const v = e.port === "rows" ? rowName(r) : String(itemCells(r.key)[col] || "");
     return { tag: `${r.num}`, text: v || "none", ok: !!v }; }); }
-  if (src.kind === "filter" || (src.kind === "follow" && !followUp(src)) || src.kind === "set") { const rs = rowsOnWire(e) || []; return rs.map(r => ({ tag: `R${r.num}`, text: rowName(r), ok: true })); }
+  if (src.kind === "filter" || (src.kind === "follow" && !followMap(src)) || src.kind === "set") { const rs = rowsOnWire(e) || []; return rs.map(r => ({ tag: `R${r.num}`, text: rowName(r), ok: true })); }
   if (src.kind === "rjoin") return joinPairs(src).map(p => ({ tag: `${p.num}`, text: pairName(p), ok: true }));
   if (isManual(src)) return boardCards(src).units.map(u => { const v = String((cardAnswer(src, u) || {}).value || "").trim();
     return { tag: `R${u.num}`, text: `${u.title}: ${v || "not sorted"}`, ok: e.port === "value" || src.answerKind === "text" ? !!v : v === e.port }; });
@@ -3040,11 +3045,10 @@ function concatSource(n) {
 function concatText(n, pid) {     // per item: each input's value for it, under the input's code and title (a Follow (up): its values, one per line)
   const res = resOf(pid), reached = reachedFor(pid);
   const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m).sort((a, b) => (a.m.y - b.m.y) || (a.m.x - b.m.x));
-  const txt = (m, a) => m.kind === "attr" ? (attrValsFor(m, pid) || []).join("\n") || "none" : m.kind === "map" ? mapValuesFor(m, pid).join(", ") || "none" : a.manual && a.items ? Object.values(a.items).map(x => `- ${x.label || "item"}: ${x.value}`).join("\n") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
+  const txt = (m, a) => m.kind === "attr" ? attrLines(m, attrValsFor(m, pid)) : m.kind === "map" ? mapValuesFor(m, pid).join(", ") || "none" : a.manual && a.items ? Object.values(a.items).map(x => `- ${x.label || "item"}: ${x.value}`).join("\n") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
     : m.kind === "choice" ? String(a.choice) : m.multi ? (a.items || []).map(i => "- " + i.text).join("\n") : String(a.answer);
-  return ins.filter(({ e, m }) => m.kind === "follow" || m.kind === "sheet" || e.port === "old" ? wireFires(e, pid) && (m.kind === "follow" || reached.has(m.id)) : (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id))
-    .map(({ e, m }) => m.kind === "follow" ? (o => `${(o || m).code} ${(o || m).title || ""}:\n${followVals(m, pid).map(v => "- " + v).join("\n") || "none"}`)(followOrigin(m))
-      : m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetOut(m, res[m.id], e.port)}`
+  return ins.filter(({ e, m }) => m.kind === "sheet" || e.port === "old" ? reached.has(m.id) && wireFires(e, pid) : (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id))
+    .map(({ e, m }) => m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetOut(m, res[m.id], e.port)}`
       : e.port === "old" ? `${m.code} ${m.title || ""} (earlier answers):\n${edgeValue(e, m, pid).lines.map(x => "- " + x).join("\n")}` : `${m.code} ${m.title || ""}:\n${txt(m, res[m.id])}`).join("\n\n") || "(nothing yet)";
 }
 function focusItems(n, id) {    // the selected item as this card has it: itself, or its parts that come in here (through the type's ▹)
@@ -4469,7 +4473,7 @@ function bindNode(el, n) {
   if (n.kind === "attr") {
     const s = el.querySelector("[data-attr]");
     if (s) { s.addEventListener("pointerdown", e => e.stopPropagation()); s.addEventListener("change", () => change(() => {
-      const a = (attrLists[attrScope(n)] || []).find(x => x.id === s.value); n.attribute = s.value; if (a) { n.attrName = a.name; if (!n.title || n.title === n.attrNameOld) n.title = a.name; n.attrNameOld = a.name; } n.editedAt = now(); })); }
+      const a = (loadAttrs(n) || []).find(x => x.id === s.value); n.attribute = s.value; n.attrItems = !!(a && a.items); if (a) { n.attrName = a.name; if (!n.title || n.title === n.attrNameOld) n.title = a.name; n.attrNameOld = a.name; } n.editedAt = now(); })); }
   }
   if (n.kind === "cites") {
     el.querySelectorAll(".lc select, .lc button, .lc a, .lc input, .lc summary").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
