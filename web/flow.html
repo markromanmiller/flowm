@@ -1099,6 +1099,29 @@ function rowsInto(n, slot) {      // the rows every wire into this slot brings, 
 }
 const sheetOfRows = (rs, n, slot) => rs.length ? nodeById(rs[0].sid) : (w => w && nodeById(w.from) && nodeById(w.from).kind === "sheet" ? nodeById(w.from) : null)(wires().find(e => e.to === n.id && (!slot || slotOf(e) === slot)));
 function followCol(n, S) { const refs = ((S && S.columns) || []).filter(c => c.type === "ref"); return refs.find(c => c.id === n.col) || refs[0] || null; }
+// Follow up a ▹: from parts (an extraction's answers, Paper ▹ Measure) back to the items they're parts of (Paper), each
+// once, carrying the values that rode on the parts as several values (Paper → [V]). The roll-up: a StringFormat slot
+// fed by it joins them, one per line.
+const hasPart = t => !!t && (t.part ? true : (t.or || t.and || []).some(hasPart));
+function followUp(n) { return wires().find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && hasPart(wireType(e))) || null; }
+const PASS_KINDS = ["filter", "limit", "set", "join", "and", "route"];
+function valueWire(w) {          // the wire whose source put on the values this one carries (through Filters, Limits, Sets and Ors)
+  for (let i = 0; i < 20 && w; i++) { const m = nodeById(w.from); if (!m || !PASS_KINDS.includes(m.kind)) return w;
+    w = wires().find(e => e.to === m.id && !isOrderWire(e) && nodeById(e.from)) || null; }
+  return w;
+}
+function partValue(w, x) {       // one part's value on a wire: an extraction's answer text, else what the wire shows for it
+  const v = valueWire(w), m = v && nodeById(v.from); if (!m) return null;
+  if (m.kind === "extract") return String((itemOf(x) || {}).text || "").trim() || null;
+  const r = edgeValue(v, m, x); return r.ok ? String(r.head) : null;
+}
+function followVals(n, b) {      // the values a Follow (up) carries for one bigger item: one per part, in the parts' order
+  const w = followUp(n); if (!w) return [];
+  const W = sets().out(thru(w)), ps = [...W.ids].filter(x => biggerOf(W.type, x) === b), order = partsOf(W.type, b);
+  ps.sort((x, y) => order.indexOf(x) - order.indexOf(y));
+  return ps.map(x => partValue(w, x)).filter(v => v != null);
+}
+function followOrigin(n) { const w = followUp(n), v = w && valueWire(w); return v ? nodeById(v.from) : null; }
 function followRows(n) {          // the rows the picked reference column of the rows coming in points at
   const rs = rowsInto(n), S = sheetOfRows(rs, n), col = followCol(n, S), T = col && nodeById((col.ref || {}).sheet); if (!T) return [];
   const keys = new Set(rs.flatMap(r => refKeys(rowCells(r)[col.id])));
@@ -1136,6 +1159,10 @@ function setsListHtml(units, more) {
   return units.length ? `<ol class="lim-list">${units.slice(0, 12).map(u => `<li>${esc(String(u).slice(0, 100))}</li>`).join("")}${units.length > 12 ? `<li class="muted">…and ${units.length - 12} more</li>` : ""}</ol>` : `<div class="muted">${more || "Nothing yet."}</div>`;
 }
 function followBody(n) {
+  const up = followUp(n);
+  if (up) { const W = sets().out(thru(up)), O = sets().out({ from: n.id, port: "value", to: "" }), g = typeGrain(W.type || {}), o = followOrigin(n);
+    return `<div class="lim"><div class="muted">Up from ${W.ids.size} ${grainName(g[g.length - 1], W.ids.size)}${o ? " of " + esc(o.code || "") : ""} to what they're part of</div>
+      <div><b>${O.ids.size} ${grainName(g[0], O.ids.size)}</b>, each with its ${esc(g[g.length - 1])}s' values</div>${setsListHtml([...O.ids].map(b => `${itemTag(b, O.type)} · ${followVals(n, b).length}`))}</div>`; }
   const ro = canWrite ? "" : " disabled", rs = rowsInto(n), S = sheetOfRows(rs, n), refs = ((S && S.columns) || []).filter(c => c.type === "ref"), col = followCol(n, S), out = followRows(n), T = col && nodeById((col.ref || {}).sheet);
   if (!S) return `<div class="lim muted">Wire in a Sheet's rows (a column, its rows port, or a Filter's pass).</div>`;
   if (!refs.length) return `<div class="lim muted">${esc(S.code || "")} has no reference column: set a column's type to → another Sheet.</div>`;
@@ -1165,7 +1192,7 @@ function joinBody(n) {
     <div class="muted">left: ${A.length} ${grainName("row", A.length)} · right: ${B.length} ${grainName("row", B.length)}</div>
     <div><b>${ps.length} ${ps.length === 1 ? "pair" : "pairs"}</b></div>${setsListHtml(ps.map(pairName), "No two rows agree yet.")}</div>`;
 }
-GATE_NOTE.follow = "Takes rows of a Sheet and follows one of their reference columns: passes on the rows they point at, each once. No call.";
+GATE_NOTE.follow = "Takes rows of a Sheet and follows one of their reference columns: passes on the rows they point at, each once. Or takes parts (an extraction's answers) and goes back up to what they're part of, each once, carrying the parts' values: a StringFormat fed by it joins them, one per line. No call.";
 GATE_NOTE.set = "Two sets: from minus take away (what's in the first and not the second), in both, or in either. Papers, their items, a Sheet's rows or a component's items: whatever comes into the first input, it passes on; an item goes with its paper (take a paper away and its items go too). Wire each set into its own input at the top. No call.";
 GATE_NOTE.rjoin = "Pairs every left row with every right row whose picked columns agree (two references to the same Sheet agree when they point at the same row; text, ignoring case). Wire a Sheet's rows into each side; a Sheet wired from its pairs port gets a row per pair. No call.";
 // ---------------- Filter node: pass or fail each paper by a value wired in (no call) ----------------
@@ -1642,6 +1669,7 @@ function portsOf(n) {
   if (n.kind === "route") return [{ key: "out", label: "", cls: "" }];
   if (n.kind === "limit") return [{ key: "pass", label: "pass", cls: "yes" }];
   if (n.kind === "filter") return [{ key: "pass", label: "pass", cls: "yes" }, { key: "fail", label: "fail", cls: "no" }];
+  if (n.kind === "follow" && followUp(n)) return [{ key: "value", label: "value", cls: "" }];     // up a ▹: the bigger items, each with its parts' values
   if (n.kind === "follow" || n.kind === "set") return [{ key: "rows", label: "rows", cls: "" }];
   if (isItemSrc(n)) return [{ key: "rows", label: n.kind === "item" ? "item" : "items", cls: "" }, ...itemCols(n).map(c => ({ key: "col:" + c.id, label: c.name, cls: "" }))];
   if (n.kind === "rjoin") return [{ key: "pairs", label: "pairs", cls: "" }];     // carries whatever its one wire in carries (see thru)
@@ -2144,8 +2172,9 @@ function askResult(m, pid) {     // what the runner had in res for a node: its a
 function concatAskText(c, pid) { // runner.py text_for(("concat", key))
   const reached = reachedFor(pid), title = m => m.title || m.question || "";
   const ins = wires().filter(e => e.to === c.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m).sort((a, b) => ((a.m.y || 0) - (b.m.y || 0)) || ((a.m.x || 0) - (b.m.x || 0)));
-  const parts = ins.filter(({ e, m }) => reached.has(m.id) && (m.kind === "sheet" || e.port === "old" ? wireFires(e, pid) : askResult(m, pid) || ["map", "attr"].includes(m.kind)))
+  const parts = ins.filter(({ e, m }) => m.kind === "follow" ? wireFires(e, pid) : reached.has(m.id) && (m.kind === "sheet" || e.port === "old" ? wireFires(e, pid) : askResult(m, pid) || ["map", "attr"].includes(m.kind)))
     .map(({ e, m }) => {
+      if (m.kind === "follow") { const o = followOrigin(m) || m; return `${o.code || ""} ${title(o)}:\n${followVals(m, pid).map(v => "- " + v).join("\n") || "none"}`; }
       if (m.kind === "sheet") {
         const cells = (askResult(m, pid) || {}).cells || {};
         if (e.port === "rows") return `${m.code || ""} rows:\n${(m.columns || []).map(k => [k, cellOut(m, k.id, cells[k.id])]).filter(x => x[1]).map(([k, v]) => `${k.name || "column"}: ${v}`).join("\n")}`;
@@ -2498,9 +2527,9 @@ function sourceIds(n) {          // what the Papers node sends: the project's pa
 // an Items node's rows. Nothing else rides along: whatever a reader needs about an item it looks up by id (above). A
 // node with nothing wired in has nothing; only nodes that make items start a set (a Sheet, an Items node, Follow, a
 // source).
-const SET_UNION = ["join", "route", "filter", "concat", "map", "rank", "match", "pairs", "fill"];   // any wire in
+const SET_UNION = ["join", "route", "filter", "concat", "map", "rank", "match", "pairs", "fill", "follow"];   // any wire in
 const SET_ALONE = ["attr", "cites", "embed", "oadata", "plot", "sketch"];                         // any wire in
-const SET_ROWS = ["follow", "rjoin"];                                                            // rows only
+const SET_ROWS = ["rjoin"];                                                                      // rows only
 const SET_NONE = ["cluster", "search", "citelist", "dendro", "items", "item"];                    // they read their wires themselves, or make their own
 const wireId = e => `${e.from}.${e.port || ""}>${e.to}${e.slot ? "#" + e.slot : ""}`;
 function typeOr(ts) {            // the type of a set made of several: each kind once (T or T)
@@ -2581,7 +2610,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
       else if (src.kind === "match") matchOut(src).forEach(x => S.ids.add(x));
       else if (makesParts(src, e)) { S.rows = false;          // each item's parts, as the node made them
         for (const x of I.ids) if (portTest(e, src, resOf(x), {})) partsAt(e, x).forEach(y => S.ids.add(y)); }
-      else if (src.kind === "concat") I.ids.forEach(x => S.ids.add(biggerOf(I.type, x) || x));   // one text per bigger item
+      else if (src.kind === "follow" && followUp(src)) I.ids.forEach(x => { const b = biggerOf(I.type, x); if (b) S.ids.add(b); });   // up a ▹: each bigger item once
       else for (const x of I.ids) {                         // everything else passes on what came in, each item tested on its own answer
         const a = ansOf(src.id, x), pick = src.kind === "map" ? { map: mapAt(src, x) } : src.kind === "filter" ? { filter: filterAt(src, x) } : {};
         if (portTest(e, src, a ? { [src.id]: a } : {}, pick)) S.ids.add(x);
@@ -2593,7 +2622,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     const src = nodeById(e.from); if (!src) return null;
     if (sheetOwn(src)) return (src.rows || []).map(r => rowItemOf(src.id, r.id));
     if (isItemSrc(src)) return srcItems(src).map(r => rowItemOf(r.sid, r.key));
-    if (src.kind === "follow") return followRows(src).map(r => rowItemOf(r.sid, r.key));
+    if (src.kind === "follow" && !followUp(src)) return followRows(src).map(r => rowItemOf(r.sid, r.key));
     return null;
   }
   function partsAt(e, x) {      // the parts a many-answer extraction made of one item (its answers about it), as ids
@@ -2852,6 +2881,7 @@ function wireType(e) {          // what one unit on this wire is
   if (src && src.kind === "match") { const m = matchSource(src); return tPart(T_PAPER, tC((m && m.target) || "item"), m && m.id); }
   if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? wireType(w) : T_PAPER; }
   if (src && src.kind === "filter") { const w = filterRowWire(src); return w ? wireType(w) : passType(src); }     // fed rows: passes rows
+  if (src && src.kind === "follow" && followUp(src)) { const up = t => t.part ? t.part[0] : t.or ? typeOr(t.or.filter(hasPart).map(up)) : t; return up(wireType(followUp(src))); }   // the bigger items
   if (src && src.kind === "follow") { const rs = rowsInto(src), col = followCol(src, sheetOfRows(rs, src)); return tRow(col && nodeById((col.ref || {}).sheet)); }
   if (src && src.kind === "set") return setType(src);
   if (isItemSrc(src)) return { c: compName(src.kind === "item" ? itemComp(src.entity) : src.component), sheet: true, sid: src.id };   // that component's items, carried as rows
@@ -2861,7 +2891,6 @@ function wireType(e) {          // what one unit on this wire is
   if (src && src.kind === "extract" && e.port === "old") return src.multi ? tPart(tPart(T_PAPER, tC("call")), tC(src.target || "item"), src.id) : tPart(T_PAPER, tC("call"));
   if (src && src.kind === "extract" && src.multi && e.port === "answered") return tPart(T_PAPER, tC(src.target || "item"), src.id);
   if (src && src.kind === "extract" && src.multi && String(e.port || "").includes("=")) return tPart(T_PAPER, tC(src.target || "item"), src.id);
-  if (src && src.kind === "concat") { const t = passType(src), w = x => x.part ? w(x.part[0]) : x.or ? { or: x.or.map(w) } : x; return w(t); }   // grouped by paper: the whole
   return src ? passType(src) : T_PAPER;
 }
 let passMemo = null;
@@ -2956,6 +2985,8 @@ function edgeValue(e, src, pid) {   // {ok, head, lines}: what a wire carries fo
   if (src.kind === "attr") { const v = attrValsFor(src, pid); if (v == null) return { ok: false, head: "loading…", lines: [] };
     if (attrItemWire(src)) { const g = edgeGrain(e); return { ok: v.length > 0, head: v.length ? `${v.length} ${grainName(g[g.length - 1], v.length)}` : "none", lines: v }; }   // one value per item
     return { ok: v.length > 0, head: v.length ? v[0] : "none", lines: v.slice(1) }; }
+  if (src.kind === "follow" && followUp(src)) { const vs = followVals(src, pid), g = typeGrain(wireType(followUp(src)));
+    return { ok: vs.length > 0, head: vs.length ? `${vs.length} ${grainName(g[g.length - 1], vs.length)}` : "none", lines: vs }; }
   if (src.kind === "match") { const its = itemsOn(e, pid), g = edgeGrain(e);      // the current items it passes on
     return { ok: its.length > 0, head: its.length ? `${its.length} ${grainName(g[g.length - 1], its.length)}` : "none", lines: its.map(it => it.theName || it.text || "item") }; }
   if (src.kind === "concat") { const t = concatText(src, pid) || ""; return { ok: !!t.trim(), head: t.trim() ? t.trim().split("\n")[0] : "empty", lines: t.trim().split("\n").slice(1).filter(Boolean) }; }
@@ -2979,7 +3010,7 @@ function rowsOn(e) {         // [{tag, text, ok}] for a wire whose units are a S
     return (src.rows || []).map((r, i) => { const c = ((cells[r.id] || {}).cells) || {}, v = e.port === "rows" ? rowLines(src, c).join("; ") : cellOut(src, col, c[col]); return { tag: `R${i + 1}`, text: v || "empty", ok: !!v }; }); }
   if (isItemSrc(src)) { const col = String(e.port).slice(4); return srcItems(src).map(r => { const v = e.port === "rows" ? rowName(r) : String(itemCells(r.key)[col] || "");
     return { tag: `${r.num}`, text: v || "none", ok: !!v }; }); }
-  if (src.kind === "filter" || src.kind === "follow" || src.kind === "set") { const rs = rowsOnWire(e) || []; return rs.map(r => ({ tag: `R${r.num}`, text: rowName(r), ok: true })); }
+  if (src.kind === "filter" || (src.kind === "follow" && !followUp(src)) || src.kind === "set") { const rs = rowsOnWire(e) || []; return rs.map(r => ({ tag: `R${r.num}`, text: rowName(r), ok: true })); }
   if (src.kind === "rjoin") return joinPairs(src).map(p => ({ tag: `${p.num}`, text: pairName(p), ok: true }));
   if (isManual(src)) return boardCards(src).units.map(u => { const v = String((cardAnswer(src, u) || {}).value || "").trim();
     return { tag: `R${u.num}`, text: `${u.title}: ${v || "not sorted"}`, ok: e.port === "value" || src.answerKind === "text" ? !!v : v === e.port }; });
@@ -3003,13 +3034,14 @@ function concatSource(n) {
   const e = wires().find(x => x.to === n.id && (nodeById(x.from) || {}).kind === "concat");
   return e ? nodeById(e.from) : null;
 }
-function concatText(n, pid) {
+function concatText(n, pid) {     // per item: each input's value for it, under the input's code and title (a Follow (up): its values, one per line)
   const res = resOf(pid), reached = reachedFor(pid);
   const ins = wires().filter(e => e.to === n.id).map(e => ({ e, m: nodeById(e.from) })).filter(x => x.m).sort((a, b) => (a.m.y - b.m.y) || (a.m.x - b.m.x));
   const txt = (m, a) => m.kind === "attr" ? (attrValsFor(m, pid) || []).join("\n") || "none" : m.kind === "map" ? mapValuesFor(m, pid).join(", ") || "none" : a.manual && a.items ? Object.values(a.items).map(x => `- ${x.label || "item"}: ${x.value}`).join("\n") || "none" : a.manual ? String(a.value) : a.perItem ? a.perItem.map(it => "- " + it.text + ": " + (m.kind === "choice" ? it.choice : ((it.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${it.noul})`)).join("\n") || "none" : m.kind === "noul" ? ((a.noul ?? 0) >= parseFloat(m.threshold || 0.5) ? "yes" : "no") + ` (P = ${a.noul})`
     : m.kind === "choice" ? String(a.choice) : m.multi ? (a.items || []).map(i => "- " + i.text).join("\n") : String(a.answer);
-  return ins.filter(({ e, m }) => m.kind === "sheet" || e.port === "old" ? reached.has(m.id) && wireFires(e, pid) : (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id))
-    .map(({ e, m }) => m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetOut(m, res[m.id], e.port)}`
+  return ins.filter(({ e, m }) => m.kind === "follow" || m.kind === "sheet" || e.port === "old" ? wireFires(e, pid) && (m.kind === "follow" || reached.has(m.id)) : (res[m.id] || m.kind === "map" || m.kind === "attr") && reached.has(m.id))
+    .map(({ e, m }) => m.kind === "follow" ? (o => `${(o || m).code} ${(o || m).title || ""}:\n${followVals(m, pid).map(v => "- " + v).join("\n") || "none"}`)(followOrigin(m))
+      : m.kind === "sheet" ? `${m.code} ${sheetCol(m, e.port).name || ""}:\n${sheetOut(m, res[m.id], e.port)}`
       : e.port === "old" ? `${m.code} ${m.title || ""} (earlier answers):\n${edgeValue(e, m, pid).lines.map(x => "- " + x).join("\n")}` : `${m.code} ${m.title || ""}:\n${txt(m, res[m.id])}`).join("\n\n") || "(nothing yet)";
 }
 function focusItems(n, id) {    // the selected item as this card has it: itself, or its parts that come in here (through the type's ▹)

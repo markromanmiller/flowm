@@ -302,10 +302,16 @@ Then: `docs/nodes.md`, `docs/data.md` and AGENTS.md updated; linked nodes checke
     one. Part tags follow the extraction's order (P2.1 is P2's first device).
   - ismar E1 (Embed, nothing wired in) now has no items; the planner won't send it an empty derive. It needs the wire
     from Papers (stage 5).
-  - Still rolling parts up into their bigger item, to decide: StringFormat (Concatenate) joins a paper's parts into
-    one text per paper; `attrValsFor(n, paper)` gives a paper one line per part (an extraction wired from an Attribute
+  - Still rolling parts up into their bigger item, to decide: (StringFormat: done in 3f) `attrValsFor(n, paper)` gives a paper one line per part (an extraction wired from an Attribute
     over parts reads that); the embed doc keeps its units by paper (a pair by its first); a board's and a Link's
     editing buffers are keyed by the bigger item (looked up through the type).
+- **Step 6e, stage 3f: roll-up through Follow, StringFormat per item.** Follow fed parts goes back up the ▹: each
+  bigger item once, carrying its parts' values (`followVals()`; the value is what put it on the wire, through Filters,
+  Limits, Sets and Ors: `valueWire()`). StringFormat passes items through one by one and reads a Follow slot as a list
+  under the name of the node the values came from. Without rewiring, three-body's and triads' C3 now give M2 one card
+  per measure; rewired through Follow (the additions item in `tools/migrations/rollup-c3-follow-up.json`, applied on a
+  copy with the server's own merge), C3's text is identical for every paper reaching M2, and M2's and X1's cards are
+  unchanged. Live, that item is applied when the refactor is deployed, not before (master's code has no Follow up).
 - **Step 6e, what's left** (working list; each stage checked with the snapshot and `antest.py`-style probes):
   - Stage 3, readers on units and `ansOf`, dropping `run.results`, `S.pids`, `S.items`, `reachedFor(pid)`:
     - cards: chips per unit on the node's input set (`chipFor`), plus answers asked ahead about items not reaching it

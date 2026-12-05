@@ -163,9 +163,10 @@ The flow is read at about node scale, so the cues only need to work there, not z
 - **Mixed inputs are allowed and say so.** A node whose inputs carry different types (e.g. a Cluster with dimensions
   over Paper and over Paper ▹ OutputDevice) works on their union by default (type `Paper or Paper ▹ OutputDevice`); an
   item a dimension doesn't see gets "missing". Cluster (and Plot) offer union or intersection.
-- **To use parts' values on their wholes** (facet papers by their devices' tiers): Follow up the ▹ to the bigger items
-  (deduplicated), then a Recode that reads the values through the type. So Recode takes items plus values reached
-  through a ▹, not only values on its own wire (later).
+- **Roll-up is Follow up a ▹** (decided 2026-12-04). Following `Set[Paper ▹ C] + (C → V)` back up gives `Set[Paper]
+  + (Paper → [V])`: each bigger item once, carrying its parts' values as several values. Recode, StringFormat and the
+  rest take that as any multi-valued mapping (a StringFormat slot joins the values, one per line). StringFormat works
+  per item; nothing rolls up implicitly.
 
 ## Open
 

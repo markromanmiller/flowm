@@ -1,0 +1,39 @@
+{
+ "what": "flows/additions items to apply when the refactor goes live (each project's own additions doc; the server merges each once)",
+ "projects": [
+  "three-body-problem",
+  "triads-xr"
+ ],
+ "items": [
+  {
+   "id": "rollup-c3-follow-up",
+   "label": "C3 reads N17's measures through Follow (up): one text per paper",
+   "nodes": [
+    {
+     "id": "nfwc3up",
+     "kind": "follow",
+     "code": "FW1",
+     "x": -230,
+     "y": 2752
+    }
+   ],
+   "edges": [
+    {
+     "id": "efwc3in",
+     "from": "n91119521",
+     "port": "answered",
+     "to": "nfwc3up"
+    },
+    {
+     "id": "efwc3out",
+     "from": "nfwc3up",
+     "port": "value",
+     "to": "nw2r9ly"
+    }
+   ],
+   "removeEdges": [
+    "eimrjyz"
+   ]
+  }
+ ]
+}
