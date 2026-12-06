@@ -664,7 +664,7 @@ function reshape(n, kind) {      // switch a merged kind's setting: fill in what
 const isManual = n => !!n && (n.kind === "manual" || !!(libk(n.kind) && libk(n.kind).answered));          // a node you answer, not a model
 const mkind = n => (libk(n.kind) && libk(n.kind).answered) || n.answerKind || "yes/no";
 const defaultOf = n => n && n.kind === "manual" && n.defaultAnswer && ["yes/no", "choice"].includes(mkind(n)) && portsOf(n).some(p => p.key === n.defaultAnswer && p.key !== "value") ? n.defaultAnswer : null;   // unanswered items pass on this port
-const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "match" || k === "pairs" || k === "fill" || k === "embed" || k === "dendro" || k === "plot" || !!(libk(k) && libk(k).gate) || k === "route" || k === "limit" || k === "filter" || k === "follow" || k === "set" || k === "rjoin" || k === "items" || k === "item";       // routing nodes: no call of their own
+const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "match" || k === "pairs" || k === "fill" || k === "embed" || k === "dendro" || k === "plot" || !!(libk(k) && libk(k).gate) || k === "route" || k === "limit" || k === "filter" || k === "follow" || k === "reverse" || k === "set" || k === "rjoin" || k === "items" || k === "item";       // routing nodes: no call of their own
 const GATE_NOTE = Object.fromEntries(Object.entries(FK.kinds).filter(([, v]) => v.note).map(([k, v]) => [k, v.note]));
 const GATE_CODE = Object.fromEntries(Object.entries(FK.kinds).filter(([, v]) => v.code).map(([k, v]) => [k, v.code]));   // N1, W1, V1...
 const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for items
@@ -1230,6 +1230,71 @@ function followBody(n) {
     <span class="muted">of ${I.ids.size} ${esc(grainName(gi, I.ids.size))}</span></div>${k ? lookupHtml(n, k, I) : ""}
     <div><b>${O.ids.size} ${esc(grainName(go, O.ids.size))}</b> <span class="muted">(each once)</span></div>${list}${unlinkedHtml(O.ids)}</div>`;
 }
+// ---------------- Reverse: an attribute pointing back along an item-valued one, written to the store ----------------
+// Items wired in (T1), one of their item-valued attributes (T1 → T2): writes `<new attribute> of <T2> is <T1>` for each
+// T2 reached, once every T2 is reached by just one T1 (the new attribute is a "the"). Written on request, as a sync: what
+// the store already says is left alone, a T2 now reached by another T1 gets the new value (aReplacement), one no longer
+// reached loses it (theRemovalTime). So pressing again writes nothing until the input changes. The node defines the
+// attribute (aDefinedTerm), and the batch's note names the node.
+function reversePick(n, I) {
+  const as = itemAttrs(I.ids).filter(a => a.items && !a.lookup);
+  return n.attr && as.some(a => a.key === n.attr) ? n.attr : (as[0] || {}).key || null;
+}
+function reverseParts(n) {        // {I, k: the attribute followed, by: Map(T2 -> [T1]), dup: the T2s reached by several}
+  const I = sets().inOf(n.id), k = reversePick(n, I), by = new Map();
+  if (k) for (const x of I.ids) for (const y of attrItemsAt(x, k)) { const s = by.get(y) || (by.set(y, []), by.get(y)); if (!s.includes(x)) s.push(x); }
+  return { I, k, by, dup: [...by].filter(([, xs]) => xs.length > 1) };
+}
+function reverseChanges(P, a) {   // {st, add, chg, del}: what makes attribute a say P.by (a not minted yet: everything is new)
+  const st = [], stamp = new Date().toISOString(); let add = 0, chg = 0, del = 0;
+  for (const [y, [x]] of P.by) {
+    const now = a ? stmtsAbout(y).filter(r => r[1] === a) : [];
+    if (now.length === 1 && now[0][3] === x && now[0][4] === "uuid") continue;
+    const h = newUid(); st.push([h, a, y, x, "uuid"]); now.forEach(r => st.push([TID.replacement, r[0], h, "uuid"])); now.length ? chg++ : add++;
+  }
+  if (a) for (const r of stmtsUnder(a)) if (!P.by.has(r[2])) { st.push([TID.removal, r[0], stamp, "str"]); del++; }
+  return { st, add, chg, del };
+}
+const REVERSING = new Set();
+async function reverseWrite(n) {
+  const P = reverseParts(n), name = String(n.title || "").trim();
+  if (!canWrite || REVERSING.has(n.id) || !stmts || !P.k || !P.by.size || P.dup.length || !name) return;
+  REVERSING.add(n.id); render();
+  try {
+    const defs = [], fwd = String(oneValue(P.k, TID.name) || "an attribute");
+    if (!(n.terms || {}).attr) {
+      const a = newUid();
+      defs.push([TID.defined, nodeItemMint(n, defs), a, "uuid"], [TID.name, a, name, "str"],
+        [TID.intent, a, `Points from an item back to the one item whose ${fwd} is it, among the items that reached ${n.code || "a Reverse node"} in ${SAVE_CUR}; written by that node (Reverse), which keeps it in step when asked.`, "str"]);
+      change(() => { n.terms = { attr: a, named: { [a]: name } }; }, false);
+    } else renameTerms(n, defs);
+    const c = reverseChanges(P, n.terms.attr);
+    await writeStatements([...defs, ...c.st], `Reverse ${n.code || n.id}: ${name} from ${fwd} over ${P.I.ids.size} items (${c.add} new, ${c.chg} changed, ${c.del} removed).`);
+    storeFresh(); await loadStatements();
+    setStatus(`${name}: ${c.add} new, ${c.chg} changed, ${c.del} removed`);
+  } catch (e) { setStatus(`Couldn't write ${name}: ${e}`, true); }
+  finally { REVERSING.delete(n.id); render(); }
+}
+function reverseBody(n) {
+  const ro = canWrite ? "" : " disabled", P = reverseParts(n), I = P.I, gi = lastGrain(I.type), name = String(n.title || "").trim(), a = (n.terms || {}).attr;
+  if (!I.ids.size) return `<div class="lim muted">Wire in some items, then pick which of their item-valued attributes to reverse.</div>`;
+  const as = itemAttrs(I.ids).filter(x => x.items && !x.lookup);
+  if (!as.length) return `<div class="lim muted">None of the ${I.ids.size} ${esc(grainName(gi, I.ids.size))} has an attribute whose values are items.</div>`;
+  const T = attrTargetType(P.k, I.ids), gt = lastGrain(T), tn = k => grainName(gt, k);
+  const head = `<div class="lim-row"><label>Reverse <select data-xk="attr"${ro}>${as.map(x => `<option value="${esc(x.key)}"${x.key === P.k ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+    <span class="muted">of ${I.ids.size} ${esc(grainName(gi, I.ids.size))}</span></div>
+    <div class="lim-row"><label>as <input data-xk="title" value="${esc(n.title || "")}" placeholder="theActiveEnrollment"${ro}></label></div>`;
+  const nameOf = id => itemTitle(id);
+  if (P.dup.length) return `<div class="lim">${head}<div class="warn"><b>Not one each:</b> ${P.dup.length} of ${P.by.size} ${esc(tn(P.by.size))} are reached by several, so nothing is written.</div>
+    ${setsListHtml(P.dup.map(([y, xs]) => `${nameOf(y)} ← ${xs.map(nameOf).join(", ")}`))}</div>`;
+  const c = reverseChanges(P, a), todo = c.add + c.chg + c.del, busy = REVERSING.has(n.id);
+  const warn = name && !/^the[A-Z0-9]/.test(name) ? `<div class="muted">One value each: by Trunky's naming, a "the…" name.</div>` : "";
+  const state = !name ? `<span class="muted">Name the new attribute to write it.</span>`
+    : !todo ? `<span class="muted">✓ The store says this (${P.by.size} statements).</span>`
+    : `<button class="mini" data-rvwrite${ro}${busy ? " disabled" : ""}>${busy ? "Writing…" : a ? `Bring up to date: ${[c.add && c.add + " new", c.chg && c.chg + " changed", c.del && c.del + " removed"].filter(Boolean).join(", ")}` : `Write ${c.add} statements`}</button>`;
+  return `<div class="lim">${head}<div><b>${P.by.size} ${esc(tn(P.by.size))}</b> <span class="muted">each reached by one</span></div>${warn}<div class="lim-row">${state}</div>
+    ${setsListHtml([...P.by].map(([y, [x]]) => `${nameOf(y)} → ${nameOf(x)}`))}</div>`;
+}
 function setBody(n) {             // minus / both / either over whatever comes in: items, their parts, rows
   const ro = canWrite ? "" : " disabled", op = n.op || "minus", S = sets(), ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e));
   const A = setUnion(ins.filter(e => slotOf(e) === "a").map(S.out)), B = setUnion(ins.filter(e => slotOf(e) === "b").map(S.out)), O = S.inOf(n.id);
@@ -1699,6 +1764,7 @@ function portsOf(n) {
   if (n.kind === "filter") return [{ key: "pass", label: "pass", cls: "yes" }, { key: "fail", label: "fail", cls: "no" }];
   if (n.kind === "follow" && followMap(n)) return [{ key: "rows", label: "items", cls: "" }];     // along a mapping: the items it points to
   if (n.kind === "follow" || n.kind === "set") return [{ key: "rows", label: "rows", cls: "" }];
+  if (n.kind === "reverse") return [{ key: "rows", label: "items", cls: "" }];   // the items reached, which the new attribute is about
   if (isItemSrc(n)) return [{ key: "rows", label: n.kind === "item" ? "item" : "items", cls: "" }, ...itemCols(n).map(c => ({ key: "col:" + c.id, label: c.name, cls: "" }))];
   if (n.kind === "rjoin") return [{ key: "pairs", label: "pairs", cls: "" }];
   if (isManual(n)) {
@@ -1805,7 +1871,7 @@ function drawEdges(temp) {
   document.querySelectorAll(".viewer").forEach(x => x.remove());
   for (const raw of flow.edges) {                  // a see-through section of each wire that carries a value (on a routed wire, its last stretch)
     const e = thru(raw), src = nodeById(e.from), dst = nodeById(e.to);
-    if (!src || !dst || dst.kind === "route" || hiddenNode(src) || hiddenNode(dst) || hiddenNode(nodeById(raw.from)) || !(isValuePort(e.port) || ["filter", "follow", "set", "rjoin"].includes(src.kind))) continue;     // sets made from sets show what they keep
+    if (!src || !dst || dst.kind === "route" || hiddenNode(src) || hiddenNode(dst) || hiddenNode(nodeById(raw.from)) || !(isValuePort(e.port) || ["filter", "follow", "reverse", "set", "rjoin"].includes(src.kind))) continue;     // sets made from sets show what they keep
     const a = portPoint(raw.from, raw.port), b = inPoint(e.to, raw.slot), dy = Math.max(40, Math.abs(b.y - a.y) / 2);
     const mx = (a.x + 3 * a.x + 3 * b.x + b.x) / 8, my = (a.y + 3 * (a.y + dy) + 3 * (b.y - dy) + b.y) / 8;
     const grain = edgeGrain(e), v = document.createElement("div");
@@ -2441,13 +2507,16 @@ function renameTerms(n, defs) {
     named[x] = nm;
   }
 }
+function nodeItemMint(n, defs) {   // the FlowMNode item for this card (minted in defs the first time)
+  return (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2] || (defs.find(d => d[0] === TID.nodeId && d[2] === `${SAVE_CUR}/${n.id}`) || [])[1]
+    || (x => { defs.push([TID.component, x, TID.flowmNode, "uuid"], [TID.nodeId, x, `${SAVE_CUR}/${n.id}`, "str"]); return x; })(newUid());
+}
 function ensureTerms(n, defs) {  // n's attributes, options, columns, component and rows, minted where missing (as tools/migrate.py does)
   let adopted = false;            // linked copies share attributes: a copy without terms takes its group's
   if (!n.terms && n.link) { const m = members(n).find(x => x.t.terms); if (m) { n.terms = clone(m.t.terms); adopted = true; } }
   const t = n.terms = n.terms || {}, code = n.code || n.id, title = String(n.title || "").trim(), q = String(n.question || "").trim();
   let node = null;
-  const nodeItem = () => node || (node = (stmtsUnder(TID.nodeId).find(r => r[3] === `${SAVE_CUR}/${n.id}`) || [])[2]
-    || (x => { defs.push([TID.component, x, TID.flowmNode, "uuid"], [TID.nodeId, x, `${SAVE_CUR}/${n.id}`, "str"]); return x; })(newUid()));
+  const nodeItem = () => node || (node = nodeItemMint(n, defs));
   const mint = (name, intent) => { const a = newUid(); defs.push([TID.defined, nodeItem(), a, "uuid"]); if (name) defs.push([TID.name, a, name, "str"]); if (intent) defs.push([TID.intent, a, intent, "str"]); return a; };
   if (adopted) for (const x of [t.attr, t.component, ...Object.values(t.columns || {})]) if (x && x !== TID.name) defs.push([TID.defined, nodeItem(), x, "uuid"]);
   if (n.kind !== "sheet" && !t.attr) t.attr = mint(title || (q ? q.slice(0, 80) : `${code} ${n.kind === "manual" ? "answers" : "links"}`), q);
@@ -2612,7 +2681,7 @@ const narrowed = ids => !narrowTo || !ids.some(id => narrowTo.has(id)) ? ids : i
 // an Items node's rows. Nothing else rides along: whatever a reader needs about an item it looks up by id (above). A
 // node with nothing wired in has nothing; only nodes that make items start a set (a Sheet, an Items node, Follow, a
 // source).
-const SET_UNION = ["join", "route", "filter", "concat", "map", "rank", "match", "pairs", "fill", "follow"];   // any wire in
+const SET_UNION = ["join", "route", "filter", "concat", "map", "rank", "match", "pairs", "fill", "follow", "reverse"];   // any wire in
 const SET_ALONE = ["attr", "embed", "plot", "sketch"];                                              // any wire in
 const SET_NONE = ["cluster", "dendro", "items", "item"];                                          // they read their wires themselves, or make their own
 const wireId = e => `${e.from}.${e.port || ""}>${e.to}${e.slot ? "#" + e.slot : ""}`;
@@ -2697,6 +2766,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
       else if (makesParts(src, e)) {                        // each item's parts, as the node made them
         for (const x of I.ids) if (portTest(e, src, resOf(x), {})) partsAt(e, x).forEach(y => S.ids.add(y)); }
       else if (src.kind === "follow" && followMap(src)) { const m = followMap(src).m; I.ids.forEach(x => (attrIdsOf(m, x, I) || []).forEach(v => S.ids.add(v))); }   // along the mapping: each item once
+      else if (src.kind === "reverse") { const k = reversePick(src, I); if (k) I.ids.forEach(x => attrItemsAt(x, k).forEach(v => S.ids.add(v))); }   // the items reached
       else if (src.kind === "follow") { const k = followPick(src, I); if (k) I.ids.forEach(x => attrItemsAt(x, k).forEach(v => S.ids.add(v))); }   // along the attribute picked
       else for (const x of I.ids) {                         // everything else passes on what came in, each item tested on its own answer
         const a = ansOf(src.id, x), pick = src.kind === "map" ? { map: mapAt(src, x) } : src.kind === "filter" ? { filter: filterAt(src, x) } : {};
@@ -2985,6 +3055,7 @@ function wireType(e) {          // what one unit on this wire is
     return tPart(passType(m), tC(m.target || "item"), m.id); }
   if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? wireType(w) : passType(src); }
   if (src && src.kind === "follow" && followMap(src)) return followType(src, wireType(followMap(src).w));
+  if (src && src.kind === "reverse") { const I = sets().inOf(src.id), k = reversePick(src, I); return k ? attrTargetType(k, I.ids) : T_ITEM; }
   if (src && src.kind === "follow") { const I = sets().inOf(src.id), k = followPick(src, I); return k ? attrTargetType(k, I.ids) : T_ITEM; }   // what the attribute points at
   if (src && src.kind === "set") return setType(src);
   if (isItemSrc(src)) return compType(src.kind === "item" ? itemComp(src.entity) : src.component);   // that component's items
@@ -3285,8 +3356,8 @@ function joinHtml(n) {
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: not run, hidden unless shown. Tap to reactivate" : "Make inactive: not run, and hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node" title="Delete this node">${TRASH}</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Label" data-ph="Label">${esc(n.title)}</div>
-    ${L && L.card ? L.card(n) : focusHtml(n) + (L && L.body ? L.body(n) : "")}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "concat" ? formatBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "follow" ? followBody(n) : ""}${n.kind === "items" ? itemsBody(n) : ""}${n.kind === "item" ? itemBody(n) : ""}${n.kind === "set" ? setBody(n) : ""}${n.kind === "rjoin" ? joinBody(n) : ""}${L && L.card ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${L || n.kind === "sketch" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "embed" || n.kind === "dendro" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" || n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" ? "" : `<div class="bd" style="flex:1"></div>`}`;
-  if (libReady() && n.kind !== "follow" && n.kind !== "set" && n.kind !== "rjoin" && !isItemSrc(n) && n.kind !== "sketch" && !L && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "plot") {
+    ${L && L.card ? L.card(n) : focusHtml(n) + (L && L.body ? L.body(n) : "")}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "concat" ? formatBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "follow" ? followBody(n) : ""}${n.kind === "reverse" ? reverseBody(n) : ""}${n.kind === "items" ? itemsBody(n) : ""}${n.kind === "item" ? itemBody(n) : ""}${n.kind === "set" ? setBody(n) : ""}${n.kind === "rjoin" ? joinBody(n) : ""}${L && L.card ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${L || n.kind === "sketch" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "embed" || n.kind === "dendro" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" || n.kind === "follow" || n.kind === "reverse" || n.kind === "set" || n.kind === "rjoin" ? "" : `<div class="bd" style="flex:1"></div>`}`;
+  if (libReady() && n.kind !== "follow" && n.kind !== "reverse" && n.kind !== "set" && n.kind !== "rjoin" && !isItemSrc(n) && n.kind !== "sketch" && !L && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "plot") {
     if (openChip[n.id]) h += detailFor(n, openChip[n.id]);
     h += `<div class="res">${chipsHtml(n)}</div>`;
   }
@@ -4349,7 +4420,7 @@ function render() {
     const el = document.createElement("div");
     const edited = ASKED_WITH[n.kind] ? staleAnswers(n) > 0 : n.editedAt && runLog.ranAt && tms(n.editedAt) > tms(runLog.ranAt);
     if (focusReached && !focusReached.has(n.id)) el.classList.add("dim");
-    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "route" ? "route" : n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (libk(n.kind) ? " " + (libk(n.kind).cls || n.kind) : n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : n.kind === "embed" ? " embed" : n.kind === "dendro" ? " dendro" : n.kind === "plot" ? " plot" : n.kind === "limit" ? " limit" : n.kind === "filter" ? " limit filter" : n.kind === "follow" || n.kind === "set" || n.kind === "rjoin" || isItemSrc(n) ? " limit sets" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (libk(n.kind) ? " " + (libk(n.kind).cls || n.kind) : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
+    el.className = `node ${el.classList.contains("dim") ? "dim " : ""}${n.kind === "route" ? "route" : n.kind === "match" ? "match" : GATE(n.kind) ? "join" + (libk(n.kind) ? " " + (libk(n.kind).cls || n.kind) : n.kind === "concat" ? " concat" : n.kind === "sketch" ? " sketch" : n.kind === "map" ? " map" : n.kind === "rank" ? " rank" : n.kind === "attr" ? " attr" : n.kind === "and" ? " and" : n.kind === "cluster" ? " cluster" : n.kind === "pairs" ? " pairs" : n.kind === "fill" ? " fill" : n.kind === "embed" ? " embed" : n.kind === "dendro" ? " dendro" : n.kind === "plot" ? " plot" : n.kind === "limit" ? " limit" : n.kind === "filter" ? " limit filter" : n.kind === "follow" || n.kind === "reverse" || n.kind === "set" || n.kind === "rjoin" || isItemSrc(n) ? " limit sets" : "") : n.kind === "sheet" ? "sheet" : n.kind === "extract" ? "extract" : isManual(n) ? "manual" + (libk(n.kind) ? " " + (libk(n.kind).cls || n.kind) : "") + (n.view === "board" && canBoard(n) ? " boardview" : "") : "jev"}${n.kind === "extract" && n.multi ? " multi" : ""}${n.collapsed ? " collapsed" : ""}${edited ? " edited" : ""}${n.inactive ? " inactive" : ""}${selNodes.has(n.id) ? " selected" : ""}`;
     el.dataset.id = n.id; el.style.left = n.x + "px"; el.style.top = n.y + "px";
     if (n.w && !n.collapsed) el.style.width = n.w + "px";
     if (n.h && !n.collapsed) el.style.height = n.h + "px";
@@ -4544,6 +4615,7 @@ function bindNode(el, n) {
     x.addEventListener("click", () => { itemQ[n.id] = ""; change(() => { n.entity = x.dataset.itempick; n.editedAt = now(); }); }); });
   el.querySelectorAll("[data-lookagain]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("click", () => { const k = x.dataset.lookagain; lookupRun(n, k, [...sets().inOf(n.id).ids].filter(i => lookupSlotOf(i, k)), true); }); });
+  el.querySelectorAll("[data-rvwrite]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("click", () => reverseWrite(n)); });
   el.querySelectorAll("[data-xk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("change", () => change(() => { n[x.dataset.xk] = x.value; n.editedAt = now(); })); });
   el.querySelectorAll("[data-fk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
@@ -5329,6 +5401,7 @@ function addNode(kind, at, link) {
   if (kind === "limit") Object.assign(n, { limit: "10", seed: newSeed() });
   if (kind === "filter") Object.assign(n, { op: "one", picks: [] });
   if (kind === "set") Object.assign(n, { op: "minus" });
+  if (kind === "reverse") Object.assign(n, { title: "" });
   if (kind === "map") Object.assign(n, { title: "Invert", map: [{ in: "yes", out: "no" }, { in: "no", out: "yes" }] });
   if (kind === "rjoin") n.pairing = "every";   // a new Join pairs every two until told what must agree
   if (libk(kind) && libk(kind).add) libk(kind).add(n);
@@ -5360,7 +5433,7 @@ function freeSpot(n) {                // the free place nearest the middle of th
 }
 // The menus: each FlowMModule's kinds in its theMenuOrder (Core first), offered only if this code has them.
 const CORE_KINDS = new Set(["noul", "choice", "extract", "join", "and", "concat", "sketch", "manual", "sheet", "map", "rank", "attr", "cluster", "match", "pairs", "fill",
-  "embed", "dendro", "plot", "route", "limit", "filter", "follow", "set", "rjoin", "items", "item"]);
+  "embed", "dendro", "plot", "route", "limit", "filter", "follow", "reverse", "set", "rjoin", "items", "item"]);
 const swatchOf = k => ["noul", "choice", "extract"].includes(k) ? "jev" : k === "sketch" || k === "sheet" ? k : k === "manual" || (libk(k) && libk(k).answered) ? "manual" : "join";
 const menuOf = m => m.kinds.filter(k => FK.kinds[k] && (CORE_KINDS.has(k) || libk(k))).map(k => [k, FK.kinds[k].menu || KINDS[k], swatchOf(k), FK.kinds[k].help || ""]);
 const MENU_ITEMS = FK.modules.length ? menuOf(FK.modules[0]) : [];
