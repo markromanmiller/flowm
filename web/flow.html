@@ -290,18 +290,21 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.match .mxpick { display: flex; gap: 8px; align-items: center; padding: 0 12px 8px; font: 13px var(--sans); }
 .node.match .mxpick select { flex: 1 1 auto; min-width: 0; font: inherit; padding: 4px 6px; background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; }
 .node.match .mxpick .mxleft { color: var(--muted); white-space: nowrap; } .node.match .mxpick .mxleft.ok { color: var(--yes); }
-.node.match .mxbd { margin: 0 10px 40px; position: relative; }
-.node.match .mxgrid { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 96px; padding: 4px 2px 10px; }
-.node.match .mxcol { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.node.match .mxh { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 2px 4px; }
-.node.match .mxk { position: relative; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; background: var(--canvas); font: 12.5px/1.35 var(--sans); }
-.node.match .mxk b { display: block; font-weight: 600; font-size: 13px; }
-.node.match .mxk span.t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
+.node.match .mxbd { margin: 0 10px 40px; position: relative; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--canvas) radial-gradient(circle, var(--dot) 1px, transparent 1.2px) 0 0 / 18px 18px; }
+.node.match .mxsc { position: relative; min-width: 100%; min-height: 100%; touch-action: none; cursor: grab; }
+.node.match .mxsc.panning { cursor: grabbing; }
+.node.match .mxh { position: absolute; top: 8px; font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 2px 4px; pointer-events: none; }
+.node.match .mxk { position: absolute; box-sizing: border-box; width: 230px; height: 52px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; background: var(--panel); font: 12.5px/1.35 var(--sans); cursor: grab; touch-action: none; user-select: none; z-index: 2; }
+.node.match .mxk.dragging { cursor: grabbing; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); z-index: 3; }
+.node.match .mxk b { display: block; font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node.match .mxk span.t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .node.match .mxk.todo { border-color: var(--accent); border-style: dashed; }
-.node.match .mxk.sp { border-style: dashed; background: transparent; }
+.node.match .mxk.sp { border-style: dashed; background: var(--canvas); }
 .node.match .mxk.sp b { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.node.match .mxpick button { flex: 0 0 auto; }
 .node.match .mxdot { position: absolute; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--panel); border: 2px solid var(--fg); cursor: crosshair; touch-action: none; z-index: 2; }
-.node.match .mxcol.L .mxdot { right: -9px; } .node.match .mxcol.R .mxdot { left: -9px; }
+.node.match .mxk.L .mxdot { right: -9px; } .node.match .mxk.R .mxdot { left: -9px; } .node.match .mxk.R { padding-left: 15px; } .node.match .mxk.L { padding-right: 15px; }
 .node.match .mxdot.on { background: var(--fg); } .node.match .mxdot.armed { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); }
 .node.match svg.mxl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
 .node.match svg.mxl path.ln { fill: none; stroke: var(--fg); stroke-width: 2; }
@@ -1761,6 +1764,7 @@ function portPoint(nid, key) {
   return p ? { x: r.x + r.w / 2, y: r.y + r.h + 7 } : { x: r.x + r.w / 2, y: r.y + r.h };
 }
 function inPoint(nid, slot) { const rm = routeMid(nid); if (rm) return rm;
+  if (!slot) { const n = nodeById(nid), sl = n && slotsOf(n); slot = sl ? sl[0][0] : slot; }   // drawn before the card had named inputs: its first
   const sp = slot && document.querySelector(`.node[data-id="${nid}"] .in-port[data-slot="${slot}"]`);
   if (sp) { const r = onLayer(sp.getBoundingClientRect()); return { x: r.x + r.w / 2, y: r.y }; }
   const el = document.querySelector(`.node[data-id="${nid}"]`); if (!el) return { x: 0, y: 0 }; const r = onLayer(el.getBoundingClientRect()); return { x: r.x + r.w / 2, y: r.y - 7 }; }
@@ -4149,21 +4153,36 @@ function matchHtml(n) {
   const opts = list.map(x => { const l = left(x); return `<option value="${x.p.id}"${x === pick ? " selected" : ""}>${esc(x.tag)} · ${x.its.old.length} old, ${x.its.cur.length} current${x.its.old.length || l ? (l ? ` · ${l} to account for` : " · ✓") : ""} · ${esc(x.p.title.slice(0, 60))}</option>`; }).join("");
   const l = left(pick), L = matchLinks(n, pick.p.id), on = new Set(L.flat());
   const arm = id => matchArm && matchArm.node === n.id && matchArm.pid === pick.p.id && matchArm.id === id ? " armed" : "";
-  const card = (it, side) => `<div class="mxk${on.has(it.id) ? "" : " todo"}" title="${esc(it.text || "")}"><b>${esc(it.theName || "item")}</b><span class="t">${esc(it.text || "")}</span><span class="mxdot${on.has(it.id) ? " on" : ""}${arm(it.id)}" data-dot="${it.id}" data-side="${side}" role="button" aria-label="${side === "L" ? "Old" : "Current"} item ${esc(it.theName || "")}: drag to link"></span></div>`;
-  const sp = (id, side, name, what) => `<div class="mxk sp"><b>${name}</b><span class="t">${what}</span><span class="mxdot${on.has(id) ? " on" : ""}${arm(id)}" data-dot="${id}" data-side="${side}" role="button" aria-label="${name}: drag to link"></span></div>`;
-  h += `<div class="mxpick"><select data-mxwhole${ro} aria-label="Which whole">${opts}</select><span class="mxleft${l ? "" : " ok"}">${l ? `${l} to account for` : "all accounted for ✓"}</span></div>
-    <div class="bd mxbd"><div class="mxgrid" data-mxgrid="${pick.p.id}"><svg class="mxl" aria-hidden="true"></svg>
-      <div class="mxcol L"><div class="mxh">Old results · ${pick.its.old.length}</div>${pick.its.old.map(it => card(it, "L")).join("") || `<div class="mxempty">none</div>`}${sp("added", "L", "Added", "new in the current call")}</div>
-      <div class="mxcol R"><div class="mxh">Current · ${pick.its.cur.length}</div>${pick.its.cur.map(it => card(it, "R")).join("") || `<div class="mxempty">none</div>`}${sp("deleted", "R", "Deleted", "not in the current call")}</div>
+  const pos = mxLayout(n, pick.p.id, pick.its), moved = !!((n.mxpos || {})[pick.p.id]);
+  const box = (side, id, cls, inner, title, label) => { const [x, y] = pos[side + ":" + id]; return `<div class="mxk ${side}${cls}" data-mxk="${side}:${esc(id)}" style="left:${x}px;top:${y}px" title="${esc(title)}">${inner}<span class="mxdot${on.has(id) ? " on" : ""}${arm(id)}" data-dot="${esc(id)}" data-side="${side}" role="button" aria-label="${esc(label)}: drag to link"></span></div>`; };
+  const card = (it, side) => box(side, it.id, on.has(it.id) ? "" : " todo", `<b>${esc(it.theName || "item")}</b><span class="t">${esc(it.text || "")}</span>`, `${it.theName || ""} ${it.text || ""}\nDrag the card to move it; drag its dot to link it`, `${side === "L" ? "Old" : "Current"} item ${it.theName || ""}`);
+  const sp = (id, side, name, what) => box(side, id, " sp", `<b>${name}</b><span class="t">${what}</span>`, what, name);
+  const xs = Object.values(pos), W = Math.max(...xs.map(p => p[0])) + MX.W + 24, H = Math.max(...xs.map(p => p[1])) + MX.H + 40;
+  h += `<div class="mxpick"><select data-mxwhole${ro} aria-label="Which whole">${opts}</select><span class="mxleft${l ? "" : " ok"}">${l ? `${l} to account for` : "all accounted for ✓"}</span>${moved ? `<button class="mini" data-mxarrange${ro} title="Put the cards back in two columns">Arrange</button>` : ""}</div>
+    <div class="bd mxbd"><div class="mxsc" data-mxgrid="${esc(pick.p.id)}" style="width:${W}px;height:${H}px"><svg class="mxl" aria-hidden="true"></svg>
+      <div class="mxh" style="left:${MX.x0}px">Old results · ${pick.its.old.length}</div><div class="mxh" style="left:${MX.xR}px">Current · ${pick.its.cur.length}</div>
+      ${pick.its.old.map(it => card(it, "L")).join("")}${sp("added", "L", "Added", "new in the current call")}
+      ${pick.its.cur.map(it => card(it, "R")).join("")}${sp("deleted", "R", "Deleted", "not in the current call")}
     </div></div><div class="ports">${matchPorts(n)}</div>`;
   return h;
 }
 function matchPorts(n) { return portsOf(n).map(p => `<span class="port${armed && armed.from === n.id && armed.port === p.key ? " armed" : ""}" data-port="${esc(p.key)}" title="The current items, each knowing the old items linked to it. Drag to a node, or tap then tap a node">${esc(p.label)}</span>`).join(""); }
-function matchDraw(el, n) {        // the lines between linked dots, in the grid's own (unscaled) coordinates
+// The Link's own canvas: each card where it was put (n.mxpos, per whole; else two columns), lines drawn from the
+// cards' own positions, so they stay on the dots at any zoom and in fullscreen. Drag a card to move it, its dot to link,
+// the background to pan.
+const MX = { W: 230, H: 52, gap: 10, x0: 16, xR: 400, y0: 34 };
+function mxLayout(n, pid, its) {   // {"L:id" | "R:id": [x, y]}
+  const saved = (n.mxpos || {})[pid] || {}, at = {};
+  const col = (side, ids, x) => ids.forEach((id, i) => { const k = side + ":" + id; at[k] = saved[k] || [x, MX.y0 + i * (MX.H + MX.gap)]; });
+  col("L", [...its.old.map(it => it.id), "added"], MX.x0); col("R", [...its.cur.map(it => it.id), "deleted"], MX.xR);
+  return at;
+}
+function matchDraw(el, n) {
   const g = el.querySelector("[data-mxgrid]"); if (!g) return;
-  const svg = g.querySelector("svg.mxl"), pid = g.dataset.mxgrid, gr = g.getBoundingClientRect(), k = view.k || 1;
-  const at = (id, side) => { const d = g.querySelector(`[data-dot="${CSS.escape(id)}"][data-side="${side}"]`); if (!d) return null; const r = d.getBoundingClientRect(); return [(r.left + r.width / 2 - gr.left) / k, (r.top + r.height / 2 - gr.top) / k]; };
-  const curve = (a, b) => { const dx = Math.max(30, (b[0] - a[0]) / 2); return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`; };
+  const svg = g.querySelector("svg.mxl"), pid = g.dataset.mxgrid;
+  const at = (id, side) => { const c = g.querySelector(`[data-mxk="${CSS.escape(side + ":" + id)}"]`); if (!c) return null;
+    const x = parseFloat(c.style.left), y = parseFloat(c.style.top); return [side === "L" ? x + MX.W : x, y + MX.H / 2]; };
+  const curve = (a, b) => { const dx = Math.max(40, Math.abs(b[0] - a[0]) / 2); return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`; };
   svg.innerHTML = matchLinks(n, pid).map((L, i) => { const a = at(L[0], "L"), b = at(L[1], "R"); if (!a || !b) return "";
     const d = curve(a, b), cls = L[1] === "deleted" ? " gone" : L[0] === "added" ? " new" : "";
     return `<path class="hit" d="${d}" data-ln="${i}"><title>Tap to remove this link</title></path><path class="ln${cls}" d="${d}"></path>`; }).join("");
@@ -4174,18 +4193,44 @@ function matchDraw(el, n) {        // the lines between linked dots, in the grid
 function bindMatch(el, n) {
   const sel = el.querySelector("[data-mxwhole]");
   if (sel) { sel.addEventListener("pointerdown", e => e.stopPropagation()); sel.onchange = () => { matchPick[n.id] = sel.value; matchArm = null; render(); }; }
-  requestAnimationFrame(() => matchDraw(el, n));
-  const g = el.querySelector("[data-mxgrid]"); if (!g || !canWrite) return;
-  const pid = g.dataset.mxgrid;
-  const join = (x, y) => { const [a, b] = x.side === "L" ? [x.id, y.id] : [y.id, x.id]; matchArm = null; matchLink(n, pid, a, b); };
-  g.querySelectorAll("[data-dot]").forEach(d => d.addEventListener("pointerdown", e => {
+  const g = el.querySelector("[data-mxgrid]"); if (!g) return;
+  const pid = g.dataset.mxgrid, bd = g.parentElement;
+  matchDraw(el, n);
+  const ar = el.querySelector("[data-mxarrange]");
+  if (ar) { ar.addEventListener("pointerdown", e => e.stopPropagation()); ar.onclick = () => change(() => { delete n.mxpos[pid]; if (!Object.keys(n.mxpos).length) delete n.mxpos; }); }
+  const scale = () => g.getBoundingClientRect().width / g.offsetWidth || 1;        // the canvas's zoom, or 1 in fullscreen
+  const local = ev => { const r = g.getBoundingClientRect(), k = scale(); return [(ev.clientX - r.left) / k, (ev.clientY - r.top) / k]; };
+  const grow = (x, y) => { if (x + MX.W + 60 > g.offsetWidth) g.style.width = x + MX.W + 60 + "px"; if (y + MX.H + 60 > g.offsetHeight) g.style.height = y + MX.H + 60 + "px"; };
+  g.addEventListener("pointerdown", e => {                // the background: pan
+    if (e.target !== g && !e.target.closest("svg.mxl") || e.target.closest("path.hit")) return;
     e.stopPropagation(); e.preventDefault();
-    const from = { id: d.dataset.dot, side: d.dataset.side }, svg = g.querySelector("svg.mxl"), k = view.k || 1;
+    const x0 = e.clientX, y0 = e.clientY, sl = bd.scrollLeft, st = bd.scrollTop; g.classList.add("panning");
+    const move = ev => { bd.scrollLeft = sl - (ev.clientX - x0); bd.scrollTop = st - (ev.clientY - y0); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); g.classList.remove("panning"); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  });
+  bd.addEventListener("wheel", e => e.stopPropagation(), { passive: true });   // scroll the Link's canvas, not the page's
+  if (!canWrite) return;
+  g.querySelectorAll("[data-mxk]").forEach(c => c.addEventListener("pointerdown", e => {   // a card: move it
+    if (e.target.closest("[data-dot]")) return;
+    e.stopPropagation(); e.preventDefault();
+    const [px, py] = local(e), x0 = parseFloat(c.style.left), y0 = parseFloat(c.style.top); let moved = false;
+    const move = ev => { const [x, y] = local(ev); if (!moved && Math.hypot(x - px, y - py) < 4) return; moved = true; c.classList.add("dragging");
+      const nx = Math.max(0, Math.round(x0 + x - px)), ny = Math.max(0, Math.round(y0 + y - py)); c.style.left = nx + "px"; c.style.top = ny + "px"; grow(nx, ny); matchDraw(el, n); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); c.classList.remove("dragging");
+      if (!moved) return;
+      const all = {}; g.querySelectorAll("[data-mxk]").forEach(x => all[x.dataset.mxk] = [parseFloat(x.style.left), parseFloat(x.style.top)]);
+      change(() => { n.mxpos = { ...(n.mxpos || {}), [pid]: all }; }); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  }));
+  const join = (x, y) => { const [a, b] = x.side === "L" ? [x.id, y.id] : [y.id, x.id]; matchArm = null; matchLink(n, pid, a, b); };
+  g.querySelectorAll("[data-dot]").forEach(d => d.addEventListener("pointerdown", e => {   // a dot: link it
+    e.stopPropagation(); e.preventDefault();
+    const from = { id: d.dataset.dot, side: d.dataset.side }, svg = g.querySelector("svg.mxl");
     const tmp = document.createElementNS("http://www.w3.org/2000/svg", "path"); tmp.setAttribute("class", "tmp"); svg.appendChild(tmp);
     let moved = false; const x0 = e.clientX, y0 = e.clientY;
-    const move = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 4) moved = true; if (!moved || !g._at) return;
-      const gr = g.getBoundingClientRect(), a = g._at(from.id, from.side), b = [(ev.clientX - gr.left) / k, (ev.clientY - gr.top) / k];
-      tmp.setAttribute("d", from.side === "L" ? g._curve(a, b) : g._curve(b, a)); };
+    const move = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 4) moved = true; if (!moved) return;
+      const a = g._at(from.id, from.side), b = local(ev); tmp.setAttribute("d", from.side === "L" ? g._curve(a, b) : g._curve(b, a)); };
     const up = ev => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); tmp.remove();
       const t = (document.elementFromPoint(ev.clientX, ev.clientY) || {}).closest?.("[data-dot]");
       if (moved) { if (t && t.dataset.side !== from.side) join(from, { id: t.dataset.dot, side: t.dataset.side }); return; }
@@ -4253,7 +4298,7 @@ function nodeHtml(n) {
 }
 // Fullscreen: one card at a time fills the window, drawn in #fsbox (outside the zoomed canvas) with an × at the top right.
 // A kind opts in through FULL_KINDS, or a library kind through LIBK full; its ⛶ button is added to the card's header.
-const FULL_KINDS = new Set(["sheet", "manual"]);
+const FULL_KINDS = new Set(["sheet", "manual", "match"]);
 let fullNode = null;
 const canFull = n => !!n && !n.collapsed && n.kind !== "route" && (FULL_KINDS.has(n.kind) || !!(libk(n.kind) && libk(n.kind).full));
 function setFull(id) {
@@ -5445,7 +5490,7 @@ applyView(); updateButtons();
 // other projects for the same group. Each project keeps its own position, code, board layout, collapsed/inactive state
 // and arrows; deleting or unlinking a copy never touches the others.
 // Older two-copy links ({project, id, base}) are a group named after the pair (pairKey), so both copies agree on it.
-const LINK_LOCAL = new Set(["id", "x", "y", "w", "h", "code", "editedAt", "view", "board", "collapsed", "hideHave", "inactive", "link", "attrNameOld", "status", "colW", "rowH", "hideCols"]);   // terms are shared: linked copies use the same attributes
+const LINK_LOCAL = new Set(["id", "x", "y", "w", "h", "code", "editedAt", "view", "board", "mxpos", "collapsed", "hideHave", "inactive", "link", "attrNameOld", "status", "colW", "rowH", "hideCols"]);   // terms are shared: linked copies use the same attributes
 const settingsOf = n => { const o = {}; for (const k of Object.keys(n || {}).sort()) if (!LINK_LOCAL.has(k) && n[k] !== undefined) o[k] = n[k];
   if (o.terms) { const { options, optionOrder, named, ...t } = o.terms; o.terms = t; }   // a copy's bookkeeping: option items follow the names (ensureTerms finds a copy's), renames
   return o; };
