@@ -3933,7 +3933,8 @@ async function switchColAttr(n, c, how) {   // "" (its own, minted now) | "use:<
   if (answerChanges().length || syncing) await saveManual(true);
   pushHistory();
   const t = n.terms = n.terms || {}, defs = []; t.columns = t.columns || {};
-  if (how.startsWith("use:")) { const a = how.slice(4); t.columns[c.id] = a; if (!String(c.name || "").trim() || /^column \d+$/i.test(c.name)) c.name = String(oneValue(a, TID.name) || c.name); }
+  if (how.startsWith("use:")) { const a = how.slice(4), was = t.columns[c.id], nm = String(c.name || "").trim();   // a name it was given by its attribute follows the attribute
+    t.columns[c.id] = a; if (!nm || /^column \d+$/i.test(nm) || (was && nm === String(oneValue(was, TID.name) || ""))) c.name = String(oneValue(a, TID.name) || c.name); }
   else { delete t.columns[c.id]; ensureTerms(n, defs); }
   if (t.named) for (const k of Object.keys(t.named)) if (!wantedNames(n).some(([x]) => x === k)) delete t.named[k];
   if (defs.length) await writeStatements(defs, `FlowM: ${n.code || "a Sheet"} column ${c.name || ""} (by ${window.FLOWM_USER || "me"}).`);
