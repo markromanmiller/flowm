@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowM Ontology</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical reference for the one person who designs FlowM's data
+   IDEA the Banner schema page's "Chen read as sentences": every wire reads aloud as "Y's X is Z"
+   PICTURE four sentence diagrams with real values from the live store, proposals drawn dashed
+   COLOUR white ground, ink black; one colour per family: amber FlowM itself, blue flows, red calls, green items, ink papers, grey provenance
+   TYPE Figtree 800 for titles, Figtree for text
+   LAYOUT title band with the key, section links, then each diagram with "what it shows" notes; findings; dictionary; stacks under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e9ecf1);--mute:light-dark(#5b6270,#9aa3b2);--rule:light-dark(#e3e6ea,#262c36);--panel:light-dark(#f6f7f9,#151a22);--cfg:#ffb400;--flow:#0a5cff;--call:#e6261f;--item:#00a05a;--lib:light-dark(#111418,#e9ecf1);--prov:#8a8f98}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:22ch}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,30px);line-height:1.1;letter-spacing:-.01em;margin:0 0 6px;text-wrap:balance}
+p{margin:0 0 12px;max-width:72ch}
+.lede{font-size:18px;max-width:66ch}
+.mute{color:var(--mute)}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;margin:18px 0 0;padding:0;list-style:none;font-size:14px}
+.key li{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.key i{width:22px;height:8px;border-radius:4px;display:inline-block}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
+nav .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);max-width:1240px;margin:0 auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:10px 12px;border-radius:8px;min-height:44px;display:flex;align-items:center}
+nav a:hover,nav a:focus-visible{background:var(--panel);outline:none}
+section{border-top:1px solid var(--rule)}
+.scroll{overflow-x:auto}
+figure{margin:18px 0 0}
+.draw{border:1px solid var(--rule);border-radius:12px;background:var(--bg)}
+.draw svg{display:block;width:100%;min-width:880px;max-width:1120px;margin:0 auto;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:80ch}
+svg text{font-family:Figtree,system-ui,sans-serif;fill:currentColor}
+.notes{columns:3 16em;column-gap:32px;margin-top:18px}
+.notes h3{font-size:14px;font-weight:600;margin:0 0 4px;break-after:avoid}
+.notes ul{margin:0 0 16px;padding-left:18px;font-size:15px;break-inside:avoid}
+.notes li{margin-bottom:4px}
+code{font-size:13px;overflow-wrap:anywhere}
+.finds{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:18px 30px;margin-top:14px}
+.finds div{border-left:4px solid var(--flow);padding-left:12px}
+.finds h3{font-size:16px;margin:0 0 4px}
+.finds p{font-size:15px;margin:0 0 6px}
+.finds .prop{font-size:14px;color:var(--mute)}
+.filter{font:16px Figtree,sans-serif;padding:0 12px;min-height:44px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);width:min(100%,360px);margin:6px 0 12px}
+.filter:focus-visible{outline:2px solid var(--flow);outline-offset:1px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--mute)}
+td.id{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+td.nm{font-weight:600;white-space:nowrap}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;border:1px solid var(--rule);white-space:nowrap}
+.pill.component{background:var(--item);border-color:var(--item);color:#fff}
+.none{color:var(--mute);font-style:italic}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0;white-space:normal}.stack td::before{content:attr(data-l);color:var(--mute)}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>FlowM's data is four sentence shapes, and two of its links are missing</h1>
+<p class="lede">Everything FlowM keeps is a Trunky statement: <b>Y</b>'s <b>X</b> is <b>Z</b>. Below, its ontology drawn the way the Banner schema's "Chen as sentences" view drew Banner: each item keeps its value attributes in a table, and an attribute whose value is another item becomes a diamond on a wire. Every value shown is real, from the live store on December 5, 2026. Dashed boxes and wires are proposals, not data.</p>
+<ul class="key">
+<li><i style="background:var(--cfg)"></i>FlowM itself: instance, modules, node kinds</li>
+<li><i style="background:var(--flow)"></i>Flows: projects, nodes, terms they define</li>
+<li><i style="background:var(--call)"></i>Calls: questions asked of items</li>
+<li><i style="background:var(--item)"></i>Items: answers, Sheet rows, components</li>
+<li><i style="background:var(--lib)"></i>Papers library</li>
+<li><i style="background:var(--prov)"></i>Provenance</li>
+<li><i style="border:2px dashed var(--prov);height:10px"></i>Proposed</li>
+</ul>
+</div></header>
+
+<nav><div class="scroll">
+<a href="#self">1 FlowM describes itself</a><a href="#node">2 A node and its call</a><a href="#answer">3 An answer</a><a href="#sheet">4 A Sheet</a><a href="#finds">What drawing it exposes</a><a href="#dict">Dictionary</a>
+</div></nav>
+
+<section id="self" class="band"><div class="wrap">
+<h2>1. FlowM describes itself: what it may read, and what its node kinds are called</h2>
+<p class="mute">New today. The server finds <b>myFlowMInstance</b> in its own sets folder and reads only the folders it lists. Each node kind's wording lives on its own item, and each module's menu is an OrderedList of kinds.</p>
+<figure>
+<div class="scroll draw"><svg id="d1" viewBox="0 0 1100 440" role="img" aria-label="myFlowMInstance's aReadableStorageDirectory is two folders. The node kind Attribute has key attr, code V and its help; its theFlowMModule is Core; Core's theMenuOrder is an OrderedList whose wrappers hold each kind as theMember."></svg></div>
+<figcaption>Read a wire aloud: "Attribute's theFlowMModule is Core." The OrderedList's wrappers (OrderedListItem) are folded into one wire here; 22 of them hold Core's kinds.</figcaption>
+</figure>
+<div class="notes">
+<h3>What it shows</h3>
+<ul><li>Configuration is data: adding a readable folder is one statement, not an edit to <code>.env</code></li><li>A kind is found by <code>theFlowMKindKey</code>, which never changes; its theName can be repaired like any name</li></ul>
+<h3>Behaviour stays in code</h3>
+<ul><li>What a kind does (ports, sets, rendering) is still <code>web/flow.html</code>, found by the key. A kind with statements but no code isn't offered in the menus</li></ul>
+<h3>Where the seed is</h3>
+<ul><li><code>flowm/kinds.py</code> (and a library's <code>KIND_SEED</code>) only says what to record when a kind is missing. After that the statements win</li></ul>
+</div>
+</div></section>
+
+<section id="node" class="band"><div class="wrap">
+<h2>2. A node and its call: the call carries everything needed to ask again</h2>
+<p class="mute">N4 in human-duplex extracts conversational metrics from each paper's full text. The node outlasts its calls: rewording it makes a new call, and the old call's answers stay where they were.</p>
+<figure>
+<div class="scroll draw"><svg id="d2" viewBox="0 0 1100 520" role="img" aria-label="The project root's anInclusion is each paper. FlowMNode N4's theCurrentCall is the FlowMExtraction aConversationalMetric N4.1, with its model, input, quote policy, instructions and item fields; its theItemComponent is ConversationalMetric. Proposed: N4's theFlowMProject is the root, and its theFlowMNodeKind is Ask · extraction."></svg></div>
+<figcaption>The node reaches its project only through the text of <code>theFlowMNodeID</code> ("human-duplex/nrtbi6z"), and what kind it is lives only in the flow's JSON. The two dashed wires would say both as statements.</figcaption>
+</figure>
+<div class="notes">
+<h3>Three wires to calls</h3>
+<ul><li><b>aCall</b>: every call it has had. <b>theCurrentCall</b>: the one matching its text now. <b>theLastRunCall</b>: the one whose answers it shows. They differ only between an edit and the next run</li></ul>
+<h3>Statements about statements</h3>
+<ul><li>Each <code>anItemField</code> statement carries its prompt on its own handle (<code>theFieldInstructions</code>), and options on it as <code>aFieldOption</code></li></ul>
+<h3>The project root</h3>
+<ul><li>A bare item: no component, no name. Its title is in <code>project.json</code>, outside Trunky</li></ul>
+</div>
+</div></section>
+
+<section id="answer" class="band"><div class="wrap">
+<h2>3. An answer is a statement whose attribute is the call itself</h2>
+<p class="mute">"Full-Duplex-Bench's aConversationalMetric N4.1 is {ba51}." The extracted metric is an item of its own, part of the paper (Paper ▹ ConversationalMetric); a person's sort at M3 is one more statement about it.</p>
+<figure>
+<div class="scroll draw"><svg id="d3" viewBox="0 0 1100 600" role="img" aria-label="Full-Duplex-Bench's aConversationalMetric N4.1 is item ba51, a ConversationalMetric with answer text Takeover Rate. The answer statement carries theInputDigest and theProvenance, a ProvenanceInfo with a note and time. ba51's aSupportingQuote is a VerbatimFromPaper with score 100. M3 answers is an attribute with enumerated options, defined by node M3."></svg></div>
+<figcaption>The dashed box hangs off the diamond because its rows describe the statement, not either item: "(Full-Duplex-Bench's N4.1 is {ba51})'s theInputDigest is 583b92d98ab1."</figcaption>
+</figure>
+<div class="notes">
+<h3>Why the call is the attribute</h3>
+<ul><li>Two wordings of a question are two attributes, so their answers never mix, and a rerun asks only where <code>theInputDigest</code> differs from the text read now</li></ul>
+<h3>Answers by people</h3>
+<ul><li>A Manual node defines its own attribute (<code>aDefinedTerm</code>), here an EnumeratedOptions attribute whose values are option items</li></ul>
+<h3>Every statement has provenance</h3>
+<ul><li>Each written row gets <code>theProvenance</code> to a ProvenanceInfo with <code>aNote</code> and <code>theRecordedTime</code>, shared by one batch of work</li></ul>
+</div>
+</div></section>
+
+<section id="sheet" class="band"><div class="wrap">
+<h2>4. A Sheet makes its own component; its columns are attributes</h2>
+<p class="mute">W1 (Node kinds) in the node-kinds project. Its rows are items of a component the Sheet minted, and each cell is one statement.</p>
+<figure>
+<div class="scroll draw"><svg id="d4" viewBox="0 0 1100 330" role="img" aria-label="FlowMNode W1's aDefinedTerm is the FlowMSheetComponent Node kinds and the column attribute Node kind. A row's aComponent is Node kinds; its Node kind is Jev yes/no. Proposed: Node kinds' anOptionalSlot is Node kind."></svg></div>
+<figcaption>The component knows nothing of its columns: only the node does, through <code>aDefinedTerm</code>. A slot on the component (dashed) would let any reader, not just FlowM, see what a row of Node kinds has.</figcaption>
+</figure>
+</div></section>
+
+<section id="finds" class="band"><div class="wrap">
+<h2>What drawing it exposes</h2>
+<div class="finds">
+<div><h3>A node doesn't say what kind it is</h3><p>The kind is only in <code>flows/flow</code>. Now that kinds are items, it can be one statement.</p><p class="prop">Proposed: <code>theFlowMNodeKind</code> of each FlowMNode, written when the node is saved.</p></div>
+<div><h3>A project is a bare item</h3><p>The root has no component and no name; its title and set file are in <code>project.json</code>, and nodes reach it only through the text "project/node".</p><p class="prop">Proposed: aComponent FlowMProject, theName, and <code>theFlowMProject</code> of each node.</p></div>
+<div style="border-color:var(--item)"><h3>A Sheet's component doesn't list its columns</h3><p>Columns are attributes the node defines; the component itself has only a name.</p><p class="prop">Proposed: <code>anOptionalSlot</code> of the component for each column.</p></div>
+<div style="border-color:var(--prov)"><h3>44 of 102 terms have no intention here</h3><p>Most are Trunky's own (theName, aComponent, aReplacement), whose intentions are in your Trunky sets. FlowM's own include ResearchPaper, VerbatimFromPaper, theInstructions, theModel and thePDFLocation.</p><p class="prop">Proposed: write their intentions in FlowM's vocabulary.</p></div>
+<div style="border-color:var(--cfg)"><h3>The instance doesn't list its projects or modules</h3><p>Projects are folders and modules are found by component, so a reader of the sets alone can't tell what this FlowM serves.</p><p class="prop">Possible: <code>aFlowMProject</code> and an ordered <code>theMenuOrder</code> of modules on myFlowMInstance.</p></div>
+<div style="border-color:var(--call)"><h3>Calls are well described</h3><p>Every call carries its exact instructions, model, input and options, so any answer can be re-asked or audited without FlowM's code. Nothing to change.</p></div>
+</div>
+</div></section>
+
+<section id="dict" class="band"><div class="wrap">
+<h2>Dictionary: every term in FlowM's vocabulary</h2>
+<p class="mute">From <code>flowm-vocabulary.csv</code>, without the 35 node kinds and 3 modules themselves. Components first. The id column is the shorthand prefix.</p>
+<input class="filter" id="q" type="search" placeholder="Filter by name or intention" aria-label="Filter the terms">
+<div class="scroll"><table class="stack"><thead><tr><th>Id</th><th>Name</th><th>Used as</th><th>Intention</th></tr></thead><tbody id="terms"></tbody></table></div>
+<p class="mute" id="count"></p>
+</div></section>
+
+<script>
+{
+const TERMS = [["c31c", "aCoPresenceMeasure", "component", ""], ["7ca1", "anInputModality", "component", ""], ["1d2e", "anOutcomeMeasure", "component", ""], ["16b2", "anOutputDevice", "component", ""], ["ad7e", "AuthorStatedContribution", "component", ""], ["1a98", "ConversationalMetric", "component", ""], ["52f1", "EnumeratedOptions", "component", "Tags an attribute as having a fixed, closed set of allowed values, enumerated via anEnumeratedOption -- as opposed to free text. A value not among the listed options should be treated as invalid/unexpected."], ["c559", "FlowMExtraction", "component", "Tags an entity as one FlowM extraction call: the exact instructions, fields, model and input, carrying everything needed to ask it again. Used as an attribute: `<call> of <paper> is <answer text>`, or, when it has an item component, `<call> of <paper> is <item>` once per item. Any change to the instructions, fields, item component, quote policy, input or model is a new call."], ["5eb1", "FlowMInstance", "component", "Tags an entity as one running FlowM: a server with its own data folder. What it may do is said about it, e.g. aReadableStorageDirectory. A FlowM finds itself as the FlowMInstance recorded in its own sets folder."], ["ec59", "FlowMModule", "component", "Tags an entity as a group of FlowM node kinds offered together under one heading in the menus (Core, a library such as the papers library). Its theMenuOrder lists the kinds it offers, in order."], ["f69b", "FlowMNode", "component", "Tags an entity as one node in a FlowM flow. A node outlasts its calls: editing a node that has run makes a new call, and the old call's answers stay with the old call."], ["5928", "FlowMNodeKind", "component", "Tags an entity as one kind of node in FlowM (Ask, Sheet, Filter...). What the kind does is FlowM's code, found by its theFlowMKindKey; what it is called, its card code and its help are said here."], ["53b3", "FlowMPair", "component", "An ordered pair of two items, made by a FlowM Join node: theFirst, then theNext. The same two the other way round are another pair. Virtual until something is said about it, and written then, its definition in the same batch. Before writing one, look for an existing pair with the same theFirst and theNext."], ["1a7c", "FlowMQuestion", "component", "Tags a component whose items are questions FlowM asks of items (papers, or anything else). Each such item is a call, used as an attribute of its answers: `<call> of <item> is <answer>`. A call may list further items that are attributes too (a JevChoiceCall's choices)."], ["44eb", "FlowMSheetComponent", "component", "Tags a component made by a FlowM Sheet node for its own rows: a Sheet that has rows of its own gets one such component (unnamed until named), linked to the Sheet's FlowMNode, and every row carries it (aComponent). Its columns are attributes and its cells are values."], ["0d33", "HumanSubjectsDataSource", "component", "One kind of data a study records from or about its human participants, e.g. demographics, a cybersickness rating, task time, electrodermal activity."], ["99f6", "JevChoiceCall", "component", "Tags an entity as one Jev 'choice' question: the exact question sent to a Jev model, carrying everything needed to re-ask it. Used as an attribute: `<call> of <item> is <choice>` records the option Jev rated most likely. Each of its options (aChoice, a JevChoiceCallChoice) is the attribute of that option's probability: `<choice> of <item> is <probability>` (0-1). Rewording the question or renaming an option makes a new call."], ["c409", "JevChoiceCallChoice", "component", "One option of a JevChoiceCall. Its theName is the option name sent to Jev, verbatim; theOptionCriterion, if any, is the criterion sent with it. Used as an attribute: `<choice> of <item> is <probability>` (0-1)."], ["aa58", "JevNoulCall", "component", "Tags an entity as one Jev 'noul' question: the exact question sent to a Jev model, carrying everything needed to re-ask it. The tagged entity is itself used as an attribute: `<call> of <item> is <probability>` records the noul probability (0-1 float) Jev returned when this question was asked about that item (a paper, a part of one, a pair). (Widened by FlowM from Trunky's, which names papers.)"], ["0711", "OrderedList", "component", "Tags an entity as the head of an ordered sequence, built like a functional-language linked list. theFirst and theLast point at its end OrderedListItem wrappers; the order is read by starting at theFirst and following theNext until reaching theLast. Each wrapper's theMember is the actual listed item, so the listed items themselves carry nothing and can appear in any number of lists."], ["33a5", "OrderedListItem", "component", "Tags an entity as one position (a wrapper cell) in exactly one OrderedList. It points at the listed item via theMember and at the following position via theNext."], ["6229", "ProvenanceInfo", "component", ""], ["efe2", "ResearchPaper", "component", ""], ["e439", "StatisticalAnalysis", "component", ""], ["bf80", "VerbatimFromPaper", "component", ""], ["11fd", "aCall", "attribute", "Every call this node has had, current and old. The node's old-results output reads these."], ["9c2d", "aChoice", "attribute", "Placed on a JevChoiceCall: one of its options (a JevChoiceCallChoice). One statement per option."], ["db8b", "aCitedWork", "attribute", ""], ["90c2", "aComponent", "attribute", ""], ["9828", "Added", "item", "Used with a FlowM Link node's attribute: `{attr} of Added is {item}` says the item is new, it came from nothing among the old items it was matched against."], ["650c", "aDefinedTerm", "attribute", "Placed on a FlowMNode: an attribute or component the node defines and writes under -- a Manual or Match node's answer attribute, a Sheet's column attributes and its rows' component. One statement per term."], ["8a70", "aDesirableSlot", "item", "Declares that entities carrying a given component are expected to have at least one statement using the given attribute; absence is worth a warning, not an error, and signals data worth completing."], ["c1d2", "aFieldOption", "attribute", "Placed on an anItemField statement (by its handle): one option the field's value must be, by name. Its criterion sits on this statement as theOptionCriterion."], ["b6d0", "anAuthor", "attribute", ""], ["eb7d", "anEnumeratedOption", "attribute", "One allowed value for an attribute tagged aComponent=EnumeratedOptions: a string, or an item (an option with a name and, optionally, theOptionCriterion of its own). Multi-valued -- one row per option. (Widened by FlowM from Trunky's, which names strings only.)"], ["1c26", "anErratum", "item", ""], ["a320", "anInclusion", "attribute", ""], ["73d3", "anItemField", "attribute", "An attribute each returned item is asked to fill; the value is the attribute's UUID. The field's prompt sits on this statement (by its handle) as theFieldInstructions."], ["e8d0", "anOptionalSlot", "attribute", ""], ["29a2", "aNote", "attribute", ""], ["dec6", "aReadableStorageDirectory", "attribute", "A folder of Trunky set files (CSV) that this FlowMInstance may read, as an absolute path ending in /. Reading only: it never writes there unless told so elsewhere."], ["9084", "aReferencedUUID", "attribute", "Declares that a document or piece of code hardcodes the given UUID because that's the shape best to operate on. Lets a data steward find every place an item is used -- useful for keeping items up to date, or seeing how an item is used in context."], ["8f9d", "aReplacement", "attribute", ""], ["2476", "aRequiredSlot", "attribute", ""], ["5609", "aSupportingQuote", "attribute", "A VerbatimFromPaper item the model quoted in support. It sits on an extracted item, or on a statement's handle (e.g. a single-answer extraction's answer)."], ["2b7c", "category", "attribute", ""], ["ab14", "Deleted", "item", "Used with a FlowM Link node's attribute: `{attr} of {item} is Deleted` says the old item became nothing among the new items it was matched against."], ["b870", "evidence", "attribute", ""], ["39d8", "FlowM's code", "item", "FlowM's source code (flowm/*.py, web/flow.html, tools/). Every UUID it hardcodes is listed as aReferencedUUID of this item, so a data steward can find where an item is used."], ["bf75", "groups", "attribute", ""], ["bbe9", "reference", "attribute", ""], ["8da5", "theAbstract", "attribute", ""], ["e797", "theAnswerText", "attribute", "The main text answer a model gave for one extracted item, apart from its fields."], ["7dfb", "theArXivFirstVersionDate", "attribute", "The day version 1 of this work appeared on arXiv (YYYY-MM-DD), from arXiv's own API."], ["958c", "theArXivID", "attribute", "This work's arXiv identifier (e.g. 2301.01234), without a version and without \"arXiv:\", found from its DOI or its OpenAlex record."], ["3190", "theCardCodePrefix", "attribute", "The letters a FlowMNodeKind's new cards are numbered after (V for Attribute: V1, V2...)."], ["fb99", "theCitationCount", "attribute", "How many works cite this one, as OpenAlex counted them (cited_by_count) when it was fetched: the statement's recorded time. The count changes, so a newer fetch that differs replaces the older statement; the chain of replacements is the count's history."], ["211b", "theCollaborationSpace", "attribute", ""], ["e378", "theCollaborationTime", "attribute", ""], ["b1da", "theCurrentCall", "attribute", "The call that matches the node's text now. It may not have been run yet."], ["05d6", "theDescription", "attribute", ""], ["e48c", "theDirectionality", "attribute", ""], ["a8ae", "theDOI", "attribute", ""], ["ddbd", "theFalseCriterion", "attribute", "The text passed to Jev as the noul question's `criteria.false` field, verbatim: what counts as a no."], ["5dda", "theFieldInstructions", "attribute", "Placed on an anItemField statement (by its handle): the prompt for that field, verbatim."], ["2818", "theFirst", "attribute", "Placed on a FlowMPair: the pair's first item (any item: a paper, a Sheet's row, a part of something)."], ["bf93", "theFirst", "attribute", "The first OrderedListItem wrapper of an OrderedList."], ["85ed", "theFlowMKindKey", "attribute", "The key a FlowMNodeKind has in flows and in FlowM's code (e.g. noul, sheet, tset), verbatim. The code finds a kind's behavior by it; names can change, this can't."], ["2499", "theFlowMModule", "attribute", "The FlowMModule a FlowMNodeKind belongs to: the menu heading it is offered under."], ["88f4", "theFlowMNodeID", "attribute", "The node's id in FlowM, written `<project>/<node id>` (e.g. `ismar-2026/nnqbbac`)."], ["8634", "theFullDescription", "attribute", "Everything the paper says about this item, gathered into one text: a few sentences to a few paragraphs."], ["070e", "theFullTextLocation", "attribute", "Where the plain text of this item's full text is kept, as a path under FlowM's data folder (e.g. fulltext/0123abcd.txt): the text GROBID extracted from its PDF. The text is too large to keep as a statement; this is the bridge to it. Written when a conversion succeeds; present means the full text is on file."], ["d528", "theInputDigest", "attribute", "Placed on the statement of a call's answer (`<call> of <item> is <answer>`): the SHA-1 of the exact text the call read for that item, as 12 hex digits. The answer is current while the call is the one its node makes and the text it would read now has the same digest; an answer without one was given before digests were kept."], ["e6e5", "theInputText", "attribute", "What the model read as its input: the attribute whose values were sent (by its UUID), or the StringFormat template that composed the text (verbatim). The same question asked of different text is a different call, because its answers are not comparable. (Earlier calls name a part of a paper, e.g. title + abstract or full text.)"], ["8a9e", "theInstructions", "attribute", ""], ["9ca3", "theIntention", "attribute", ""], ["e5c0", "theItemComponent", "attribute", "The component given to each item a many-answer extraction returns. Present only when the call returns a list of items."], ["e58b", "theLast", "attribute", "The last OrderedListItem wrapper of an OrderedList. Lets a reader confirm that following theNext reached the true end, rather than a gap."], ["fc25", "theLastRunCall", "attribute", "The call whose answers the node shows now. It differs from theCurrentCall when the text has changed but the new call hasn't run."], ["5b52", "theMember", "attribute", "The item (an entity or a statement handle) that an OrderedListItem wrapper holds in its position."], ["b630", "theMenuLabel", "attribute", "What a FlowMNodeKind is called in the Add a node menus, when that differs from its theName (Ask, where the card says Ask · yes/no)."], ["e5fc", "theMenuOrder", "attribute", "An OrderedList of the FlowMNodeKinds a FlowMModule offers in the menus, in the order shown. A kind left out is not offered there (it is made another way, e.g. by changing an Ask's shape)."], ["beda", "theModel", "attribute", ""], ["acf5", "theName", "attribute", ""], ["4e24", "theNext", "attribute", "Placed on a FlowMPair: the pair's second item (the one after theFirst)."], ["7858", "theNext", "attribute", "The OrderedListItem wrapper that comes immediately after this one in the same OrderedList. The last wrapper has none."], ["5fab", "theOpenAlexID", "attribute", ""], ["7d68", "theOptionCriterion", "attribute", "What counts as an option, verbatim: placed on the option's own item (a JevChoiceCallChoice, an enumerated option), or, in earlier extraction calls, on an aFieldOption statement (by its handle)."], ["8df2", "thePDFLocation", "attribute", ""], ["d949", "theProvenance", "attribute", ""], ["d610", "thePublicationDate", "attribute", ""], ["2258", "theQuoteMatchScore", "attribute", "How closely a quote matches the paper's text, 0 to 100 (100 = exact), from FlowM's fuzzy matcher."], ["1584", "theQuotePolicy", "attribute", "Whether a call asks the model for verbatim supporting passages: \"supporting quotes required\" or \"no quotes\"."], ["a1e6", "theRecordedTime", "attribute", ""], ["7ede", "theRemovalTime", "item", ""], ["56f6", "theRoleSymmetry", "attribute", ""], ["6477", "theTechnologySymmetry", "attribute", ""], ["ff14", "theTestType", "attribute", ""], ["0ea4", "theTiming", "attribute", "When a measure was collected during a study, as precisely as the paper allows."], ["838f", "theTrueCriterion", "attribute", "The text passed to Jev as the noul question's `criteria.true` field, verbatim: what counts as a yes."], ["0edf", "theVenue", "attribute", ""], ["5107", "why", "attribute", ""]];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const COL = { cfg: "var(--cfg)", flow: "var(--flow)", call: "var(--call)", item: "var(--item)", lib: "var(--lib)", prov: "var(--prov)" };
+const RW = 22, HD = 40, CH = 6.3;
+const fit = (s, n) => s.length > n ? s.slice(0, Math.max(1, n - 1)) + "…" : s;
+const hOf = e => HD + e.rows.length * RW + 6;
+function box(e) {
+  const h = hOf(e), d = e.dash ? ' stroke-dasharray="6 4"' : "", c = COL[e.c];
+  let s = `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${h}" rx="6" fill="var(--bg)" stroke="currentColor" stroke-opacity=".3"${d}/>
+    <rect x="${e.x}" y="${e.y}" width="${e.w}" height="${HD}" rx="6" fill="var(--bg)" stroke="${c}" stroke-width="${e.dash ? 1.5 : 2.5}"${d}/>
+    <text x="${e.x + 10}" y="${e.y + 25}" font-size="12" opacity=".7">${esc(e.k)}</text>
+    <text x="${e.x + e.w - 10}" y="${e.y + 26}" font-size="15" font-weight="800" text-anchor="end">${esc(fit(e.t, Math.floor((e.w - 20 - e.k.length * 6.5) / 8.2)))}</text>`;
+  e.rows.forEach(([a, v], i) => { const y = e.y + HD + 3 + i * RW, room = Math.floor((e.w - 16) / CH) - a.length - 6;
+    s += `<line x1="${e.x}" y1="${y}" x2="${e.x + e.w}" y2="${y}" stroke="currentColor" stroke-opacity=".15"/>
+      <text x="${e.x + 8}" y="${y + 15}" font-size="12"><tspan opacity=".5">'s </tspan><tspan opacity=".8">${esc(a)}</tspan><tspan opacity=".5"> is </tspan><tspan font-weight="600">${esc(fit(v, room))}</tspan></text>`; });
+  return s;
+}
+function edge(e, p) {             // where the line from the box's centre toward p leaves the box
+  const h = hOf(e), cx = e.x + e.w / 2, cy = e.y + h / 2, dx = p[0] - cx, dy = p[1] - cy;
+  const k = Math.min(Math.abs((e.w / 2) / (dx || 1e-9)), Math.abs((h / 2) / (dy || 1e-9)));
+  return [cx + dx * k, cy + dy * k];
+}
+function wire(A, B, w) {
+  const d = w.at, hw = Math.max(48, w.l.length * 3.7 + 18), a = edge(A, d), b = edge(B, d), dash = w.dash ? ' stroke-dasharray="6 4"' : "";
+  const tip = p => { const L = Math.hypot(p[0] - d[0], p[1] - d[1]) || 1, ux = (p[0] - d[0]) / L, uy = (p[1] - d[1]) / L, r = 1 / (Math.abs(ux) / hw + Math.abs(uy) / 24);
+    return { m: [(p[0] + d[0] + ux * r) / 2, (p[1] + d[1] + uy * r) / 2], v: Math.abs(uy) > Math.abs(ux) }; };   // halfway between the box and the diamond's edge
+  const m1 = tip(a), m2 = tip(b);
+  const lab = (q, t) => `<text x="${q.v ? q.m[0] + 10 : q.m[0]}" y="${q.v ? q.m[1] + 5 : q.m[1] - 7}" font-size="13" font-weight="800" text-anchor="${q.v ? "start" : "middle"}" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">${t}</text>`;
+  return `<line x1="${a[0]}" y1="${a[1]}" x2="${d[0]}" y2="${d[1]}" stroke="currentColor" stroke-width="1.5"${dash}/>
+    <line x1="${d[0]}" y1="${d[1]}" x2="${b[0]}" y2="${b[1]}" stroke="currentColor" stroke-width="1.5" marker-end="url(#ah)"${dash}/>` + lab(m1, "'s") + lab(m2, "is") +
+    `<polygon points="${d[0]},${d[1] - 24} ${d[0] + hw},${d[1]} ${d[0]},${d[1] + 24} ${d[0] - hw},${d[1]}" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"${dash}/>
+    <text x="${d[0]}" y="${d[1] + 4}" font-size="12" font-weight="600" text-anchor="middle">${esc(w.l)}</text>` +
+    (w.note ? `<text x="${d[0] - 14}" y="${d[1] + 44}" font-size="11.5" text-anchor="end" opacity=".7">${esc(w.note)}</text>` : "");
+}
+function stmt(st) {               // a statement's own attributes, hanging from its diamond
+  const h = 32 + st.rows.length * RW;
+  let s = `<line x1="${st.from[0]}" y1="${st.from[1] + 24}" x2="${st.from[0]}" y2="${st.y}" stroke="currentColor" stroke-dasharray="3 3"/>
+    <rect x="${st.x}" y="${st.y}" width="${st.w}" height="${h}" rx="6" fill="var(--bg)" stroke="currentColor" stroke-opacity=".45" stroke-dasharray="5 3"/>
+    <text x="${st.x + 8}" y="${st.y + 19}" font-size="11.5" opacity=".7">${esc(st.t)}</text>`;
+  st.rows.forEach(([a, v], i) => { const y = st.y + 26 + i * RW;
+    s += `<text x="${st.x + 8}" y="${y + 15}" font-size="12"><tspan opacity=".5">'s </tspan><tspan opacity=".8">${esc(a)}</tspan><tspan opacity=".5"> is </tspan><tspan font-weight="600">${esc(v)}</tspan></text>`; });
+  return s;
+}
+function draw(id, ents, wires, stmts = []) {
+  const E = Object.fromEntries(ents.map(e => [e.id, e]));
+  document.getElementById(id).innerHTML = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>` +
+    wires.map(w => wire(E[w.a], E[w.b], w)).join("") + stmts.map(stmt).join("") + ents.map(box).join("");
+}
+
+draw("d1", [
+  { id: "inst", x: 30, y: 40, w: 340, c: "cfg", k: "FlowMInstance", t: "myFlowMInstance", rows: [["aReadableStorageDirectory", "/home/mark/flowm-data/sets/"], ["aReadableStorageDirectory", "/home/mark/trunky-v0.7/sets/"]] },
+  { id: "kind", x: 720, y: 40, w: 350, c: "cfg", k: "FlowMNodeKind", t: "Attribute", rows: [["theFlowMKindKey", "attr"], ["theName", "Attribute"], ["theCardCodePrefix", "V"], ["theDescription", "One attribute of each item from the store (e.g. its abstract)"], ["theIntention", "Passes the items wired in on, each with one attribute's values"]] },
+  { id: "mod", x: 530, y: 330, w: 250, c: "cfg", k: "FlowMModule", t: "Core", rows: [["theName", "Core"]] },
+  { id: "list", x: 30, y: 300, w: 300, c: "cfg", k: "OrderedList", t: "{3125}", rows: [["theFirst", "wrapper 1, theMember Ask"], ["theLast", "wrapper 22, theMember Join"], ["theNext", "from each wrapper to the next"]] }
+], [
+  { a: "kind", b: "mod", l: "theFlowMModule", at: [880, 290] },
+  { a: "mod", b: "list", l: "theMenuOrder", at: [430, 363] },
+  { a: "list", b: "kind", l: "…theMember", at: [540, 200] }
+]);
+
+draw("d2", [
+  { id: "root", x: 30, y: 40, w: 230, c: "flow", k: "no component", t: "{783c}", rows: [["anInclusion", "Full-Duplex-Bench v1.5"], ["anInclusion", "Full-Duplex-Bench-v2"], ["anInclusion", "… 9 papers in all"]] },
+  { id: "node", x: 450, y: 40, w: 250, c: "flow", k: "FlowMNode", t: "N4", rows: [["theFlowMNodeID", "human-duplex/nrtbi6z"]] },
+  { id: "call", x: 760, y: 170, w: 320, c: "call", k: "FlowMExtraction", t: "N4.1", rows: [["theName", "aConversationalMetric N4.1"], ["theModel", "deepseek/deepseek-v4.1-flash"], ["theInputText", "full text"], ["theQuotePolicy", "supporting quotes required"], ["theInstructions", "You are extracting content from these research papers…"], ["anItemField", "theDescription, theDirectionality"]] },
+  { id: "paper", x: 30, y: 330, w: 340, c: "lib", k: "ResearchPaper", t: "Full-Duplex-Bench", rows: [["theDOI", "10.1109/asru65441.2025.11433838"], ["theOpenAlexID", "W7148492801"], ["theVenue", "IEEE ASRU"], ["anAuthor", "Guan-Ting Lin, and 6 more (theAuthorOrder)"], ["aCitedWork", "W1219741494, and 16 more"]] },
+  { id: "kindg", x: 450, y: 400, w: 250, c: "cfg", k: "FlowMNodeKind", t: "Ask · extraction", dash: 1, rows: [["theFlowMKindKey", "extract"]] },
+  { id: "comp", x: 760, y: 450, w: 320, c: "item", k: "component", t: "ConversationalMetric", rows: [] }
+], [
+  { a: "root", b: "paper", l: "anInclusion", at: [145, 245] },
+  { a: "node", b: "root", l: "theFlowMProject", at: [355, 74], dash: 1 },
+  { a: "node", b: "call", l: "theCurrentCall", at: [900, 74], note: "also aCall, theLastRunCall" },
+  { a: "call", b: "comp", l: "theItemComponent", at: [920, 412] },
+  { a: "node", b: "kindg", l: "theFlowMNodeKind", at: [575, 262], dash: 1 }
+]);
+
+draw("d3", [
+  { id: "paper", x: 30, y: 60, w: 260, c: "lib", k: "ResearchPaper", t: "Full-Duplex-Bench", rows: [["theOpenAlexID", "W7148492801"]] },
+  { id: "item", x: 700, y: 40, w: 370, c: "item", k: "ConversationalMetric", t: "{ba51}", rows: [["theAnswerText", "Takeover Rate (TOR)"], ["theDescription", "The average value of the binary takeover variable across the dataset"], ["theDirectionality", "Lower is better."], ["M3 answers", "Skip for now"]] },
+  { id: "prov", x: 330, y: 380, w: 320, c: "prov", k: "ProvenanceInfo", t: "{8401}", rows: [["aNote", "FlowM: N4's answer for one paper."], ["theRecordedTime", "2026-12-03T05:25:46+00:00"]] },
+  { id: "quote", x: 760, y: 300, w: 310, c: "lib", k: "VerbatimFromPaper", t: "{0faa}", rows: [["theDescription", "To evaluate this, we use the Takeover Rate (TOR). A lower TOR…"], ["theQuoteMatchScore", "100.0"]] },
+  { id: "m3", x: 30, y: 500, w: 260, c: "flow", k: "FlowMNode", t: "M3", rows: [["theFlowMNodeID", "human-duplex/ntzfnj8"]] },
+  { id: "attr", x: 760, y: 500, w: 310, c: "flow", k: "EnumeratedOptions", t: "M3 answers", rows: [["anEnumeratedOption", "Skip for now"], ["anEnumeratedOption", "Look into, and 3 more"]] }
+], [
+  { a: "paper", b: "item", l: "aConversationalMetric N4.1", at: [495, 94] },
+  { a: "item", b: "quote", l: "aSupportingQuote", at: [915, 237] },
+  { a: "m3", b: "attr", l: "aDefinedTerm", at: [525, 545] },
+  { a: "paper", b: "prov", l: "theProvenance", at: [490, 322], hidden: 1 }
+].filter(w => !w.hidden), [
+  { from: [495, 94], x: 395, y: 190, w: 220, t: "this statement {b3e5}", rows: [["theInputDigest", "583b92d98ab1"], ["theProvenance", "{8401} ↓"]] }
+]);
+
+draw("d4", [
+  { id: "node", x: 30, y: 40, w: 240, c: "flow", k: "FlowMNode", t: "W1", rows: [["theFlowMNodeID", "node-kinds/nkinds"]] },
+  { id: "comp", x: 440, y: 40, w: 250, c: "item", k: "FlowMSheetComponent", t: "Node kinds", rows: [] },
+  { id: "col", x: 440, y: 230, w: 250, c: "item", k: "attribute", t: "Node kind", rows: [["theName", "Node kind"]] },
+  { id: "row", x: 840, y: 40, w: 240, c: "item", k: "Node kinds", t: "a row", rows: [["Node kind", "Jev yes/no"], ["What it does", "A yes/no question per paper, answered by Jev"], ["Sort the node kinds", "{143b}, an option of M4"]] }
+], [
+  { a: "node", b: "comp", l: "aDefinedTerm", at: [355, 63] },
+  { a: "node", b: "col", l: "aDefinedTerm", at: [240, 268] },
+  { a: "row", b: "comp", l: "aComponent", at: [765, 63] },
+  { a: "comp", b: "col", l: "anOptionalSlot", at: [565, 160], dash: 1 }
+]);
+
+const tb = document.getElementById("terms"), q = document.getElementById("q"), cnt = document.getElementById("count");
+const show = () => {
+  const f = q.value.trim().toLowerCase(), rows = TERMS.filter(t => !f || t[1].toLowerCase().includes(f) || t[3].toLowerCase().includes(f));
+  tb.innerHTML = rows.map(([id, nm, use, it]) => `<tr><td class="id" data-l="Id">{${esc(id)}}</td><td class="nm" data-l="Name">${esc(nm)}</td><td data-l="Used as"><span class="pill ${use}">${esc(use)}</span></td><td data-l="Intention">${it ? esc(it) : '<span class="none">none in FlowM\'s store</span>'}</td></tr>`).join("");
+  cnt.textContent = `${rows.length} of ${TERMS.length} terms`;
+};
+q.addEventListener("input", show); show();
+}
+</script>
+</body>
+</html>
