@@ -3216,11 +3216,14 @@ function mapRows(n) {
     <div class="mrow2"><button class="mini" data-madd${ro}>+ Row</button>${n.first && !other ? `<button class="mini" data-mother${ro}>+ Otherwise</button>` : ""}
       ${loose.length && !(n.first && other) ? `<span class="warnt">no row for: ${loose.map(e => esc(code(e.from) + " · " + e.port)).join(", ")}</span>` : ""}</div></div>`;
 }
+function inPortsHtml(n) {         // the card's input point, or one per named input (slotsOf), labeled
+  const sl = slotsOf(n);
+  return sl ? sl.map(([k, l], i) => `<div class="in-port slot" data-slot="${k}" style="left:${(i + 1) * 100 / (sl.length + 1)}%" title="Drop an arrow here: ${esc(l)}"></div><span class="slot-lab" style="left:${(i + 1) * 100 / (sl.length + 1)}%">${esc(l)}</span>`).join("") : `<div class="in-port"></div>`;
+}
 function joinHtml(n) {
   const ro = canWrite ? "" : " disabled";
-  const sl = slotsOf(n);
   const L = libk(n.kind);
-  let h = `${L && L.noInput ? "" : sl ? sl.map(([k, l], i) => `<div class="in-port slot" data-slot="${k}" style="left:${(i + 1) * 100 / (sl.length + 1)}%" title="Drop an arrow here: ${esc(l)}"></div><span class="slot-lab" style="left:${(i + 1) * 100 / (sl.length + 1)}%">${esc(l)}</span>`).join("") : `<div class="in-port"></div>`}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span>${kindHtml(n)}${n.kind === "concat" || n.kind === "embed" || n.kind === "limit" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
+  let h = `${L && L.noInput ? "" : inPortsHtml(n)}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span>${kindHtml(n)}${n.kind === "concat" || n.kind === "embed" || n.kind === "limit" ? `<span class="unit">${esc(unitOf(n))}</span>` : ""}<span class="sp"></span>
     ${(n.kind === "and" || n.kind === "join") && libReady() && downstreamQuestions(n.id).length ? (k => `<button class="run" data-act="runDown"${ro}${k ? "" : " disabled"} title="Run every question below this node (${esc(downstreamQuestions(n.id).map(id => nodeById(id).code).join(", "))}) on the ${k} item${k === 1 ? "" : "s"} passing here now">${runLabel(n, `▶ Run the ${k} below`)}</button>`)(passingItems(n).length) : ""}
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: not run, hidden unless shown. Tap to reactivate" : "Make inactive: not run, and hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node" title="Delete this node">${TRASH}</button></div>
@@ -4083,7 +4086,7 @@ function matchSave(n, pid, L) {
 }
 function matchHtml(n) {
   const ro = canWrite ? "" : " disabled", src = matchSource(n), w = matchWires(n);
-  let h = `<div class="in-port"></div><div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS.match}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
+  let h = `${inPortsHtml(n)}<div class="hd" data-drag="${n.id}"><span class="code">${esc(n.code || "")}</span><span class="kind">${KINDS.match}</span><span class="unit">${unitHtml(n)}</span><span class="sp"></span>
     <button class="mini" data-act="collapse" aria-label="Collapse or expand">${n.collapsed ? "▸" : "▾"}</button>
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: hidden unless shown. Tap to reactivate" : "Make inactive: hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node" title="Delete this node">${TRASH}</button></div>
