@@ -1547,3 +1547,10 @@ ddc12588-c07b-43e6-a4f4-08347087e4c0,d9496c5d-6e55-43ca-84bf-72d565c33419,8ce217
 6b1fe9e5-4468-48b2-bcf2-bde934f49cbf,d9496c5d-6e55-43ca-84bf-72d565c33419,6cc958cb-0da3-44e8-ac03-740fb8775e40,f91ced33-930d-47cf-acf8-b29307f83a97,uuid
 ae571637-7680-4a7c-945e-4ce3def50494,5b5201fb-6b2e-4486-b73c-194022bae390,b02a14d6-0f94-4c3c-b5d1-1729a5c2e359,b0d3b0c9-b170-4d65-8f78-16ed01b66a99,uuid
 a1ae8a05-b502-4b37-92e5-2fe70a6e316d,d9496c5d-6e55-43ca-84bf-72d565c33419,ae571637-7680-4a7c-945e-4ce3def50494,f91ced33-930d-47cf-acf8-b29307f83a97,uuid
+e17539ed-c6ad-4e38-856f-081c0597352a,90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a,40eb6492-432b-4763-9a3d-2b3b046b0f0a,622966de-0519-4a9b-a2d5-95a99850ba42,uuid
+f0f8acfc-1809-4ec2-b642-aa400d9a9fd0,29a25e0e-3f32-4787-965e-3ecc917d6fef,40eb6492-432b-4763-9a3d-2b3b046b0f0a,"Recode's help: rows can match values (flowm, 2026-12-06).",str
+3da48384-9af5-42d1-ab57-69c2846a9684,a1e6a161-773d-4011-aaa6-13869931f59f,40eb6492-432b-4763-9a3d-2b3b046b0f0a,2026-12-06T22:58:23+00:00,str
+600d5d0e-69f8-4729-b5fb-2f0c1765fb0a,9ca34038-1a65-4ede-88c5-1492ab4bc249,dddb01ad-8143-4e17-8cc5-f8186da1ebcc,"Turns each value coming in into another. A row matches the port an arrow arrives from (yes → no), or a value a wire carries for each item (an Attribute's, a Sheet column's: CS 415-01 → in person; + Row per value adds a row for each value not mapped yet); the item leaves on the port its row maps to. A value with no row stops here. No call.",str
+f737c0fa-b85c-4ed8-9c43-c400c0a4fecc,d9496c5d-6e55-43ca-84bf-72d565c33419,600d5d0e-69f8-4729-b5fb-2f0c1765fb0a,40eb6492-432b-4763-9a3d-2b3b046b0f0a,uuid
+6d927270-6d85-4217-9045-315ac70e3eb2,8f9dc95b-c4d3-4500-9a6c-9ddc63cdecf9,49746e45-9027-421e-ace6-6dc2dca00e78,600d5d0e-69f8-4729-b5fb-2f0c1765fb0a,uuid
+69659674-70cf-4105-8038-8b3900b5fe94,d9496c5d-6e55-43ca-84bf-72d565c33419,6d927270-6d85-4217-9045-315ac70e3eb2,40eb6492-432b-4763-9a3d-2b3b046b0f0a,uuid

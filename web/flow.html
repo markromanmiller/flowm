@@ -1512,13 +1512,27 @@ function plotBody(n) {
 GATE_NOTE.mapFirst = "Rows are tried top to bottom; the first whose wire fires decides the one value this item leaves with. Otherwise catches items that arrived on some wire but matched no row (wire in a source so every item counts). No call.";
 const mapNorm = v => String(v ?? "").trim().toLowerCase();
 const mapOut = (n, port) => { const r = (n.map || []).find(r => !r.other && mapNorm(r.in) === mapNorm(port) && String(r.out || "").trim()); return r ? String(r.out).trim() : null; };
-function mapPick(n, fired) {     // the value(s) a Map node gives, from the arrows into it that fired
-  if (!fired.length) return [];
+function mapPick(n, fired, id) { // the value(s) a Map node gives, from the arrows into it that fired: a row matches the port an
+  if (!fired.length) return [];  // arrow came from (yes → no), or a value the arrow carries for this item (an Attribute's, a column's)
   const out = r => String(r.out || "").trim(), rows = (n.map || []).filter(r => !r.other && out(r));
-  const hit = (r, f) => mapNorm(f.port) === mapNorm(r.in) && (!r.from || r.from === f.from);
-  if (n.first) { const r = rows.find(r => fired.some(f => hit(r, f))); if (r) return [out(r)];
+  const keys = fired.flatMap(f => [f.port, ...(id != null && isValuePort(f.port) ? wireValsAt(f, id) : [])].map(k => [f, mapNorm(k)]));
+  const hit = (r, [f, k]) => k === mapNorm(r.in) && (!r.from || r.from === f.from);
+  if (n.first) { const r = rows.find(r => keys.some(x => hit(r, x))); if (r) return [out(r)];
                  const o = (n.map || []).find(r => r.other && out(r)); return o ? [out(o)] : []; }
-  return [...new Set(fired.map(f => rows.find(r => hit(r, f))).filter(Boolean).map(out))];
+  return [...new Set(keys.map(x => rows.find(r => hit(r, x))).filter(Boolean).map(out))];
+}
+function wireValsAt(e, id) {     // the values one item carries down a wire (as a Filter reads them; an item's by name)
+  const X = sets().out(e); if (!X.ids.has(id)) return [];
+  return biggerOf(X.type, id) || itemOf(id) ? itemVals(e, id) : filterVals(e, id, true);
+}
+function mapWireVals(n) {        // [[wire, [values seen]]]: what each value-carrying wire into a Recode brings, for its rows to match
+  const S = sets(), seen = new Map();
+  for (const e of wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e) && e.from !== n.id && isValuePort(e.port))) {
+    const k = e.from + "|" + e.port; if (seen.has(k)) continue; const vs = new Map();
+    for (const id of [...S.out(e).ids].slice(0, 500)) for (const v of wireValsAt(e, id)) if (!vs.has(mapNorm(v))) vs.set(mapNorm(v), v);
+    seen.set(k, [e, [...vs.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))]);
+  }
+  return [...seen.values()].filter(([, vs]) => vs.length);
 }
 let busy = false, deferredSnap = null;   // while dragging, pinching or linking, store updates wait
 let showInactive = (() => { try { return localStorage.getItem("flowm-show-inactive") === "1"; } catch { return false; } })();
@@ -2716,7 +2730,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
                            filterValsAt: (n, id) => filterValsAt(n, id), limitOf: n => limitOf(n), reached: new Map(), done: false };
   function mapAt(n, id) {       // the value(s) a Recode node gives one item: from its wires in that carry it
     let m = mapV.get(n.id); if (!m) mapV.set(n.id, m = new Map());
-    if (!m.has(id)) m.set(id, mapPick(n, W.filter(f => f.to === n.id && nodeById(f.from) && !isOrderWire(f) && f.from !== n.id && out(f).ids.has(id))));
+    if (!m.has(id)) m.set(id, mapPick(n, W.filter(f => f.to === n.id && nodeById(f.from) && !isOrderWire(f) && f.from !== n.id && out(f).ids.has(id)), id));
     return m.get(id);
   }
   function filterValsAt(n, id) {   // an item's own values on a Filter's tested wire (none if that wire doesn't carry it)
@@ -3332,17 +3346,20 @@ function mapRows(n) {
   const code = id => (nodeById(id) || {}).code || "?";
   const pick = (r, i) => {
     const cur = (r.from || "") + "|" + (r.in || "");
-    const opts = [...ws.map(e => [e.from + "|" + e.port, `${code(e.from)} · ${e.port}`]), ...ports.map(p => ["|" + p, `any · ${p}`])];
+    const opts = [...ws.map(e => [e.from + "|" + e.port, `${code(e.from)} · ${e.port}`]), ...ports.map(p => ["|" + p, `any · ${p}`]),
+      ...vw.flatMap(([e, vs]) => vs.map(v => [e.from + "|" + v, `${code(e.from)} = ${v}`]))];
     if (!opts.some(o => o[0] === cur)) opts.unshift([cur, r.from ? `${code(r.from)} · ${r.in}` : r.in ? `any · ${r.in}` : "pick a wire…"]);
     return `<select data-mi="${i}"${ro}>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   };
   const hit = (r, e) => !r.other && mapNorm(e.port) === mapNorm(r.in) && (!r.from || r.from === e.from);
-  const loose = ws.filter(e => !rows.some(r => hit(r, e))), other = rows.some(r => r.other);
+  const vw = mapWireVals(n), vhit = (r, e, v) => !r.other && mapNorm(v) === mapNorm(r.in) && (!r.from || r.from === e.from);
+  const vloose = vw.flatMap(([e, vs]) => vs.filter(v => !rows.some(r => vhit(r, e, v))).map(v => [e, v]));   // values no row maps yet
+  const loose = ws.filter(e => !rows.some(r => hit(r, e)) && !vw.some(([x]) => x === e)).map(e => code(e.from) + " · " + e.port).concat(vloose.map(([e, v]) => `${code(e.from)} = ${v}`)), other = rows.some(r => r.other);
   return `<div class="maprows">
     <label class="mfirst"><input type="checkbox" data-mfirst${n.first ? " checked" : ""}${ro}> First match wins <span class="muted">(rows in priority order)</span></label>
     ${rows.map((r, i) => `<div class="mrow2">${n.first ? `<span class="num">${r.other ? "" : i + 1}</span>` : ""}${r.other ? `<span class="oth">otherwise</span>` : pick(r, i)}<span class="arr">→</span><input type="text" data-mo="${i}" value="${esc(r.out)}" placeholder="out"${ro}>${n.first && !r.other ? `<button class="mini" data-mup="${i}"${ro}${i ? "" : " disabled"} aria-label="Higher priority">↑</button><button class="mini" data-mdown="${i}"${ro}${i < rows.length - 1 && !(rows[i + 1] || {}).other ? "" : " disabled"} aria-label="Lower priority">↓</button>` : ""}<button class="mini" data-mdel="${i}"${ro} aria-label="Remove row">✕</button></div>`).join("")}
-    <div class="mrow2"><button class="mini" data-madd${ro}>+ Row</button>${n.first && !other ? `<button class="mini" data-mother${ro}>+ Otherwise</button>` : ""}
-      ${loose.length && !(n.first && other) ? `<span class="warnt">no row for: ${loose.map(e => esc(code(e.from) + " · " + e.port)).join(", ")}</span>` : ""}</div></div>`;
+    <div class="mrow2"><button class="mini" data-madd${ro}>+ Row</button>${vloose.length ? `<button class="mini" data-mfill${ro} title="A row for each value coming in that no row maps yet">+ Row per value (${vloose.length})</button>` : ""}${n.first && !other ? `<button class="mini" data-mother${ro}>+ Otherwise</button>` : ""}
+      ${loose.length && !(n.first && other) ? `<span class="warnt">no row for: ${esc(loose.slice(0, 8).join(", "))}${loose.length > 8 ? ` and ${loose.length - 8} more` : ""}</span>` : ""}</div></div>`;
 }
 function inPortsHtml(n) {         // the card's input point, or one per named input (slotsOf), labeled
   const sl = slotsOf(n);
@@ -4591,6 +4608,10 @@ function bindNode(el, n) {
       const r = n.map.splice(+b.dataset.mdel, 1)[0], o = String(r.out || "").trim();
       if (o && !n.map.some(x => String(x.out || "").trim() === o)) flow.edges = flow.edges.filter(e => !(e.from === n.id && e.port === o));
       n.editedAt = now(); }));
+    el.querySelectorAll("[data-mfill]").forEach(b => b.onclick = () => change(() => {   // one row per unmapped value, its output to fill in
+      n.map = n.map || []; const vw = mapWireVals(n), has = (e, v) => n.map.some(r => !r.other && mapNorm(r.in) === mapNorm(v) && (!r.from || r.from === e.from));
+      const o = n.map.findIndex(r => r.other), add = vw.flatMap(([e, vs]) => vs.filter(v => !has(e, v)).map(v => ({ from: e.from, in: v, out: "" })));
+      n.map.splice(o < 0 ? n.map.length : o, 0, ...add); n.editedAt = now(); }));
     el.querySelectorAll("[data-madd]").forEach(b => b.onclick = () => change(() => { n.map = n.map || []; const o = n.map.findIndex(r => r.other); n.map.splice(o < 0 ? n.map.length : o, 0, { in: "", out: "" }); n.editedAt = now(); }));
   }
   el.querySelectorAll("[data-fdel]").forEach(b => b.onclick = () => change(() => { n.itemFields.splice(+b.dataset.fdel, 1); n.editedAt = now(); }));
