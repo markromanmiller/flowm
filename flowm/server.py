@@ -26,7 +26,7 @@ import urllib.error, urllib.request
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import answers, config, kinds, routes, sources, store, trunky_sets  # noqa: E402
+from . import answers, config, kinds, lookup, routes, sources, store, trunky_sets  # noqa: E402
 
 LIBS = sources.load()       # the libraries (config.LIBRARIES): their texts, nouns, endpoints, docs
 
@@ -35,6 +35,7 @@ ALLOWED = {FLOW, "flows/additions", "runs/request", "runs/status", "runs/plan", 
            *(d for lib in LIBS for d in getattr(lib, "DOCS", ()))}
 SERVER_ONLY = ("runs/status", "runs/log", "store/changed")   # written by the server and the executor only
 LOCK = threading.Lock()
+LOOKING = threading.Lock()
 RUNS = queue.Queue()
 PENDING = []          # requested runs not started yet, oldest first (shown on the page; removable while waiting)
 STATUS = {}           # each project's current or last run, as its runs/status shows it
@@ -307,7 +308,8 @@ class Handler(BaseHTTPRequestHandler):
                                               "openalex": bool(config.get("OPENALEX_API_KEY")), **models()}))
         if u.path == "/api/projects":
             return self.send(200, json.dumps({"projects": project_names(), "default": store.default_project(),
-                                              "titles": {p["name"]: p.get("title", "") for p in store.projects()}}))
+                                              "titles": {p["name"]: p.get("title", "") for p in store.projects()},
+                                              "protected": lookup.protected_projects()}))
         pr = self.project()
         if not pr:
             return self.send(404, '{"error": "no such project"}')
@@ -325,9 +327,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps({"version": v, "set": meta.get("set"), "root": meta.get("review"),
                                               "statements": store.project_statements(pr)}))
         if u.path == "/api/trunky/sets":               # the Trunky set node: set files in the readable directories
-            return self.send(200, json.dumps({"sets": trunky_sets.sets()}))
+            return self.send(200, json.dumps({"sets": trunky_sets.sets(pr)}))
         if u.path == "/api/trunky/set":                # one set's statements and the names of what they mention
-            d = trunky_sets.read_set(self.arg("dir") or "", self.arg("file") or "")
+            d = trunky_sets.read_set(self.arg("dir") or "", self.arg("file") or "", pr)
             return self.send(200, json.dumps(d)) if d else self.send(404, '{"error": "not a readable set"}')
         if u.path == "/api/peer":                      # another project's nodes and Manual answers (linked nodes)
             other = self.arg("peer")
@@ -392,6 +394,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps({"values": v, "names": attrs.item_names(v) if any(a["id"] == body.get("id") and a.get("items") for a in al) else {}}))
         if u.path == "/api/statements":                # append statements to the project's set, with provenance
             return self.write_statements(pr)
+        if u.path == "/api/lookup":                    # fetch a look-up slot's values (flowm/lookup.py): {attr, ids, refresh}
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except ValueError:
+                return self.send(400, '{"error": "send JSON"}')
+            with LOOKING:                              # one look-up at a time: a web service's limits are per token
+                rep = lookup.run(pr, str(body.get("attr") or ""), [str(x) for x in body.get("ids") or []][:200], bool(body.get("refresh")))
+            if rep.get("slots"):
+                with LOCK:
+                    store_changed(pr)
+            return self.send(200 if not rep.get("error") else 409, json.dumps(rep))
         if u.path == "/api/queue/remove":
             at = self.arg("at")
             with LOCK:

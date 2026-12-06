@@ -10,7 +10,7 @@ itself are copied with Trunky's ids. Every UUID FlowM's code hardcodes is listed
 """
 import re, sys
 
-from . import config, kinds, sources, store
+from . import config, kinds, lookup, sources, store
 
 SET = "flowm-vocabulary.csv"
 INTENT = "9ca34038-1a65-4ede-88c5-1492ab4bc249"            # theIntention
@@ -165,13 +165,18 @@ def plan():
     libs = sources.load()                         # each library's own terms and slots (VOCAB_NEW, VOCAB_SLOTS)
     lib_new = [t for lib in libs for t in getattr(lib, "VOCAB_NEW", ())]
     lib_slots = [t for lib in libs for t in getattr(lib, "VOCAB_SLOTS", ())]
+    lib_new += [t for lib in libs for t in getattr(lib, "COPIED", ())] + lookup.VOCAB     # Trunky's terms a library reuses; look-up slots
     for i, n, t in NEW + COPIED + lib_new + kinds.VOCAB:
         if not has(store.NAME, i):
             out += [(store.NAME, i, n, "str"), (INTENT, i, t, "str")]; said.append(f"term {n}")
     for c, kind, a in SLOTS + lib_slots:
         if not has(kind, c, a):
             out.append((kind, c, a, "uuid")); said.append(f"slot {c[:8]} -> {a[:8]}")
-    for x, y in COMPONENTS:
+    for row in [r for lib in libs for r in getattr(lib, "VOCAB_ROWS", ())]:   # a library's own statements (fixed handles kept)
+        a, e, v = row[-4:-1]
+        if not has(a, e, v):
+            out.append(row); said.append(f"row {e[:8]} {a[:8]}")
+    for x, y in COMPONENTS + lookup.COMPONENTS:
         if not has(store.COMPONENT, x, y):
             out.append((store.COMPONENT, x, y, "uuid")); said.append(f"aComponent {x[:8]} -> {y[:8]}")
     for e, new in RENAMES:
@@ -179,7 +184,7 @@ def plan():
         if r and r["value"] != new:
             h = str(__import__("uuid").uuid4())
             out += [(h, store.NAME, e, new, "str"), (store.REPLACEMENT, r["handle"], h, "uuid")]; said.append(f"rename {r['value']} -> {new}")
-    for e, t in INTENTIONS:
+    for e, t in INTENTIONS + [x for lib in libs for x in getattr(lib, "INTENTIONS", ())]:
         r = cur(INTENT, e)
         if has(store.NAME, e) and (not r or r["value"] != t):
             h = str(__import__("uuid").uuid4())
@@ -189,7 +194,7 @@ def plan():
             said.append(f"intention of {e[:8]}")
     k_out, k_said = kinds.plan(rows)             # the node kinds and the modules' menus
     out += k_out; said += k_said
-    known = {r["entity"] for r in rows} | {i for i, _, _ in NEW + COPIED + kinds.VOCAB} | {m[0] for m in kinds.modules()}
+    known = {r["entity"] for r in rows} | {i for i, _, _ in NEW + COPIED + lib_new + kinds.VOCAB} | {m[0] for m in kinds.modules()}
     refs = [u for u in code_uuids() if u in known and not has(REFERENCED, FLOWM_CODE, u)]
     out += [(REFERENCED, FLOWM_CODE, u, "uuid") for u in refs]
     if refs:

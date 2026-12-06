@@ -548,6 +548,11 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); text-align: center; pointer-events: none; padding: 20px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* A protected project (project.json "protected": true): a slightly orange canvas, so it's plain where you are. */
+body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
+@media (prefers-color-scheme: dark) { body.protected { --bg: #16100b; --canvas: #1d150e; --dot: #3a2a1c; } }
+:root[data-theme=dark] body.protected { --bg: #16100b; --canvas: #1d150e; --dot: #3a2a1c; }
+:root[data-theme=light] body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
 </style>
 <div class="app">
   <div class="canvas" id="canvas" aria-label="Flow canvas">
@@ -1036,8 +1041,42 @@ function itemAttrs(ids) {         // [{key, name, items}]: the attributes some o
   let seen = 0;
   for (const id of ids) { if (++seen > 3000) break;
     const S = sheetOfRow(id); if (S) (S.columns || []).forEach(c => add(colKey(S, c), String(c.name || "").trim() || "(unnamed column)", c.type === "ref"));
-    for (const r of stmtsAbout(id)) if (r[1] !== TID.component) add(r[1], String(oneValue(r[1], TID.name) || r[1].slice(0, 8)), r[4] === "uuid"); }
+    for (const r of stmtsAbout(id)) if (r[1] !== TID.component && r[1] !== TID.lookupDone) add(r[1], String(oneValue(r[1], TID.name) || r[1].slice(0, 8)), r[4] === "uuid");
+    for (const c of stmtValues(id, TID.component)) for (const r of stmtsAbout(c)) if (r[1] === TID.lookupSlot) {   // fetched on request
+      add(r[3], String(oneValue(r[3], TID.name) || r[3].slice(0, 8)), true); out.get(r[3]).lookup = true; } }
   const res = [...out.values()]; memo.set(k, res); return res;
+}
+// Look-up slots (flowm/lookup.py): `aLookupSlot of <component> is <attribute>` offers an attribute its items usually have
+// but that isn't stored until a service (theLookupService of the slot statement) fetches it; what it fetches is then
+// ordinary statements. A Follow along one fetches what isn't fetched yet; Fetch again fast-forwards.
+function lookupSlotOf(id, key) {   // the handle of the slot statement offering key for this item, or null
+  for (const c of stmtValues(id, TID.component)) { const r = stmtsAbout(c).find(r => r[1] === TID.lookupSlot && r[3] === key); if (r) return r[0]; }
+  return null;
+}
+const lookupDone = (id, slot) => stmtsAbout(id).some(r => r[1] === TID.lookupDone && r[3] === slot);
+const LOOKUPS = {}, LOOKED = new Set();   // node|attribute -> {busy, n} | {error} | {done}; the automatic look-ups made
+function lookupRun(n, key, ids, refresh) {
+  const k = n.id + "|" + key; if ((LOOKUPS[k] || {}).busy || !ids.length) return;
+  LOOKUPS[k] = { busy: true, n: ids.length }; if (flow && !busy) render();
+  fetch("/api/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attr: key, ids, refresh }) })
+    .then(r => r.json()).then(d => { LOOKUPS[k] = d.error ? { error: d.error } : { done: d.slots || [] }; storeFresh(); return loadStatements(); })
+    .catch(e => { LOOKUPS[k] = { error: String(e) }; }).then(() => { if (flow && !busy) render(); });
+}
+function lookupHtml(n, key, I) {  // fetch what isn't fetched yet (once on its own), and say what the last look-up did
+  const slots = [...I.ids].map(x => [x, lookupSlotOf(x, key)]).filter(x => x[1]); if (!slots.length) return "";
+  const todo = slots.filter(([x, sl]) => !lookupDone(x, sl)).map(x => x[0]), L = LOOKUPS[n.id + "|" + key] || {};
+  const svc = oneValue(slots[0][1], TID.lookupService), sn = (svc && oneValue(svc, TID.name)) || "its service", auto = n.id + "|" + key + "|" + todo.join(",");
+  if (todo.length && canWrite && !L.busy && !LOOKED.has(auto)) { LOOKED.add(auto); setTimeout(() => lookupRun(n, key, todo, false)); }
+  const sum = f => (L.done || []).reduce((t, d) => t + (d[f] || 0), 0), stop = (L.done || []).map(d => d.stopped).find(Boolean);
+  const said = L.busy ? `Looking up ${L.n} in ${sn}…` : L.error ? `${sn}: ${L.error}`
+    : L.done ? `${sn}: ${sum("fetched")} fetched in ${sum("requests")} request${sum("requests") === 1 ? "" : "s"} · ${sum("new")} new, ${sum("changed")} changed, ${sum("removed")} gone${stop ? " · " + stop : ""}`
+    : todo.length ? `${todo.length} not looked up in ${sn} yet` : `Looked up in ${sn}`;
+  return `<div class="lim-row"><span class="muted">${esc(said)}</span> <button data-lookagain="${esc(key)}" title="Ask ${esc(sn)} again: changed values replace the old ones"${canWrite && !L.busy ? "" : " disabled"}>Fetch again</button></div>`;
+}
+function unlinkedHtml(ids) {      // values that name things not here yet (UnlinkedReference attributes): relations one could add
+  const c = new Map(), un = new Map(), isU = a => un.has(a) ? un.get(a) : (un.set(a, stmtValues(a, TID.component).includes(TID.unlinked)), un.get(a)); let seen = 0;
+  for (const id of ids) { if (++seen > 3000) break; for (const r of stmtsAbout(id)) if (r[4] !== "uuid" && isU(r[1])) c.set(r[1], (c.get(r[1]) || 0) + 1); }
+  return c.size ? `<div class="muted" title="These values are another system's ids for things that aren't items here: nothing looks them up yet">Not followed yet: ${[...c].sort((a, b) => b[1] - a[1]).map(([a, k]) => `${esc(oneValue(a, TID.name) || a.slice(0, 8))} (${k})`).join(", ")}</div>` : "";
 }
 function attrRaw(id, key) {       // [[value, is an item]]: one item's values of one attribute
   const S = sheetOfRow(id), c = S && (S.columns || []).find(c => colKey(S, c) === key);
@@ -1183,9 +1222,9 @@ function followBody(n) {
   const ro = canWrite ? "" : " disabled", as = itemAttrs(I.ids).filter(a => a.items), k = followPick(n, I);
   if (!I.ids.size) return `<div class="lim muted">Wire in some items, then pick which of their item-valued attributes to follow (or wire in an Attribute node).</div>`;
   if (!as.length) return `<div class="lim muted">None of the ${I.ids.size} ${esc(grainName(gi, I.ids.size))} has an attribute whose values are items (a Sheet's reference column, say).</div>`;
-  return `<div class="lim"><div class="lim-row"><label>Follow <select data-xk="attr"${ro}>${as.map(a => `<option value="${esc(a.key)}"${a.key === k ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
-    <span class="muted">of ${I.ids.size} ${esc(grainName(gi, I.ids.size))}</span></div>
-    <div><b>${O.ids.size} ${esc(grainName(go, O.ids.size))}</b> <span class="muted">(each once)</span></div>${list}</div>`;
+  return `<div class="lim"><div class="lim-row"><label>Follow <select data-xk="attr"${ro}>${as.map(a => `<option value="${esc(a.key)}"${a.key === k ? " selected" : ""}>${esc(a.name)}${a.lookup ? " (look up)" : ""}</option>`).join("")}</select></label>
+    <span class="muted">of ${I.ids.size} ${esc(grainName(gi, I.ids.size))}</span></div>${k ? lookupHtml(n, k, I) : ""}
+    <div><b>${O.ids.size} ${esc(grainName(go, O.ids.size))}</b> <span class="muted">(each once)</span></div>${list}${unlinkedHtml(O.ids)}</div>`;
 }
 function setBody(n) {             // minus / both / either over whatever comes in: items, their parts, rows
   const ro = canWrite ? "" : " disabled", op = n.op || "minus", S = sets(), ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e));
@@ -1862,6 +1901,9 @@ const TID = {      // Trunky ids the page writes with (flowm/store.py, flowm/voc
   first: "2818b279-904b-4cc3-884a-3073b8edfe16", next: "4e24372e-d633-4e6d-bee2-f9bf60198ef1",
   // calls (flowm/calls.py)
   aCall: "11fd20a7-fd86-483e-b2f0-401c74f00613", instructions: "8a9ec1f7-11cd-46cb-bb38-cdbec00b08e1", model: "bedaf236-bd15-4093-ad71-be3b9acae25f",
+  // look-up slots (flowm/lookup.py)
+  lookupSlot: "b24cc858-566c-492d-8501-50a2a26454e0", lookupService: "89c49564-5b66-4a79-af5c-879db6e14851", lookupDone: "658bfa65-4214-4104-816f-9dea4cd20f7f",
+  unlinked: "499f990b-69b5-4f1f-a2cd-642e85f62184",
   inputText: "e6e56b95-36fb-4e83-ad41-e2c4fe7d2d75", trueCrit: "838f7a5b-b5c1-4bac-9cee-7d6700b2d757", falseCrit: "ddbd60f4-d69e-4c9b-8bbb-d93ac984b1c7",
   jevNoul: "aa582fd9-9b2b-4e25-97a6-6e91a926e6fd", jevChoice: "99f69263-c810-4624-bdf9-e9370c5c899d", aChoice: "9c2d418e-18f9-48f5-af28-8eca16defc34",
   extraction: "c5591fe1-e34e-448a-8147-9dc6d1ef3c25", itemComponent: "e5c0c362-780f-409d-b8b2-b09002f1669d", itemField: "73d3c104-93e4-468e-86f1-49a2ae370c92",
@@ -4443,6 +4485,8 @@ function bindNode(el, n) {
     x.addEventListener("input", () => { itemQ[n.id] = x.value; clearTimeout(x._t); x._t = setTimeout(() => { render(); const y = document.querySelector(`.node[data-id="${n.id}"] [data-itemq]`); if (y) { y.focus(); y.setSelectionRange(y.value.length, y.value.length); } }, 250); }); });
   el.querySelectorAll("[data-itempick]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("click", () => { itemQ[n.id] = ""; change(() => { n.entity = x.dataset.itempick; n.editedAt = now(); }); }); });
+  el.querySelectorAll("[data-lookagain]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
+    x.addEventListener("click", () => { const k = x.dataset.lookagain; lookupRun(n, k, [...sets().inOf(n.id).ids].filter(i => lookupSlotOf(i, k)), true); }); });
   el.querySelectorAll("[data-xk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("change", () => change(() => { n[x.dataset.xk] = x.value; n.editedAt = now(); })); });
   el.querySelectorAll("[data-fk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
@@ -5537,6 +5581,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) load
 // Projects: separate reviews (own flow, answers, results, items). The address's ?project= picks one; none means the default.
 if (window.LOCAL_MODE) fetch("/api/projects").then(r => r.ok ? r.json() : Promise.reject()).then(d => {
   const cur = window.PROJECT || d.default; SAVE_CUR = cur;
+  document.body.classList.toggle("protected", (d.protected || []).includes(cur));   // project.json "protected": a tinted canvas (e.g. student data)
   $("saveName").textContent = cur; $("saveName").title = (d.titles || {})[cur] || cur; $("saveName").hidden = false; document.title = cur + " · FlowM";
   $("savePick").innerHTML = d.projects.map(s => `<option value="${esc(s)}"${s === cur ? " selected" : ""}>${esc(s)}${(d.titles || {})[s] ? " — " + esc(d.titles[s]) : ""}</option>`).join("");
   $("saveSec").hidden = false; $("savePick").hidden = d.projects.length < 2;

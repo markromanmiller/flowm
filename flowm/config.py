@@ -66,7 +66,7 @@ PROJECTS = DATA / "projects"
 FULLTEXT = DATA / "fulltext"
 PDFS = DATA / "pdfs"
 CACHE = DATA / "cache"
-LIBRARIES = ("papers",)        # modules that add kinds of item (flowm/sources.py load()): texts, nouns, routes, docs
+LIBRARIES = ("papers", "canvas")       # modules that add kinds of item (flowm/sources.py load()): texts, nouns, routes, docs
 WEB = ROOT / "web"
 
 HOST = get("FLOWM_HOST", "127.0.0.1")

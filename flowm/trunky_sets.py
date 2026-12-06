@@ -36,40 +36,47 @@ def readable_dirs():
     return out
 
 
-def _read(d):
-    """The current view of one directory's sets, cached until a file in it changes."""
-    fs = sorted(d.glob("*.csv"))
+def hidden(project):
+    """The set files of protected projects other than this one (theDataProtection): FERPA data stays in its own project."""
+    from . import lookup
+    return {(config.SETS.resolve(), p.get("set")) for p in store.projects() if p["name"] != project and lookup.protection(p["name"])}
+
+
+def _read(d, hide=frozenset()):
+    """The current view of one directory's sets (minus hidden ones), cached until a file in it changes."""
+    fs = sorted(f for f in d.glob("*.csv") if (d, f.name) not in hide)
     key = tuple((f.name, f.stat().st_mtime_ns) for f in fs)
-    c = _dirs.get(str(d))
+    c = _dirs.get((str(d), hide))
     if not c or c["key"] != key:
         rows = store.read_current(fs)
         names = {r["entity"]: r["value"] for r in rows if r["attribute"] == store.NAME}
-        c = _dirs[str(d)] = {"key": key, "rows": rows, "names": names}
+        c = _dirs[(str(d), hide)] = {"key": key, "rows": rows, "names": names}
     return c
 
 
-def sets():
-    out = []
+def sets(project=None):
+    out, hide = [], frozenset(hidden(project))
     for d in readable_dirs():
-        c = _read(d)
+        c = _read(d, hide)
         count = {}
         for r in c["rows"]:
             count[r["set"]] = count.get(r["set"], 0) + 1
-        for f in sorted(d.glob("*.csv")):
+        for f in sorted(f for f in d.glob("*.csv") if (d, f.name) not in hide):
             out.append({"dir": str(d) + "/", "file": f.name, "name": c["names"].get(f.stem) or f.stem, "rows": count.get(f.name, 0)})
     return out
 
 
-def read_set(dir_, file):
+def read_set(dir_, file, project=None):
     """The set's statements and the names of what they mention, or None if it isn't a readable set."""
+    hide = frozenset(hidden(project))
     d = next((x for x in readable_dirs() if str(x) + "/" == dir_ or str(x) == dir_), None)
-    if not d or "/" in file or not (d / file).is_file():
+    if not d or "/" in file or not (d / file).is_file() or (d, file) in hide:
         return None
-    rows = [[r["handle"], r["attribute"], r["entity"], r["value"], r["value_type"]] for r in _read(d)["rows"] if r["set"] == file]
+    rows = [[r["handle"], r["attribute"], r["entity"], r["value"], r["value_type"]] for r in _read(d, hide)["rows"] if r["set"] == file]
     names = {}
     for x in readable_dirs()[::-1]:              # this set's own directory wins, then FlowM's own folder
-        names.update(_read(x)["names"])
-    names.update(_read(d)["names"])
+        names.update(_read(x, hide)["names"])
+    names.update(_read(d, hide)["names"])
     want = {r[1] for r in rows} | {r[2] for r in rows} | {r[3] for r in rows if r[4] == "uuid"}
     return {"rows": rows, "names": {i: names[i] for i in want if i in names}}
 

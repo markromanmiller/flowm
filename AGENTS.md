@@ -11,6 +11,10 @@ flowm/server.py      HTTP server: serves the page, keeps each project's document
 flowm/execute.py     makes the calls the page planned for one round (a subprocess per round) and writes the answers
 flowm/runner.py      the model calls themselves: jev_round, extract_round, sig
 flowm/kinds.py       node kinds as Trunky statements (FlowMNodeKind, FlowMModule): names, card codes, help, menus
+flowm/lookup.py      look-up slots: `aLookupSlot of <component> is <attribute>`, filled by a LookupService library on request
+                     (POST /api/lookup); data protection (theDataProtection of a project's root, e.g. FERPAData)
+flowm/canvas.py      the Canvas library, read only: Canvas LMS as a LookupService (a course's students, assignments,
+                     submissions, enrollments, groups), stored as statements in the project's set; needs FERPAData
 flowm/trunky_sets.py Trunky set node: the readable storage directories (aReadableStorageDirectory of this FlowMInstance)
                      and any set in them, read only
 flowm/sources.py     an item's own texts by name, and what the item is called in a prompt: filled by libraries
@@ -74,6 +78,13 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
   The papers library's endpoints (search, citations, citation list, add a paper, PDF match/upload/arXiv, OpenAlex data,
   GET `/pdf/<paper id>`) are listed at the top of `flowm/papers_http.py`; the server tries a library's `get`/`post`
   for any path it doesn't serve itself.
+- **Look-up slots and protected projects** (flowm/lookup.py). A component can say its items usually have an attribute
+  that isn't stored yet (`aLookupSlot`); `theLookupService` of that slot statement names the library that fetches it
+  (`LOOKUP_SERVICE`, `lookup(project, slot, items, rows)`). The page offers such attributes in Follow (and wherever
+  `itemAttrs()` lists attributes), and POST `/api/lookup` `{attr, ids, refresh}` fetches them; results are ordinary
+  statements, so every node reads them. A project is protected when its root has `theDataProtection` (the page tints it);
+  a service with `theRequiredProtection` runs only in a project with that protection, and the Trunky set node hides a
+  protected project's set from every other project. Canvas (flowm/canvas.py) never writes to Canvas.
 - **A library** (server side) is a module named in `config.LIBRARIES` (`flowm/papers.py`). It registers its items' texts,
   default texts and noun in `flowm/sources.py`, and may define `get(h, u, project, S)` / `post(...)` (return False for a
   path that isn't its own), `DOCS` (documents it adds), `starter_nodes(stamp)`, `VOCAB_NEW` / `VOCAB_SLOTS` (its terms,
