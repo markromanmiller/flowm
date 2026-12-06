@@ -554,10 +554,7 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
       <h1>FlowM</h1>
       <div class="sec"><span>Find a node</span><input class="findq" id="findQ" type="search" autocomplete="off" spellcheck="false" placeholder="Code, title, question or option, in any project">
         <div class="findres" id="findRes"></div></div>
-      <div class="sec"><span>Add a node</span><div class="grid2">
-        <button id="addNoul" title="A model answers about each item: yes/no, a choice, or an extraction (pick on the card)">Ask</button><button hidden id="addChoice">Jev choice</button>
-        <button hidden id="addExtract">Extraction</button><button id="addConcat" title="A text for each item: the answers wired in one after another, or a template ({N3}, {title}, {first.title}…)">StringFormat</button><button id="addSketch" title="A placeholder: title and free notes, no call">Note</button><button id="addItems" title="Every item of one component in the store: pairs, coded measures…">Items by component</button><button id="addItem" title="One item from the store, by name or UUID">Single item</button><button id="addManual" title="A question for you: each item that reaches it waits in its queue for your answer or upload">Manual</button><button id="addSheet" title="A little spreadsheet: the items that reach it are rows; add columns of free text. Each column is a port carrying that cell">Sheet</button><button id="addMap" title="Turns each value coming in into another, e.g. yes → no and no → yes">Recode</button><button id="addRank" title="Scores and orders what reaches it by a formula over the values wired in">Calculate</button><button id="addAttr" title="One attribute of each item from the store (e.g. its abstract), passed on as text">Attribute</button><button id="addMatch" title="Link items to the items they became: an extraction's old results to its current ones, or any two sets; which became which, and what was added or deleted">Link</button><button id="addEmbed" title="A vector for each text reaching it (e.g. each abstract), and the cosine similarity of every pair">Embed</button><button id="addDendro" title="A tree of what an Embed node compared: hierarchical clustering, with a choice of linkage">Dendrogram</button><button id="addPlot" title="A scatter or line plot of values wired in: pick what goes on x, y and color">Plot</button><button id="addCluster" title="A table: items sorted into cells by the answers wired in, as rows, columns and facets">Cluster</button>
-        <button id="addAnd" title="The items in every input (and) or in any input (or): pick on the card">Set</button><button hidden id="addJoin" title="Passes when any arrow into it fires">Or</button><button id="addFollow" title="Rows of a Sheet → the rows one of their reference columns points at">Follow</button><button id="addSet" title="Two sets of rows: minus, in both, in either">Set (rows)</button><button id="addJoinRows" title="Pairs of items: every pair of one set, or of two sets, or only those whose attributes agree">Join</button><button id="addFilter" title="Passes or fails each item by a value wired in: an attribute is one of…, a number is at least…">Filter</button><button id="addLimit" title="Passes only the first N items: by a value wired in, or a seeded shuffle">Limit</button><button id="addRoute" title="A point to bend a wire around: it carries whatever its one wire in carries. Right-click a wire to put one there">Route point</button></div>
+      <div class="sec"><span>Add a node</span><div class="grid2" id="coreMenu"></div>
         <span style="text-transform:none;letter-spacing:0;font:12px var(--sans)">Or double-tap empty canvas, or drag from a port to empty canvas.</span></div>
       <div id="libMenus"></div>
       <div class="sec"><span>View</span><div class="grid2"><button id="toggleInactive" title="Inactive nodes are not run; show them to edit or reactivate">Show inactive</button></div></div>
@@ -603,7 +600,10 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 <script>
 const FLOW_DOC = "flows/flow", LOG_DOC = "runs/log", CHANGED_DOC = "store/changed", REQ_DOC = "runs/request";
 const TRASH = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>`;   // a card's delete button
-const KINDS = { noul: "Ask · yes/no", choice: "Ask · choice", extract: "Ask · extraction", join: "Set · or", and: "Set · and", concat: "StringFormat", sketch: "Note", manual: "Manual", sheet: "Sheet", map: "Recode", rank: "Calculate", attr: "Attribute", cluster: "Cluster", match: "Link", pairs: "Join · pairs", fill: "StringFormat · pairs", embed: "Embed", dendro: "Dendrogram", plot: "Plot", route: "Route point", limit: "Limit", filter: "Filter", follow: "Follow", set: "Set · minus", rjoin: "Join", items: "Items by component", item: "Single item" };
+// What each kind is called, its card code and its help are Trunky statements (FlowMNodeKind, flowm/kinds.py), which the
+// server puts in the page as window.FLOWM_KINDS. The code here is only what the kinds do, found by their keys.
+const FK = window.FLOWM_KINDS || { kinds: {}, modules: [] };
+const KINDS = Object.fromEntries(Object.entries(FK.kinds).map(([k, v]) => [k, v.name]));
 // Kinds that are one kind in the refactor's node table (edge-grammar.md), told apart by a setting on the card: Ask's
 // answer shape, Set's operation. The kind strings underneath stay, so the planner, the store and linked copies are as before.
 const SHAPES = { noul: "ask", choice: "ask", extract: "ask", and: "set", join: "set", set: "set" };
@@ -652,11 +652,8 @@ const isManual = n => !!n && (n.kind === "manual" || !!(libk(n.kind) && libk(n.k
 const mkind = n => (libk(n.kind) && libk(n.kind).answered) || n.answerKind || "yes/no";
 const defaultOf = n => n && n.kind === "manual" && n.defaultAnswer && ["yes/no", "choice"].includes(mkind(n)) && portsOf(n).some(p => p.key === n.defaultAnswer && p.key !== "value") ? n.defaultAnswer : null;   // unanswered items pass on this port
 const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "match" || k === "pairs" || k === "fill" || k === "embed" || k === "dendro" || k === "plot" || !!(libk(k) && libk(k).gate) || k === "route" || k === "limit" || k === "filter" || k === "follow" || k === "set" || k === "rjoin" || k === "items" || k === "item";       // routing nodes: no call of their own
-const GATE_NOTE = { join: "Passes when any arrow into it fires. No call.", and: "Passes only when every arrow into it fires. No call.",
-  concat: "Joins the answers of the nodes wired into it, in top-to-bottom order. A question wired from here reads this text instead of the item's own.",
-  sketch: "A placeholder for a step not built yet. No call: it passes whatever reaches it." };
-const GATE_CODE = { join: "R", and: "A", concat: "C", sketch: "S", map: "T", rank: "K", attr: "V", cluster: "X", match: "H", pairs: "D", fill: "F", embed: "E", dendro: "G", plot: "Y", route: "J", limit: "I", filter: "U", follow: "FW", set: "ST", rjoin: "JN", items: "IC", item: "SI" };
-GATE_NOTE.attr = "Passes the items wired in on, each with one attribute's values, read from the store: anything recorded about them, a path one step through an item-valued attribute (aCoPresenceMeasure N17.1 → theAnswerText), or, on parts, the whole each came from (whole by N17). It only reads: it never asks a question. An item-valued attribute can go into Follow. Wire its text into a Manual node, a concatenation or a question. With nothing wired in, everything passes. No call.";
+const GATE_NOTE = Object.fromEntries(Object.entries(FK.kinds).filter(([, v]) => v.note).map(([k, v]) => [k, v.note]));
+const GATE_CODE = Object.fromEntries(Object.entries(FK.kinds).filter(([, v]) => v.code).map(([k, v]) => [k, v.code]));   // N1, W1, V1...
 const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for items
 function attrItemWire(n) {      // the wire bringing a multi-answer extraction's items into an Attribute node (straight, or through a Match node), if any
   return n && n.kind === "attr" ? wires().find(e => e.to === n.id && ((e.port === "answered" || e.port === "old") && (nodeById(e.from) || {}).kind === "extract" && nodeById(e.from).multi
@@ -722,7 +719,7 @@ function attrValsFor(n, id) {     // an item's own values; null while loading (n
 }
 function attrBody(n) {
   const got = loadAttrs(n), I = sets().inOf(n.id), list = got || [], ro = canWrite ? "" : " disabled";
-  const g = typeGrain(I.type || {}), grain = g[g.length - 1] || "item", total = I.ids.size, cur = list.find(a => a.id === n.attribute);
+  const g = I.type ? typeGrain(I.type) : ["item"], grain = g[g.length - 1] || "item", total = I.ids.size, cur = list.find(a => a.id === n.attribute);
   const opts = (n.attribute && !cur ? [`<option value="${esc(n.attribute)}" selected>${esc(n.attrName || n.attribute.slice(0, 8))}${got ? " (not on these items)" : ""}</option>`] : [])
     .concat(list.map(a => `<option value="${esc(a.id)}"${a.id === n.attribute ? " selected" : ""}>${esc(a.name)} · ${a.count} of ${total} ${esc(grainName(grain, total))}</option>`));
   const ids = [...I.ids].sort(itemOrder(I.type)), show = focusItem && I.ids.has(focusItem) ? [focusItem] : ids.slice(0, 3);
@@ -732,8 +729,6 @@ function attrBody(n) {
   return `<div class="at"><label class="f"><span>Attribute of each ${esc(grain)} (from the store)</span><select data-attr${ro}>${n.attribute ? "" : `<option value="" selected>${got ? "pick one…" : "loading…"}</option>`}${opts.join("")}</select></label>${prev}</div>`;
 }
 function pairLabel(it) { return it.first ? `${itemTag(it.first, null)} → ${itemTag(it.next, null)}` : String(it.text || "pair"); }
-GATE_NOTE.concat = "Makes a text for each item that reaches it. With no template: each input one after another, under its code and title. With a template, its slots filled in for each item: {N3} (what N3's wire carries), {title}, {theAbstract} or any attribute the item has, {first.title} and {next.abstract} for a pair, {whole.theName} for what a part belongs to. A question wired from it reads that text, once per item. No call.";
-GATE_NOTE.rank = "Scores everything that reaches it (each item, or each part when a wired question is asked per item) with a formula over the values wired in, by code, and sorts them: N3 is what N3's wires carry (a yes/no's P(yes), a choice's wired options added up, else the answer as a number); N5.synchronous is one option's probability. Use + − × ÷, parentheses, min(), max(), log(), abs(). With no formula: the product of the wired yes/no and choice values. Uses the stored answers of every item, whatever the gates say. No call; ▶ Run asks the questions it needs on all of them.";
 // ---- Calculate (the Rank kind): a formula over the values wired in, by code. A bare code is what its wires carry: a
 // yes/no's P(yes) (or P(no), wired from no), the summed probabilities of a choice's wired options, else the answer as a
 // number; N5.option (or N5."Option name") is one option's probability, N3.yes / N3.no one side of a yes/no. Operators
@@ -877,7 +872,6 @@ function rankBody(n) {
       <span class="rk-t">${line(r)}
       <span class="rk-f">${r.parts.map(x => `${esc(x.code)}${x.ports.length ? " " + esc(x.ports.join("+")) : ""} ${f2(x.v)}`).join(" · ")}</span></span></li>`).join("")}</ol></div>`;
 }
-GATE_NOTE.embed = "Turns each text reaching it into a vector (an embedding) and compares every two by cosine similarity: near 1, they say much the same thing. Reads what's wired in (an Attribute or Concatenate node's text, each answer of an extraction, each pair of a Fill); with nothing wired in, each item's own text (what an Ask reads by default). Vectors are kept, so a text is embedded once per model.";
 const embDoc = {}, embAsked = {}, embImg = {};
 function embFetch(n) {          // the similarities of what it reads now, from the server's vector cache (nothing stored)
   const units = embedTexts(n); if (!units) return;
@@ -950,7 +944,6 @@ function embedBody(n) {
   if (fi >= 0) h += `<h4>Nearest to ${esc(embLabel(d.units[fi], d.T).split(" ")[0])}</h4><ol>${d.near[fi].slice(0, 8).map(([j, v]) => li([v, fi, j])).join("")}</ol>`;
   return h + `</div>`;
 }
-GATE_NOTE.dendro = "Hierarchical clustering of what an Embed node compared (wire its similarity port in): similar texts join low in the tree, and how far right two branches join shows how different they are. Wire in one more value (e.g. a Manual board's answer) to color each leaf's text by it. No call: changing the linkage redraws it at once.";
 const DG_LINK = { average: ["average (UPGMA)", "Two groups' distance is the mean over all their pairs: balanced; the usual choice for embeddings."],
   complete: ["complete", "The farthest pair: tight, even groups that join late."],
   single: ["single", "The nearest pair: long chained groups; good for spotting near-duplicates."],
@@ -1064,8 +1057,6 @@ const lastGrain = t => { const g = typeGrain(t || T_ITEM); return g[g.length - 1
 // ---------------- Items by component, Single item: Trunky items as units on a wire ----------------
 // They travel like a Sheet's rows ({sid: this node, key: the item}), so Filter, Set, Join, Limit, boards and Sheets take
 // them as they take rows; their columns are the attributes the items have in this project's statements, read-only.
-GATE_NOTE.items = "Every item of one component (what aComponent says an item is) in this project's statements: e.g. every pair, every coded measure. Each attribute they have is a column port. No call.";
-GATE_NOTE.item = "One item from the store, found by name or pasted as a UUID. Each attribute it has is a column port. No call.";
 const isItemSrc = S => !!S && (S.kind === "items" || S.kind === "item");
 let compMemo = null;
 function compIndex() {            // component -> its items, from the statements loaded
@@ -1216,9 +1207,6 @@ function joinBody(n) {
     <div class="muted">${one ? `${J.A.ids.size} ${esc(word(J.A))}, paired with each other (wire a second set into the right to pair across)` : `left: ${J.A.ids.size} ${esc(word(J.A))} · right: ${J.B.ids.size} ${esc(word(J.B))}`}</div>
     <div><b>${ps.length} ${ps.length === 1 ? "pair" : "pairs"}</b></div>${setsListHtml(ps.map(p => itemTitle(p.id)), n.pairing === "every" ? "No pairs: fewer than two items." : "Nothing agrees yet.")}</div>`;
 }
-GATE_NOTE.follow = "Passes on the items that the items wired in point to, each once: along an item-valued attribute (an Attribute node wired in; \"whole by N17\" goes from an extraction's answers up to what they're about), or along a Sheet's reference column picked here. No call.";
-GATE_NOTE.set = "Two sets: from minus take away (what's in the first and not the second), in both, or in either. Items, their parts, a Sheet's rows or a component's items: whatever comes into the first input, it passes on; a part goes with its whole (take a whole away and its parts go too). Wire each set into its own input at the top. No call.";
-GATE_NOTE.rjoin = "Pairs items: every pair of what comes in (nothing on the right: the left with itself; ordered, so (A, B) and (B, A) are two), or only the pairs whose picked attributes agree. Each pair is an item, virtual until something is said about it. Formerly also: Pairs every left item with every right item whose picked attributes agree (two item-valued attributes agree when they point at the same item; text, ignoring case). Wire a Sheet's rows into each side; a Sheet wired from its pairs port gets a row per pair. No call.";
 // ---------------- Filter node: pass or fail each item by a value wired in (no call) ----------------
 // runner.py's filter_ok() / wire_vals() do the same: keep them in step.
 const FILTER_OPS = [["one", "is one of"], ["none", "is none of"], ["eq", "is"], ["ne", "is not"], ["has", "contains"], ["gt", ">"], ["ge", "≥"], ["lt", "<"], ["le", "≤"], ["filled", "is filled"], ["empty", "is empty"]];
@@ -1282,7 +1270,6 @@ function filterPicksHtml(n, seen, ro) {
   picks.filter(x => !keys.includes(x)).forEach(x => keys.push(x));
   return `<div class="flt-picks">${keys.slice(0, 80).map(v => `<label title="${esc(v)}"><input type="checkbox" data-fpick="${esc(v)}"${picks.includes(v) ? " checked" : ""}${ro}> ${esc(v.slice(0, 60))} <span class="muted" title="how many have this value">(${seen[v] || 0})</span></label>`).join("") || `<span class="muted">No values have come in yet.</span>`}${keys.length > 80 ? `<span class="muted">…and ${keys.length - 80} more values</span>` : ""}</div>`;
 }
-GATE_NOTE.filter = "Tests each item's value on a wire coming in (an attribute, a library node's value, a Sheet column, an extraction's answer): pass goes on where the test holds, fail where it doesn't. An item has only its own values: one the tested wire doesn't carry has none. Fed a Sheet's own rows, it tests a column of each row and passes the rows on. An item with several values (e.g. an attribute with two) passes if any of them does (\"is none of\" and \"is not\": if none does). Numbers compare as numbers. No call.";
 // ---------------- Limit node: the first N of what reaches it, by an order wired in or a seeded shuffle ----------------
 // The same order is worked out by the runner (flowm/runner.py, lim_rank): keep the two in step.
 // Shuffle: each unit's key is SHA-256(its id) (first 128 bits) XOR the node's 128-bit seed, sorted as hex. Not for
@@ -1350,9 +1337,7 @@ function limitBody(n) {
   if (tot) h += `<ol class="lim-list">${K.items.slice(0, Math.max(k, 0)).slice(0, 12).map(u => `<li><b>${esc(itemTag(u.id, K.type))}</b> ${L.oe ? `<span class="lim-v">${esc(u.v == null ? "(empty)" : String(u.v).slice(0, 24))}</span> ` : ""}${esc(itemTitle(u.id, K.type).slice(0, 90))}</li>`).join("")}${k > 12 ? `<li class="muted">…and ${k - 12} more</li>` : ""}</ol>`;
   return h + `</div>`;
 }
-GATE_NOTE.limit = "Passes only the first N of what reaches it (items, or an extraction's answers). With an order wired in (pick it above), it sorts by that value (numbers as numbers, anything else as text); without one, a seeded shuffle: the same seed always keeps the same ones.";
 // ---------------- Plot node: a made-to-order chart of values wired in (x, y, color), drawn as SVG ----------------
-GATE_NOTE.plot = "Plots the items reaching it. Every value wired in (citations, a date, an answer, a Sheet column…) is a variable: pick which goes on x, y and color. Numbers, dates and categories each get their own kind of axis. No call.";
 function plotVars(n) {        // the wires coming in, each a variable
   return wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => { const src = nodeById(e.from), pt = portsOf(src).find(p => p.key === e.port);
     return { id: e.id, e, src, name: `${src.code || ""} ${pt ? pt.label : e.port}`.trim() }; });
@@ -1412,7 +1397,6 @@ function plotBody(n) {
   if (cv) h += `<div class="pl-leg">${cats.map(c => `<span><i style="background:${col(c)}"></i>${esc(c)}</span>`).join("")}</div>`;
   return h + `<div class="muted">${rows.length} ${esc(grainName(lastGrain(PI.type), rows.length))} with both values</div></div>`;
 }
-GATE_NOTE.map = "Turns each value coming in into another. An arrow arriving from port X leaves on the port X maps to; a value with no row stops here. No call.";
 GATE_NOTE.mapFirst = "Rows are tried top to bottom; the first whose wire fires decides the one value this item leaves with. Otherwise catches items that arrived on some wire but matched no row (wire in a source so every item counts). No call.";
 const mapNorm = v => String(v ?? "").trim().toLowerCase();
 const mapOut = (n, port) => { const r = (n.map || []).find(r => !r.other && mapNorm(r.in) === mapNorm(port) && String(r.out || "").trim()); return r ? String(r.out).trim() : null; };
@@ -1496,7 +1480,7 @@ async function save() {
 }
 function updateButtons() {
   $("undo").disabled = !past.length || !canWrite; $("redo").disabled = !future.length || !canWrite;
-  for (const b of ["addNoul", "addChoice", "addExtract"]) $(b).disabled = !canWrite;
+  document.querySelectorAll("#coreMenu [data-addkind], #libMenus [data-addkind]").forEach(b => b.disabled = !canWrite);
 }
 
 // ---------------- canvas: pan, wheel and pinch zoom ----------------
@@ -3283,7 +3267,6 @@ const nodeName = s => `<b>${esc(s.code || "")}</b> ${esc(s.title || (s.question 
 // ---------------- Cluster node: every item sorted into cells by the answers of the nodes wired in ----------------
 // One dimension per node wired in (any port). Each is a row, a column or a facet (a separate table per value); the order
 // within rows, columns and facets is the nesting order. Kept on the node as n.dims [{id, role}]. It passes nothing on.
-GATE_NOTE.cluster = "Sorts every item that reaches it into cells by the answers of the nodes wired in. Pick which is rows, columns and facets; ↑ moves one up the nesting. Tap a count to list its items. No call.";
 const clusterOpen = {};
 function clusterDims(n) {
   const srcs = [...new Set(wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => e.from))];
@@ -4049,7 +4032,6 @@ function bindSheet(el, n) {
 // (manual/answers: node → item → {links: [[old item id | "added", current item id | "deleted"], ...]}). Its "items" port
 // carries the current items, each knowing the old items linked to it, so a Manual board wired from it shows an old
 // item's answer on the current item linked to it until that item gets its own.
-GATE_NOTE.match = "Links an extraction's old results to its current items, one item they're about at a time (or any two sets of items): drag from an old item's dot to the current item it became (one old item can become several, several can become one), or to Deleted; drag from Added to a current item that's new. Every item should be accounted for. Its items port carries the current items; a Manual board wired from it shows an old item's answer on the item it became.";
 const matchPick = {}; let matchArm = null;
 // Any two wires, too (step 6i): old (left input) and new (right input), items of the same kind, matched within each
 // whole they're parts of (through the type's ▹), or all together when they aren't parts. Its "items" port carries the
@@ -4543,8 +4525,6 @@ function showRuns(on) {
 // flowm/trunky_sets.py), read only, as a sheet: one row per current statement, each id written as Trunky's shorthand
 // {abcd:theName}. Its ports: Statements (Set[TrunkyStatement]); Attribute, Entity and Value (the same statements, each
 // carrying that part: Set[TrunkyStatement] + (TrunkyStatement → V)); All items (every item they mention, Set[Item]).
-KINDS.tset = "Trunky set"; GATE_CODE.tset = "TS";
-GATE_NOTE.tset = "Reads one Trunky set, read only: every current statement as a row (statement, attribute, entity, value), each item as {abcd:its name}. Statements, Attribute, Entity and Value send its statements on (the last three each carrying that part, for a Filter or Recode); All items sends every item they mention. Which folders it can read is said in Trunky: aReadableStorageDirectory of this FlowM.";
 const T_STMT = tC("TrunkyStatement");
 const TS_PORTS = [["statements", "Statements"], ["attribute", "Attribute"], ["entity", "Entity"], ["value", "Value"], ["items", "All items"]];
 let tsList = null, tsListAsked = false; const tsData = {}, tsAsked = {}, tsQ = {}, tsShown = {};
@@ -4610,7 +4590,6 @@ Object.assign(LIBK, { tset: { gate: true, noInput: true, set: "none", full: true
     if (e.port === "statements") return { ok: true, head: KNOWN_NAMES.get(id) || id, lines: [] };
     return { ok: true, head: tsPart(r, e.port, D.names)[0], lines: [] };
   } } });
-MENU_LIBS.push({ name: "Trunky", items: [["tset", "Trunky set", "join", "One Trunky set, read only: its statements as rows, sent on as statements, their attributes, entities or values, or every item they mention"]] });
 document.head.insertAdjacentHTML("beforeend", `<style id="tset-css">
 .node.join.tset { width: 760px; height: auto; }
 .node.join.tset .ts { display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 10px; font-size: 12px; min-height: 0; }
@@ -4798,7 +4777,6 @@ function sourceBody(n) {
     <button class="run" data-act="runAll"${ro}>${runLabel(null, "▶ Run flow")}</button></div>`;
 }
 // ---------------- OpenAlex data node: citation counts and dates (flowm/oadata.py), fetched when you ask ----------------
-GATE_NOTE.oadata = "Each paper's citation count (OpenAlex), publication date (the paper's own; filled from OpenAlex where it has none or only the year) and the day it first appeared on arXiv. Kept as statements: a count that changed replaces the older one, so its history stays. Fetched when you press Get, about $0.001 per 50 papers; counts change, so it says when. Wire its ports into a Plot or a Sheet.";
 const OA_FIELDS = [["citations", "citations"], ["published", "published"], ["arxiv", "first on arXiv"]];
 const oaBusy = {}, OA_ATTR = { citations: PT.citations, published: PT.date, arxiv: PT.arxivDate };
 async function oaFetchNow(n) {
@@ -4830,7 +4808,6 @@ function oadataBody(n) {
 // For each item reaching it: a paper shows its own PDF; an extraction's answer (a part) shows the paper it is part of,
 // with the passages it quoted (aSupportingQuote) highlighted where the server found them. Pages are images the server
 // renders with poppler, so nothing but the page is needed to show them (and they work on a phone).
-GATE_NOTE.pdfview = "Shows the PDF an item comes from, one item at a time: a paper's own, or, for an extraction's answer, the paper it is part of with the passages it quoted highlighted. Pick the item at the top; tap a quote to go to it. ⛶ fills the screen.";
 const pvPick = {}, pvData = {}, pvAsked = {}, pvScroll = {}, pvWhere = {};
 function paperOf(t, id) {          // the paper an item is, or is (a part of a part of ...) part of
   let x = id, tt = t;
@@ -4890,7 +4867,6 @@ function pdfviewBind(el, n) {
 // ---------------- Citations node: the works most cited by the papers reaching it, outside this review ----------------
 // References come from the store (aCitedWork statements, written by tools/fetch_openalex.py); references to the
 // project's own papers are left out on the server. Titles: the store's name, else OpenAlex (cached on the server).
-GATE_NOTE.cites = "Lists the works most linked to the papers reaching it (all papers when nothing is wired in) that aren't in this review: backward, the works they cite (references in the store, from tools/fetch_openalex.py); forward, the works citing them (OpenAlex); or both, counting each link. Tap a work for its papers; + add puts it into this project. No call.";
 const citeDataBy = {}, citeAsked = {}, citeAdded = {}, citeUpd = {}, citeRej = {}, citeRejDraft = {}; const workInfo = {}, workAsked = new Set(), citesOpen = {};
 function loadCites(fw) {                   // fw: also the works citing these papers (OpenAlex; one call per 200)
   itemsFresh(); if (citeAsked[fw]) return; citeAsked[fw] = true;
@@ -4901,7 +4877,6 @@ function askWorks(keys) {
   need.forEach(k => workAsked.add(k));
   fetch("/api/works?ids=" + need.join(",")).then(r => r.ok ? r.json() : {}).then(w => { Object.assign(workInfo, w); need.forEach(k => { if (!workInfo[k]) workInfo[k] = { gone: true }; }); if (!busy) render(); }).catch(() => {});
 }
-GATE_NOTE.citelist = "Paste text with references in it (a reference list, notes, an email). Read citations asks the extraction model (about $0.001) to split it into papers; each paper's stretch of your text gets a color. Find papers looks each one up in Crossref (the whole citation) and OpenAlex, free; the candidate whose real title, authors, year, venue and DOI best agree with the citation is shown, its agreeing fields in the same color, with a confidence. Marked: already in this project, a repeat, or check (a likely match to look at). + add puts a work into this project. Not run with the flow.";
 const clRead = {}, clRes = {}, clBusy = {}, clAdded = {}, clEdit = {};      // text -> reading; cite -> match; node id -> progress
 const clHue = i => (i * 137.508 + 200) % 360, clCol = (i, a) => `hsl(${clHue(i).toFixed(0)} 70% 55% / ${a})`;
 const clKind = r => !r || r.status === "pending" ? 0 : r.inProject ? 4 : r.dupOf != null ? 5 : r.status === "good" ? 1 : r.status === "check" ? 2 : 3;
@@ -4992,7 +4967,6 @@ function citesBody(n) {
         ${open ? `<div class="lwho">${(back[k] || []).length ? `Cited by ${back[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${(back[k] || []).length && (fwd[k] || []).length ? " · " : ""}${(fwd[k] || []).length ? `Cites ${fwd[k].map(pid => `<b>P${num[pid]}</b>`).join(" ")}` : ""}${k.startsWith("W") ? ` · <a href="https://openalex.org/${esc(k)}" target="_blank" rel="noopener">OpenAlex ↗</a>` : ""}</div>` : ""}</li>`; }).join("")}</ol>
     ${Object.keys(rej).length ? `<details class="lrejd"><summary>Rejected · ${Object.keys(rej).length}</summary><ul class="lrows">${Object.entries(rej).map(([k, r]) => `<li><span class="lt">${esc((workInfo[k] || {}).title || r.title || k)}${r.reason ? ` <span class="muted">· ${esc(r.reason)}</span>` : ""}</span><button class="mini ladd" data-lunrej="${esc(k)}"${ro} title="Put it back on the list">Undo</button></li>`).join("")}</ul></details>` : ""}</div>`;
 }
-GATE_NOTE.search = "A title-and-abstract query (words, \"phrases\", AND, OR, NOT, brackets). As you type it is checked against this project's papers (an approximation: OpenAlex stems words a little more). Search asks OpenAlex once (about $0.001) how many works match and for the top ones; + add puts a work into this project. Not run with the flow.";
 const searchChk = {}, searchRes = {}, searchBusy = {}, searchAdded = {};
 const searchKey = n => JSON.stringify([(n.query || "").trim(), n.sort || "relevance", +(n.topN || 25)]);
 function searchChkHtml(n) {
@@ -5190,9 +5164,6 @@ if (bg) bg.onclick = async () => {
 };
 }
 // ---- The library's kinds, as the core asks for them (LIBK, near KINDS, lists the hooks)
-Object.assign(KINDS, { source: "Papers", fulltext: "Full text", cites: "Citations", search: "OpenAlex search", citelist: "Citation list", oadata: "OpenAlex data", pdfview: "PDF" });
-Object.assign(GATE_CODE, { source: "P", cites: "L", search: "Q", citelist: "B", oadata: "O", pdfview: "PDF" });
-GATE_NOTE.source = "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection.";
 function sourceBind(el, n) { el.querySelectorAll("[data-src]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("change", () => setFocus(x.value)); }); }
 function oadataBind(el, n) { const go = el.querySelector("[data-oafetch]"); if (go) { go.addEventListener("pointerdown", e => e.stopPropagation()); go.onclick = () => oaFetchNow(n); } }
 const reachedOrParts = (W, id) => W.ids.has(id) || [...W.ids].some(x => biggerOf(W.type, x) === id);
@@ -5224,12 +5195,11 @@ Object.assign(LIBK, {
       const a = ftAnswer(p.id); if (a) put(n.id, p.id, { manual: true, ...a }); } },
     add: n => Object.assign(n, { code: "F" + (flow.nodes.filter(x => x.kind === "fulltext").length + 1), title: "Get the full text" }) },
 });
-MENU_LIBS.push({ name: "Papers library", items: [["source", "Papers", "join", "Where the papers come from; holds the paper picker"], ["search", "OpenAlex search", "join", "A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add"], ["citelist", "Citation list", "join", "Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added"], ["cites", "Citations", "join", "The works the papers reaching it cite most, outside this review (references in the store)"], ["fulltext", "Full text", "manual", "Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had"], ["oadata", "OpenAlex data", "join", "Each paper's citation count and publication dates, from OpenAlex and arXiv"], ["pdfview", "PDF", "join", "The PDF an item comes from: a paper's own, or the paper an answer is part of, its quotes highlighted"]] });
 // ============================== end of the papers library ==============================
 // ---------------- adding ----------------
 function addNode(kind, at, link) {
   const r = cv.getBoundingClientRect(), c = at || toLayer(r.left + r.width / 2, r.top + r.height / 3);
-  const n = { id: uid("n"), kind, code: "N" + (flow.nodes.length + 1), title: "", question: "", x: Math.round(c.x - 300), y: Math.round(c.y), editedAt: now() };
+  const n = { id: uid("n"), kind, code: (GATE_CODE[kind] || "N") + (flow.nodes.length + 1), title: "", question: "", x: Math.round(c.x - 300), y: Math.round(c.y), editedAt: now() };
   if (kind === "noul") Object.assign(n, { trueCrit: "", falseCrit: "", threshold: "0.5", input: "title + abstract", model: MODELS.jev });
   if (kind === "choice") Object.assign(n, { options: [{ name: "option 1", criterion: "" }, { name: "option 2", criterion: "" }], input: "title + abstract", model: MODELS.jev });
   if (kind === "rank") Object.assign(n, { title: "Priority" });
@@ -5243,13 +5213,14 @@ function addNode(kind, at, link) {
   if (kind === "map") Object.assign(n, { title: "Invert", map: [{ in: "yes", out: "no" }, { in: "no", out: "yes" }] });
   if (kind === "rjoin") n.pairing = "every";   // a new Join pairs every two until told what must agree
   if (libk(kind) && libk(kind).add) libk(kind).add(n);
-  if (kind === "sheet") Object.assign(n, { code: "W" + (flow.nodes.filter(x => x.kind === "sheet").length + 1), columns: [{ id: uid("c"), name: "Column 1" }] });
-  if (kind === "manual") Object.assign(n, { code: "M" + (flow.nodes.filter(x => x.kind === "manual").length + 1), answerKind: "yes/no" });
+  if (kind === "sheet") Object.assign(n, { columns: [{ id: uid("c"), name: "Column 1" }] });
+  if (kind === "manual") Object.assign(n, { answerKind: "yes/no" });
   if (kind === "extract") Object.assign(n, { target: "", multi: false, itemFields: [], quotes: true, input: libDefaultText(false), model: MODELS.extract });
-  if (GATE(kind)) Object.assign(n, { code: GATE_CODE[kind] + (flow.nodes.filter(x => x.kind === kind).length + 1), x: Math.round(c.x - (kind === "sketch" ? 220 : 140)) });
+  if (GATE_CODE[kind]) n.code = GATE_CODE[kind] + (flow.nodes.filter(x => x.kind === kind).length + 1);
+  if (GATE(kind)) Object.assign(n, { x: Math.round(c.x - (kind === "sketch" ? 220 : 140)) });
   if (!canWrite) { setStatus("Can't add: this page is read-only for you right now", true); return; }
   const used = new Set(flow.nodes.map(x => x.code));                 // a code nobody has yet
-  for (let i = 1; used.has(n.code); i++) n.code = (GATE_CODE[kind] || (kind === "sheet" ? "W" : "N")) + (flow.nodes.length + i);
+  for (let i = 1; used.has(n.code); i++) n.code = (GATE_CODE[kind] || "N") + (flow.nodes.length + i);
   if (at) { n.x = Math.round(c.x - (kind === "sketch" ? 220 : kind === "route" ? 11 : GATE(kind) ? 140 : 300)); n.y = Math.round(c.y); }        // top centre where you let go or tapped
   change(() => { flow.nodes.push(n); if (link) flow.edges.push({ id: uid("e"), from: link.from, port: link.port, to: n.id }); });
   if (kind === "route" && !at) { n.x = Math.round(c.x - 11); }
@@ -5268,7 +5239,13 @@ function freeSpot(n) {                // the free place nearest the middle of th
   const c = cand.find(([cx, cy]) => free(cx, cy)); if (!c) return;          // no room: it stays where it was put, on top
   n.x = Math.round(c[0] - w / 2); n.y = Math.round(c[1] - h / 2); render();
 }
-const MENU_ITEMS = [["noul", "Ask", "jev"], ["concat", "StringFormat", "join"], ["and", "Set", "join"], ["sketch", "Note", "sketch"], ["items", "Items by component", "join"], ["item", "Single item", "join"], ["manual", "Manual", "manual"], ["sheet", "Sheet", "sheet"], ["map", "Recode", "join"], ["rank", "Calculate", "join"], ["attr", "Attribute", "join"], ["match", "Link", "join"], ["cluster", "Cluster", "join"], ["embed", "Embed", "join"], ["dendro", "Dendrogram", "join"], ["plot", "Plot", "join"], ["route", "Route point", "join"], ["limit", "Limit", "join"], ["filter", "Filter", "join"], ["follow", "Follow", "join"], ["set", "Set (rows)", "join"], ["rjoin", "Join", "join"]];
+// The menus: each FlowMModule's kinds in its theMenuOrder (Core first), offered only if this code has them.
+const CORE_KINDS = new Set(["noul", "choice", "extract", "join", "and", "concat", "sketch", "manual", "sheet", "map", "rank", "attr", "cluster", "match", "pairs", "fill",
+  "embed", "dendro", "plot", "route", "limit", "filter", "follow", "set", "rjoin", "items", "item"]);
+const swatchOf = k => ["noul", "choice", "extract"].includes(k) ? "jev" : k === "sketch" || k === "sheet" ? k : k === "manual" || (libk(k) && libk(k).answered) ? "manual" : "join";
+const menuOf = m => m.kinds.filter(k => FK.kinds[k] && (CORE_KINDS.has(k) || libk(k))).map(k => [k, FK.kinds[k].menu || KINDS[k], swatchOf(k), FK.kinds[k].help || ""]);
+const MENU_ITEMS = FK.modules.length ? menuOf(FK.modules[0]) : [];
+MENU_LIBS.push(...FK.modules.slice(1).map(m => ({ name: m.name, items: menuOf(m) })).filter(g => g.items.length));
 function closeMenu(redraw = true) {            // closing the menu also drops the arrow left hanging from a port
   const had = document.querySelectorAll(".menu"); had.forEach(m => m.remove());
   if (had.length && redraw && !linkDrag) drawEdges();
@@ -5368,9 +5345,10 @@ async function copyHere(p, id) {
 }
 $("findQ").addEventListener("focus", findLoad);
 $("findQ").addEventListener("input", () => { findLoad(); findShow(); });
-$("addItems").onclick = () => addNode("items"); $("addItem").onclick = () => addNode("item"); $("addNoul").onclick = () => addNode("noul"); $("addChoice").onclick = () => addNode("choice"); $("addExtract").onclick = () => addNode("extract"); $("addJoin").onclick = () => addNode("join"); $("addAnd").onclick = () => addNode("and"); $("addRoute").onclick = () => addNode("route"); $("addLimit").onclick = () => addNode("limit"); $("addFilter").onclick = () => addNode("filter"); $("addFollow").onclick = () => addNode("follow"); $("addSet").onclick = () => addNode("set"); $("addJoinRows").onclick = () => addNode("rjoin"); $("addConcat").onclick = () => addNode("concat"); $("addSketch").onclick = () => addNode("sketch"); $("addManual").onclick = () => addNode("manual"); $("addSheet").onclick = () => addNode("sheet"); $("addMap").onclick = () => addNode("map"); $("addRank").onclick = () => addNode("rank"); $("addAttr").onclick = () => addNode("attr"); $("addCluster").onclick = () => addNode("cluster"); $("addMatch").onclick = () => addNode("match");   $("addEmbed").onclick = () => addNode("embed"); $("addDendro").onclick = () => addNode("dendro"); $("addPlot").onclick = () => addNode("plot");
+$("coreMenu").innerHTML = MENU_ITEMS.map(([k, label, , title]) => `<button data-addkind="${k}" title="${esc(title)}">${esc(label)}</button>`).join("");
+$("coreMenu").querySelectorAll("[data-addkind]").forEach(b => b.onclick = () => addNode(b.dataset.addkind));
 $("libMenus").innerHTML = MENU_LIBS.map(g => `<div class="sec"><span>${esc(g.name)}</span><div class="grid2">${g.items.map(([k, label, , title]) => `<button data-addkind="${k}" title="${esc(title || "")}">${esc(label)}</button>`).join("")}</div></div>`).join("");
-$("libMenus").querySelectorAll("[data-addkind]").forEach(b => b.onclick = () => addNode(b.dataset.addkind));   // a library's kinds
+$("libMenus").querySelectorAll("[data-addkind]").forEach(b => b.onclick = () => addNode(b.dataset.addkind));   // a library's kinds (a module's)
 function inactiveLabel() { const k = flow ? flow.nodes.filter(n => n.inactive).length : 0; $("toggleInactive").textContent = (showInactive ? "Hide" : "Show") + " inactive" + (k ? ` (${k})` : ""); }
 $("toggleInactive").onclick = () => { showInactive = !showInactive; try { localStorage.setItem("flowm-show-inactive", showInactive ? "1" : "0"); } catch {} render(); };
 $("showJson").onclick = () => {

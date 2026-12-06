@@ -10,7 +10,7 @@ itself are copied with Trunky's ids. Every UUID FlowM's code hardcodes is listed
 """
 import re, sys
 
-from . import config, sources, store
+from . import config, kinds, sources, store
 
 SET = "flowm-vocabulary.csv"
 INTENT = "9ca34038-1a65-4ede-88c5-1492ab4bc249"            # theIntention
@@ -165,7 +165,7 @@ def plan():
     libs = sources.load()                         # each library's own terms and slots (VOCAB_NEW, VOCAB_SLOTS)
     lib_new = [t for lib in libs for t in getattr(lib, "VOCAB_NEW", ())]
     lib_slots = [t for lib in libs for t in getattr(lib, "VOCAB_SLOTS", ())]
-    for i, n, t in NEW + COPIED + lib_new:
+    for i, n, t in NEW + COPIED + lib_new + kinds.VOCAB:
         if not has(store.NAME, i):
             out += [(store.NAME, i, n, "str"), (INTENT, i, t, "str")]; said.append(f"term {n}")
     for c, kind, a in SLOTS + lib_slots:
@@ -187,7 +187,9 @@ def plan():
             if r:
                 out.append((store.REPLACEMENT, r["handle"], h, "uuid"))
             said.append(f"intention of {e[:8]}")
-    known = {r["entity"] for r in rows} | {i for i, _, _ in NEW + COPIED}
+    k_out, k_said = kinds.plan(rows)             # the node kinds and the modules' menus
+    out += k_out; said += k_said
+    known = {r["entity"] for r in rows} | {i for i, _, _ in NEW + COPIED + kinds.VOCAB} | {m[0] for m in kinds.modules()}
     refs = [u for u in code_uuids() if u in known and not has(REFERENCED, FLOWM_CODE, u)]
     out += [(REFERENCED, FLOWM_CODE, u, "uuid") for u in refs]
     if refs:

@@ -26,7 +26,7 @@ import urllib.error, urllib.request
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import answers, config, routes, sources, store, trunky_sets  # noqa: E402
+from . import answers, config, kinds, routes, sources, store, trunky_sets  # noqa: E402
 
 LIBS = sources.load()       # the libraries (config.LIBRARIES): their texts, nouns, endpoints, docs
 
@@ -300,6 +300,7 @@ class Handler(BaseHTTPRequestHandler):
             elif want != (LAST.read_text().strip() if LAST.exists() else ""):
                 LAST.write_text(want + "\n")
             head = HEAD.replace("%USER%", json.dumps(config.get("FLOWM_USER", "me")).replace("<", "\\u003c"))
+            head += "<script>window.FLOWM_KINDS = " + json.dumps(kinds.read()).replace("<", "\\u003c") + ";</script>"   # the node kinds, from the store
             return self.send(200, head + (config.WEB / "flow.html").read_text() + "</body></html>", "text/html")
         if u.path == "/api/settings":                  # which keys are set (never the keys themselves)
             return self.send(200, json.dumps({"openrouter": bool(config.get("OPENROUTER_API_KEY")),

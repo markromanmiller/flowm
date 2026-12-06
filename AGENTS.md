@@ -10,6 +10,7 @@ web/flow.html        the whole editor: one hand-written HTML file (CSS + JS, no 
 flowm/server.py      HTTP server: serves the page, keeps each project's documents, queues runs; a library's routes after its own
 flowm/execute.py     makes the calls the page planned for one round (a subprocess per round) and writes the answers
 flowm/runner.py      the model calls themselves: jev_round, extract_round, sig
+flowm/kinds.py       node kinds as Trunky statements (FlowMNodeKind, FlowMModule): names, card codes, help, menus
 flowm/trunky_sets.py Trunky set node: the readable storage directories (aReadableStorageDirectory of this FlowMInstance)
                      and any set in them, read only
 flowm/sources.py     an item's own texts by name, and what the item is called in a prompt: filled by libraries
@@ -116,10 +117,13 @@ A core kind is a set of small edits. Use an existing kind of the same family as 
 `foo`:
 
 In `web/flow.html`:
-1. `KINDS` (display name); if it makes no model call, add it to `GATE` and give it a letter in `GATE_CODE`, and a
-   `GATE_NOTE.foo` (the help text on the card).
-2. Menu: a button in the `hud-menu` "Add a node" grid, its `$("addFoo").onclick`, and an entry in `MENU_ITEMS` (the
-   menu that opens when you drag a wire to empty canvas).
+1. Its wording is Trunky statements, not code: add a row to `CORE_SEED` in `flowm/kinds.py` (key, name on the card, menu
+   label if different, card code prefix, help on the card, one-line menu help) and its key to `CORE_MENU` where it should
+   appear in the menus, then run `python3 -m flowm.vocab --write` (for the live data folder and for `data/`). The server
+   puts the kinds in the page (`window.FLOWM_KINDS`), which fills `KINDS`, `GATE_CODE`, `GATE_NOTE` and the menus from them.
+   After that, change the wording by writing statements (a new `theName` and an `aReplacement`), not the seed.
+2. In flow.html: add its key to `CORE_KINDS` (the kinds this code has: only those are offered), and to `GATE` if it makes
+   no model call.
 3. `addNode()`: default fields.
 4. `portsOf()`: its output ports.
 5. `evalSets()`: what reaches it (`SET_UNION`, `SET_ALONE`, or its own branch) and what each port carries (`out()`,
@@ -140,8 +144,9 @@ If it makes a call: teach the page's `askRoundOf()`/`askTexts()` what it asks, a
 Then document it in `docs/nodes.md`.
 
 **A kind of the papers library** (Papers, OpenAlex search, Citation list, Citations, Full text, OpenAlex data, PDF) lives
-entirely in flow.html's "Papers library" section: the core never names one. The section adds it to `KINDS`,
-`GATE_CODE`, `GATE_NOTE` and the menu (`MENU_LIBS`), and registers its hooks in `LIBK` (listed where `LIBK` is
+entirely in flow.html's "Papers library" section: the core never names one. Its wording is `KIND_SEED` in
+`flowm/papers.py` (with `KIND_MODULE`, `KIND_MENU`; recorded by `flowm.vocab` like the core's), and the section registers
+its hooks in `LIBK` (listed where `LIBK` is
 declared, near `KINDS`): `gate`, `ports(n)`, `ids(n)` (a source), `set`, `makes`, `value(e, src, id, W)`,
 `card(n)`/`body(n)`, `bind(el, n)`, `typed`, `add(n)`, `answers(put)`, `full` (fullscreen), `own(e, n)`/`type(e, n)` (a source
 with a different set or type on each port; the Trunky set node uses them too, with `KNOWN_NAMES` for its items' titles), and `answered` (a Manual-like kind, e.g. Full

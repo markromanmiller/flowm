@@ -46,6 +46,20 @@ VOCAB_NEW = [   # this library's own terms (flowm/vocab.py writes them): (id, na
      "The OrderedList giving a research paper's byline order. Its wrappers' theMember values are the paper's own anAuthor "
      "statements, by handle."),
 ]
+# Its node kinds (flowm/kinds.py): what the vocabulary writer records for each when it isn't in the store yet.
+# (key, theName, theMenuLabel if different, theCardCodePrefix, theIntention, theDescription)
+KIND_MODULE = ("49b29723-7a4b-4b72-95ea-fe349c96c433", "Papers library")
+KIND_SEED = [
+    ["source", "Papers", "", "P", "Where the papers come from. The one you pick here is shown on every card, and ▶ Run on any card runs it on this selection.", "Where the papers come from; holds the paper picker"],
+    ["search", "OpenAlex search", "", "Q", "A title-and-abstract query (words, \"phrases\", AND, OR, NOT, brackets). As you type it is checked against this project's papers (an approximation: OpenAlex stems words a little more). Search asks OpenAlex once (about $0.001) how many works match and for the top ones; + add puts a work into this project. Not run with the flow.", "A title-and-abstract query for OpenAlex: checked against this project's papers as you type; Search finds new works to add"],
+    ["citelist", "Citation list", "", "B", "Paste text with references in it (a reference list, notes, an email). Read citations asks the extraction model (about $0.001) to split it into papers; each paper's stretch of your text gets a color. Find papers looks each one up in Crossref (the whole citation) and OpenAlex, free; the candidate whose real title, authors, year, venue and DOI best agree with the citation is shown, its agreeing fields in the same color, with a confidence. Marked: already in this project, a repeat, or check (a likely match to look at). + add puts a work into this project. Not run with the flow.", "Paste a reference list: each citation is matched to a work, marked if the project has it, and can be added"],
+    ["cites", "Citations", "", "L", "Lists the works most linked to the papers reaching it (all papers when nothing is wired in) that aren't in this review: backward, the works they cite (references in the store, from tools/fetch_openalex.py); forward, the works citing them (OpenAlex); or both, counting each link. Tap a work for its papers; + add puts it into this project. No call.", "The works the papers reaching it cite most, outside this review (references in the store)"],
+    ["fulltext", "Full text", "", "N", "", "Papers with no full text on file wait here for you to upload a PDF, or mark it can't be had"],
+    ["oadata", "OpenAlex data", "", "O", "Each paper's citation count (OpenAlex), publication date (the paper's own; filled from OpenAlex where it has none or only the year) and the day it first appeared on arXiv. Kept as statements: a count that changed replaces the older one, so its history stays. Fetched when you press Get, about $0.001 per 50 papers; counts change, so it says when. Wire its ports into a Plot or a Sheet.", "Each paper's citation count and publication dates, from OpenAlex and arXiv"],
+    ["pdfview", "PDF", "", "PDF", "Shows the PDF an item comes from, one item at a time: a paper's own, or, for an extraction's answer, the paper it is part of with the passages it quoted highlighted. Pick the item at the top; tap a quote to go to it. ⛶ fills the screen.", "The PDF an item comes from: a paper's own, or the paper an answer is part of, its quotes highlighted"],
+]
+KIND_MENU = ["source", "search", "citelist", "cites", "fulltext", "oadata", "pdfview"]
+
 VOCAB_SLOTS = [(RESEARCH_PAPER, SLOT_OPT, a) for a in (FULLTEXT_LOC, ARXIV, CITATION_COUNT, ARXIV_DATE, AUTHOR_ORDER)]
 
 NOUN = ("research paper", "paper")
