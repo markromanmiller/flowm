@@ -176,6 +176,10 @@ class _Writer:
                 if r["attribute"] == ida and comp in comps.get(r["entity"], ()):
                     self.by_id[(comp, r["value"])] = r["entity"]
         self.fields = {r["value"]: r["entity"] for r in rows if r["attribute"] == CANVAS_FIELD}
+        from . import rewrite                                # a value a rule rewrote to an item is the same value
+        self.rewritten = {}                                   # attribute -> the target attributes that name its items
+        for r in rewrite.rules(rows):
+            self.rewritten.setdefault(r["sa"], set()).add(r["ta"])
         self.out, self.new_fields, self.unlinked = [], [], {}
         self.trunky_people = None
         self.n = {"items": 0, "new": 0, "changed": 0, "removed": 0}
@@ -208,6 +212,8 @@ class _Writer:
         old = self.cur.get((e, a), [])
         if any(x == v for _, x in old):
             return
+        if t == "str" and a in self.rewritten and any(any(y == v for ta in self.rewritten[a] for _, y in self.cur.get((x, ta), [])) for _, x in old):
+            return                                            # rewritten by a rule to the item whose id this is
         h = str(uuid.uuid4())
         self.out.append((h, a, e, v, t))
         if old and a != store.COMPONENT:

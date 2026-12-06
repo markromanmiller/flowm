@@ -25,6 +25,7 @@ NOTE = "29a25e0e-3f32-4787-965e-3ecc917d6fef"           # aNote
 REPLACEMENT = "8f9dc95b-c4d3-4500-9a6c-9ddc63cdecf9"    # aReplacement (old handle -> new handle)
 ERRATUM = "1c260a46-c907-4efc-adb2-9345aebd9500"        # anErratum
 REMOVAL = "7ede6e59-945b-4a85-94d8-cce67bf154cc"        # theRemovalTime
+REWRITING = "c2f1816f-f6aa-4d2d-9eed-a6cc45af988e"      # aRewriting (old handle -> what a RewritingRule wrote; flowm/rewrite.py)
 PROVENANCE = "d9496c5d-6e55-43ca-84bf-72d565c33419"     # theProvenance (statement -> ProvenanceInfo item)
 RECORDED = "a1e6a161-773d-4011-aaa6-13869931f59f"       # theRecordedTime
 PROVENANCE_INFO = "622966de-0519-4a9b-a2d5-95a99850ba42"  # class: ProvenanceInfo
@@ -75,7 +76,7 @@ def read_current(files):
                 r["set"] = Path(f).name
                 rows.append(r)
     now = dt.datetime.now(dt.timezone.utc)
-    gone = {r["entity"] for r in rows if r["attribute"] in (REPLACEMENT, ERRATUM)}
+    gone = {r["entity"] for r in rows if r["attribute"] in (REPLACEMENT, ERRATUM, REWRITING)}   # a rewritten one: still meaningful, not current
     when = {r["handle"]: _time(r["value"]) for r in rows if r["attribute"] == REMOVAL}
     gone |= {r["entity"] for r in rows if r["attribute"] == REMOVAL and when[r["handle"]] <= now}
     _FUTURE[:] = [t.isoformat() for t in when.values() if t > now]      # current() reads again when one passes
@@ -205,14 +206,16 @@ def list_members(attr, entity, about):
     return out
 
 
-def write(set_name, statements, note, recorded=None):
+def write(set_name, statements, note, recorded=None, about_provenance=()):
     """Append statements to data/sets/<set_name> with a ProvenanceInfo item (aNote, theRecordedTime) linked from each.
 
     statements: [(attribute, entity, value, value_type)], or (handle, attribute, entity, value, value_type) when another
     statement in the batch is about this one; returns their handles. Writers in other processes (the runner) take the
     same file lock. recorded: when the information was recorded (ISO time), if not now (moving older answers in).
     A batch with the same note, to the same set, recorded within SHARE_WINDOW of an earlier one in this process, links to
-    that batch's ProvenanceInfo instead of making its own (one person answering down a list is one piece of work)."""
+    that batch's ProvenanceInfo instead of making its own (one person answering down a list is one piece of work).
+    about_provenance: [(attribute, value, value_type)] said about a new ProvenanceInfo (e.g. theRewritingRule).
+    Afterwards the rewriting rules run if the batch could matter to them (flowm/rewrite.py)."""
     f = config.SETS / set_name
     stamp = recorded or dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     seen = _shared.get((set_name, note))
@@ -222,7 +225,7 @@ def write(set_name, statements, note, recorded=None):
         prov = str(uuid.uuid4())
         _shared[(set_name, note)] = (prov, stamp)
         rows = [(str(uuid.uuid4()), COMPONENT, prov, PROVENANCE_INFO, "uuid"), (str(uuid.uuid4()), NOTE, prov, note, "str"),
-                (str(uuid.uuid4()), RECORDED, prov, stamp, "str")]
+                (str(uuid.uuid4()), RECORDED, prov, stamp, "str")] + [(str(uuid.uuid4()), a, prov, v, t) for a, v, t in about_provenance]
     handles = []
     for st in statements:
         h, a, e, v, t = st if len(st) == 5 else (str(uuid.uuid4()), *st)
@@ -238,6 +241,8 @@ def write(set_name, statements, note, recorded=None):
             if new:
                 w.writerow(COLUMNS)
             w.writerows(rows)
+    from . import rewrite
+    rewrite.after_write(statements, set_name)
     return handles
 
 

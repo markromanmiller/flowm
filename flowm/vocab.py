@@ -10,7 +10,7 @@ itself are copied with Trunky's ids. Every UUID FlowM's code hardcodes is listed
 """
 import re, sys
 
-from . import config, kinds, lookup, sources, store
+from . import config, kinds, lookup, rewrite, sources, store
 
 SET = "flowm-vocabulary.csv"
 INTENT = "9ca34038-1a65-4ede-88c5-1492ab4bc249"            # theIntention
@@ -165,11 +165,11 @@ def plan():
     libs = sources.load()                         # each library's own terms and slots (VOCAB_NEW, VOCAB_SLOTS)
     lib_new = [t for lib in libs for t in getattr(lib, "VOCAB_NEW", ())]
     lib_slots = [t for lib in libs for t in getattr(lib, "VOCAB_SLOTS", ())]
-    lib_new += [t for lib in libs for t in getattr(lib, "COPIED", ())] + lookup.VOCAB     # Trunky's terms a library reuses; look-up slots
+    lib_new += [t for lib in libs for t in getattr(lib, "COPIED", ())] + lookup.VOCAB + rewrite.VOCAB + rewrite.COPIED   # Trunky's terms a library reuses; look-up slots; rewriting rules
     for i, n, t in NEW + COPIED + lib_new + kinds.VOCAB:
         if not has(store.NAME, i):
             out += [(store.NAME, i, n, "str"), (INTENT, i, t, "str")]; said.append(f"term {n}")
-    for c, kind, a in SLOTS + lib_slots:
+    for c, kind, a in SLOTS + lib_slots + rewrite.SLOTS:
         if not has(kind, c, a):
             out.append((kind, c, a, "uuid")); said.append(f"slot {c[:8]} -> {a[:8]}")
     for row in [r for lib in libs for r in getattr(lib, "VOCAB_ROWS", ())]:   # a library's own statements (fixed handles kept)

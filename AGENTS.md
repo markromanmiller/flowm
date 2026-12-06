@@ -13,6 +13,8 @@ flowm/runner.py      the model calls themselves: jev_round, extract_round, sig
 flowm/kinds.py       node kinds as Trunky statements (FlowMNodeKind, FlowMModule): names, card codes, help, menus
 flowm/lookup.py      look-up slots: `aLookupSlot of <component> is <attribute>`, filled by a LookupService library on request
                      (POST /api/lookup); data protection (theDataProtection of a project's root, e.g. FERPAData)
+flowm/rewrite.py     rewriting rules (RewritingRule; ExternalIDRule: a string value that is another system's id becomes
+                     the item it names); run after every store.write that could matter; aRewriting hides the old one
 flowm/canvas.py      the Canvas library, read only: Canvas LMS as a LookupService (a course's students, assignments,
                      submissions, enrollments, groups), stored as statements in the project's set; needs FERPAData
 flowm/trunky_sets.py Trunky set node: the readable storage directories (aReadableStorageDirectory of this FlowMInstance)
@@ -182,6 +184,8 @@ in the core. One data name shared with agents still says papers: the Papers node
 - **Never print or commit keys.** They live in `.env` (gitignored) and are read by `config.key()`.
 - **Model calls cost money.** A full run reports its cost. Don't run whole projects or loops of calls without the
   user's say-so; test on one or two items (`runs/request` with `items: [ids]`, or the per-node Run buttons).
+- **Rewriting rules run on every write** (flowm/rewrite.py, hooked at the end of `store.write`). A writer that refetches
+  outside data must treat a value a rule rewrote as unchanged (canvas.py's `_Writer.put` does), or each refetch churns.
 - The store is append-only, like Trunky: to change a value, write the new statement and an `aReplacement` (see
   store.py); don't edit rows.
 
