@@ -619,10 +619,13 @@ const SHAPES = { noul: "ask", choice: "ask", extract: "ask", and: "set", join: "
 //   typed(x, el, n): a text field of its card was typed in    add(n): a new node's settings
 //   answers(put): answers it knows without anyone writing them (put(node id, item, answer))    skipFind: other projects' copies aren't listed by Find
 //   full: its card has the ⛶ button (fullscreen; core kinds opt in through FULL_KINDS)
+//   own(e, n): the items a wire from it carries, port by port (a source with several sets), else null    type(e, n): that wire's type
+//   (items a kind shows but the store hasn't: KNOWN_NAMES, which itemTitle reads)
 //   with answered, its answer kind's: bindAnswer, ownAnswers (kept as its statements, not in manual/answers), answerPorts(n),
 //   answerFires(e, a), answerText(r) (a chip), answeredText(a), noUndo(a), listAnswer(a) (listed though it no longer
 //   reaches the node), controls(n, item, ro), cardNote, manualNote, queueTop(n, q)
 const LIBK = {}, MENU_LIBS = [];
+const KNOWN_NAMES = new Map();   // id -> a title, for items read from outside the project's statements (a Trunky set node)
 const libk = k => LIBK[k] || null;
 const SHAPE_OPTS = { ask: [["noul", "yes/no"], ["choice", "choice"], ["extract", "extraction"]], set: [["and", "and: in every input"], ["join", "or: in any input"], ["set", "minus: from, take away"]] };
 function kindHtml(n) {           // the card's kind label: a merged kind shows its setting as a picker
@@ -2665,6 +2668,7 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     const src = nodeById(e.from); if (!src) return null;
     if (sheetOwn(src)) return (src.rows || []).map(r => r.id);
     if (isItemSrc(src)) return narrowed(srcItems(src).map(r => r.key));
+    const L = libk(src.kind); if (L && L.own) return L.own(e, src);
     return null;
   }
   function partsAt(e, x) {      // the parts a many-answer extraction made of one item (its answers about it), as ids
@@ -2739,7 +2743,7 @@ function itemTag(id, t) {        // P3, N2, P3→P7, P3.2 (the second part of P3
 function itemTitle(id, t) {
   const lt = libTitle(id); if (lt != null) return lt;
   const rt = rowTitle(id); if (rt != null) return rt;
-  const it = itemOf(id); if (it) return String(it.theName || it.text || stItemName(id)).slice(0, 300);
+  const it = itemOf(id); if (!it && KNOWN_NAMES.has(id)) return KNOWN_NAMES.get(id); if (it) return String(it.theName || it.text || stItemName(id)).slice(0, 300);
   const ps = pairSides(id); if (ps) return `${itemTitle(ps[0])} × ${itemTitle(ps[1])}`;
   return stmts ? stItemName(id) : id;
 }
@@ -2933,6 +2937,7 @@ const sheetType = S => compType(S && S.terms && S.terms.component);    // a Shee
 function itemComps(id) { return stmtValues(id, TID.component).map(compName).filter(x => x && x !== "item"); }   // what the store says it is
 function wireType(e) {          // what one unit on this wire is
   const src = nodeById(e.from);
+  if (src && libk(src.kind) && libk(src.kind).type) return libk(src.kind).type(e, src);
   if (src && src.kind === "attr") { const w = attrItemWire(src); if (w && w !== e) return wireType(w); }
   if (src && src.kind === "manual") { const w = itemWire(src); if (w && w !== e) return wireType(w); }     // sorting items: its ports carry those items
   if (src && src.kind === "match") { const m = matchSource(src); if (!m) { const w = matchWires(src); return w.cur ? wireType(thru(w.cur)) : T_ITEM; }
@@ -4236,7 +4241,7 @@ function fullscreenCard(el, n) {   // in render(): the ⛶ button, and the card 
 }
 function render() {
   setsStale();
-  const SCROLL_KEEP = ".node .bd, .node .lim-list, .node .mq, .node textarea, .node .pv-pages";
+  const SCROLL_KEEP = ".node .bd, .node .lim-list, .node .mq, .node textarea, .node .pv-pages, .node .ts-tab";
   if (!flow) return;
   remerge();
   const af = document.activeElement, keepNode = af && af.closest && af.closest(".node.sheet");
@@ -4532,6 +4537,93 @@ function showRuns(on) {
   $("runPanel").hidden = !on; $("runsBtn").setAttribute("aria-expanded", String(on));
   if (on) { $("hudMenu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); runPanel(); }
 }
+
+// ================================ Trunky set node ================================
+// Any Trunky set in this FlowM's readable storage directories (aReadableStorageDirectory of its FlowMInstance; see
+// flowm/trunky_sets.py), read only, as a sheet: one row per current statement, each id written as Trunky's shorthand
+// {abcd:theName}. Its ports: Statements (Set[TrunkyStatement]); Attribute, Entity and Value (the same statements, each
+// carrying that part: Set[TrunkyStatement] + (TrunkyStatement → V)); All items (every item they mention, Set[Item]).
+KINDS.tset = "Trunky set"; GATE_CODE.tset = "TS";
+GATE_NOTE.tset = "Reads one Trunky set, read only: every current statement as a row (statement, attribute, entity, value), each item as {abcd:its name}. Statements, Attribute, Entity and Value send its statements on (the last three each carrying that part, for a Filter or Recode); All items sends every item they mention. Which folders it can read is said in Trunky: aReadableStorageDirectory of this FlowM.";
+const T_STMT = tC("TrunkyStatement");
+const TS_PORTS = [["statements", "Statements"], ["attribute", "Attribute"], ["entity", "Entity"], ["value", "Value"], ["items", "All items"]];
+let tsList = null, tsListAsked = false; const tsData = {}, tsAsked = {}, tsQ = {}, tsShown = {};
+const tsKey = n => n.tdir && n.tfile ? n.tdir + "␟" + n.tfile : null;
+function tsShort(id, names) {        // Trunky's shorthand: {acf5:theName}, or {bae3} for an item without a name
+  const nm = names[id]; return `{${id.slice(0, 4)}${nm ? ":" + nm : ""}}`;
+}
+function tsLoad(n) {
+  if (!tsListAsked) { tsListAsked = true; fetch("/api/trunky/sets").then(r => r.json()).then(d => { tsList = d.sets || []; }, () => { tsList = []; }).then(() => { if (!busy) render(); }); }
+  const k = tsKey(n); if (!k || tsData[k] || tsAsked[k]) return;
+  tsAsked[k] = true;
+  fetch(`/api/trunky/set?dir=${encodeURIComponent(n.tdir)}&file=${encodeURIComponent(n.tfile)}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
+    const by = new Map(), items = new Set(), U = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    for (const r of d.rows) { by.set(r[0], r); items.add(r[1]); items.add(r[2]); if (r[4] === "uuid" && U.test(r[3])) items.add(r[3]); }
+    const v = r => r[4] === "uuid" ? tsShort(r[3], d.names) : String(r[3]);
+    for (const r of d.rows) KNOWN_NAMES.set(r[0], `${tsShort(r[1], d.names)} of ${tsShort(r[2], d.names)} is ${v(r)}`.slice(0, 300));
+    for (const i of items) if (d.names[i] && !KNOWN_NAMES.has(i)) KNOWN_NAMES.set(i, d.names[i]);
+    tsData[k] = { rows: d.rows, names: d.names, by, handles: d.rows.map(r => r[0]), items: [...items] };
+  }, () => { tsData[k] = { failed: true }; }).then(() => { setsStale(); if (!busy) render(); });
+}
+const tsOf = n => (n && tsData[tsKey(n)]) || null;
+function tsPart(r, port, names) {    // one statement's part on a port: [text, item id or null]
+  const i = { attribute: 1, entity: 2, value: 3 }[port];
+  return i === 3 && r[4] !== "uuid" ? [String(r[3]), null] : [tsShort(r[i], names), r[i]];
+}
+function tsetBody(n) {
+  tsLoad(n);
+  const D = tsOf(n), ro = canWrite ? "" : " disabled", k = tsKey(n);
+  const dirs = [...new Set((tsList || []).map(x => x.dir))];
+  let h = `<div class="ts"><div class="ts-bar"><select data-tsset${ro} aria-label="Trunky set"><option value="">${tsList ? "Pick a set…" : "Loading the sets…"}</option>${dirs.map(d => `<optgroup label="${esc(d)}">${(tsList || []).filter(x => x.dir === d).map(x =>
+      `<option value="${esc(x.dir + "␟" + x.file)}"${x.dir + "␟" + x.file === k ? " selected" : ""}>${esc(x.name)} (${x.rows})</option>`).join("")}</optgroup>`).join("")}</select></div>`;
+  if (!k) return h + `<p class="muted">Pick a set. The folders listed are this FlowM's readable storage directories.</p></div>`;
+  if (!D) return h + `<p class="muted">Reading the set…</p></div>`;
+  if (D.failed) return h + `<p class="warn">Couldn't read this set (is its folder still a readable storage directory?).</p></div>`;
+  const q = (tsQ[n.id] || "").trim().toLowerCase(), cell = r => [tsShort(r[0], {}), tsPart(r, "attribute", D.names)[0], tsPart(r, "entity", D.names)[0], tsPart(r, "value", D.names)[0]];
+  const rows = q ? D.rows.filter(r => r.some(x => String(x).toLowerCase().includes(q)) || cell(r).some(x => x.toLowerCase().includes(q))) : D.rows;
+  const lim = tsShown[n.id] || 200;
+  h += `<div class="ts-bar"><input data-tsq placeholder="Filter: an id, a name or a value" value="${esc(tsQ[n.id] || "")}" aria-label="Filter the statements"><span class="muted">${rows.length === D.rows.length ? "" : rows.length + " of "}${D.rows.length} statements · ${D.items.length} items</span></div>
+    <div class="ts-tab"><table><thead><tr><th>statement</th><th>attribute</th><th>entity</th><th>value</th></tr></thead><tbody>${rows.slice(0, lim).map(r => { const c = cell(r);
+      return `<tr><td class="ts-h" title="${esc(r[0])}">${esc(c[0])}</td><td title="${esc(r[1])}">${esc(c[1])}</td><td title="${esc(r[2])}">${esc(c[2])}</td><td${r[4] === "uuid" ? ` title="${esc(r[3])}"` : ""} class="${r[4] === "uuid" ? "" : "ts-lit"}">${esc(c[3].length > 400 ? c[3].slice(0, 400) + "…" : c[3])}</td></tr>`; }).join("")}</tbody></table>
+    ${rows.length > lim ? `<button class="mini ts-more" data-tsmore>Show ${Math.min(500, rows.length - lim)} more (${rows.length - lim} not shown)</button>` : ""}</div></div>`;
+  return h;
+}
+function tsetBind(el, n) {
+  el.querySelectorAll("[data-tsset], [data-tsq], [data-tsmore], .ts-tab").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  const sel = el.querySelector("[data-tsset]");
+  if (sel) sel.addEventListener("change", () => { const [d, f] = sel.value ? sel.value.split("␟") : ["", ""];
+    change(() => { if (d) { n.tdir = d; n.tfile = f; const x = (tsList || []).find(y => y.dir === d && y.file === f); if (x && !n.title) n.title = x.name; } else { delete n.tdir; delete n.tfile; } n.editedAt = now(); }); });
+  const q = el.querySelector("[data-tsq]");
+  if (q) { let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { tsQ[n.id] = q.value; tsShown[n.id] = 200; render();
+    const x = document.querySelector(`.node[data-id="${n.id}"] [data-tsq]`); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 250); }); }
+  const more = el.querySelector("[data-tsmore]"); if (more) more.onclick = () => { tsShown[n.id] = (tsShown[n.id] || 200) + 500; render(); };
+}
+Object.assign(LIBK, { tset: { gate: true, noInput: true, set: "none", full: true, skipFind: true, cls: "tset",
+  ports: () => TS_PORTS.map(([key, label]) => ({ key, label, cls: "" })), card: tsetBody, bind: tsetBind, add: n => Object.assign(n, { title: "" }),
+  own: (e, n) => { const D = tsOf(n); return !D || D.failed ? [] : e.port === "items" ? D.items : D.handles; },
+  type: e => e.port === "items" ? T_ITEM : T_STMT,
+  value: (e, src, id, W) => {
+    if (!W.ids.has(id)) return { ok: false, head: "not reached", lines: [] };
+    const D = tsOf(src); if (!D || D.failed) return { ok: false, head: "loading…", lines: [] };
+    if (e.port === "items") return { ok: true, head: D.names[id] || tsShort(id, {}), lines: [] };
+    const r = D.by.get(id); if (!r) return { ok: false, head: "none", lines: [] };
+    if (e.port === "statements") return { ok: true, head: KNOWN_NAMES.get(id) || id, lines: [] };
+    return { ok: true, head: tsPart(r, e.port, D.names)[0], lines: [] };
+  } } });
+MENU_LIBS.push({ name: "Trunky", items: [["tset", "Trunky set", "join", "One Trunky set, read only: its statements as rows, sent on as statements, their attributes, entities or values, or every item they mention"]] });
+document.head.insertAdjacentHTML("beforeend", `<style id="tset-css">
+.node.join.tset { width: 760px; height: auto; }
+.node.join.tset .ts { display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 10px; font-size: 12px; min-height: 0; }
+#fsbox .node.join.tset .ts { flex: 1; }
+.node.join.tset .ts-bar { display: flex; gap: 8px; align-items: center; } .node.join.tset .ts-bar select, .node.join.tset .ts-bar input { flex: 1; min-width: 0; font: 13px var(--sans); }
+.node.join.tset .ts-tab { max-height: 520px; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; user-select: text; -webkit-user-select: text; }
+#fsbox .node.join.tset .ts-tab { max-height: none; flex: 1; min-height: 0; }
+.node.join.tset table { border-collapse: collapse; width: 100%; font: 11.5px var(--mono); }
+.node.join.tset th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.node.join.tset td { padding: 2px 6px; border-bottom: 1px solid var(--line); vertical-align: top; max-width: 320px; overflow-wrap: anywhere; }
+.node.join.tset td.ts-h { color: var(--muted); white-space: nowrap; } .node.join.tset td.ts-lit { font-family: var(--sans); }
+.node.join.tset .ts-more { margin: 6px 0; }
+</style>`);
 
 // ================================ Papers library ================================
 // Everything here knows about research papers; the core above and below doesn't. The papers are the project's

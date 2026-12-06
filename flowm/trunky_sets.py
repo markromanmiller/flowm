@@ -1,0 +1,97 @@
+"""Trunky sets from any readable storage directory, for the Trunky set node (read only).
+
+Which directories may be read is itself said in Trunky: `aReadableStorageDirectory of <this FlowM> is "<path>"`, where
+this FlowM is the FlowMInstance item recorded in its own sets folder (config.SETS, the one place it must know without
+asking). With no instance recorded yet, only its own folder is readable; `python3 -m flowm.trunky_sets --init [dir...]`
+records one (myFlowMInstance) with its own folder and any others given. Nothing here writes to a set it reads.
+
+    GET /api/trunky/sets               [{dir, file, name, rows}] for every set file in every readable directory
+    GET /api/trunky/set?dir=&file=     {rows: [[handle, attribute, entity, value, value_type]], names: {id: theName}}:
+                                       the set's current statements (replacements, errata and removals anywhere in its
+                                       directory applied) and the names of every item they mention, from every readable
+                                       directory
+"""
+import csv, os, sys, uuid
+from pathlib import Path
+
+from . import config, store
+
+FLOWM_INSTANCE = "5eb18923-c99b-4dbd-8b95-749e3950d211"   # FlowMInstance (component)
+READABLE_DIR = "dec65da4-81f6-439e-b117-bf4de58f0779"     # aReadableStorageDirectory
+SET = "flowm-instance.csv"
+
+_dirs = {}                       # path -> {"key", "rows", "names"}
+
+
+def readable_dirs():
+    """This FlowM's readable directories (absolute, each once): its own sets folder first, then those recorded."""
+    rows = store.current()
+    me = {r["entity"] for r in rows if r["attribute"] == store.COMPONENT and r["value"] == FLOWM_INSTANCE}
+    out = [config.SETS.resolve()]
+    for r in rows:
+        if r["attribute"] == READABLE_DIR and r["entity"] in me:
+            p = Path(os.path.expanduser(r["value"])).resolve()
+            if p.is_dir() and p not in out:
+                out.append(p)
+    return out
+
+
+def _read(d):
+    """The current view of one directory's sets, cached until a file in it changes."""
+    fs = sorted(d.glob("*.csv"))
+    key = tuple((f.name, f.stat().st_mtime_ns) for f in fs)
+    c = _dirs.get(str(d))
+    if not c or c["key"] != key:
+        rows = store.read_current(fs)
+        names = {r["entity"]: r["value"] for r in rows if r["attribute"] == store.NAME}
+        c = _dirs[str(d)] = {"key": key, "rows": rows, "names": names}
+    return c
+
+
+def sets():
+    out = []
+    for d in readable_dirs():
+        c = _read(d)
+        count = {}
+        for r in c["rows"]:
+            count[r["set"]] = count.get(r["set"], 0) + 1
+        for f in sorted(d.glob("*.csv")):
+            out.append({"dir": str(d) + "/", "file": f.name, "name": c["names"].get(f.stem) or f.stem, "rows": count.get(f.name, 0)})
+    return out
+
+
+def read_set(dir_, file):
+    """The set's statements and the names of what they mention, or None if it isn't a readable set."""
+    d = next((x for x in readable_dirs() if str(x) + "/" == dir_ or str(x) == dir_), None)
+    if not d or "/" in file or not (d / file).is_file():
+        return None
+    rows = [[r["handle"], r["attribute"], r["entity"], r["value"], r["value_type"]] for r in _read(d)["rows"] if r["set"] == file]
+    names = {}
+    for x in readable_dirs()[::-1]:              # this set's own directory wins, then FlowM's own folder
+        names.update(_read(x)["names"])
+    names.update(_read(d)["names"])
+    want = {r[1] for r in rows} | {r[2] for r in rows} | {r[3] for r in rows if r[4] == "uuid"}
+    return {"rows": rows, "names": {i: names[i] for i in want if i in names}}
+
+
+def init(extra):
+    """Record this FlowM as a FlowMInstance with its own sets folder (and any others) readable, unless one is recorded."""
+    rows = store.current()
+    me = [r["entity"] for r in rows if r["attribute"] == store.COMPONENT and r["value"] == FLOWM_INSTANCE]
+    have = {r["value"] for r in rows if r["attribute"] == READABLE_DIR and r["entity"] in me}
+    i = me[0] if me else str(uuid.uuid4())
+    st = [] if me else [(store.COMPONENT, i, FLOWM_INSTANCE, "uuid"), (store.NAME, i, "myFlowMInstance", "str")]
+    for p in [str(config.SETS.resolve()) + "/"] + [str(Path(os.path.expanduser(x)).resolve()) + "/" for x in extra]:
+        if p not in have:
+            st.append((READABLE_DIR, i, p, "str"))
+    if st:
+        store.write(SET, st, "This FlowM and the storage directories it may read (flowm/trunky_sets.py --init).")
+    return i, st
+
+
+if __name__ == "__main__":
+    if "--init" in sys.argv:
+        i, st = init([a for a in sys.argv[1:] if a != "--init"])
+        print(f"myFlowMInstance {i}: wrote {len(st)} statements" if st else f"already recorded ({i})")
+    for d in readable_dirs():
+        print(d)

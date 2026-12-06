@@ -52,3 +52,236 @@ d4322590-3a95-4cef-aa91-4a4e317e9de5,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,6477ad
 69967bbb-2493-46ae-bc05-a3e4fd7a7a87,d9496c5d-6e55-43ca-84bf-72d565c33419,d4322590-3a95-4cef-aa91-4a4e317e9de5,239282ea-b851-4899-ad34-48c72e5925bb,uuid
 f586d747-a9f0-4b79-ae6c-2a056fc59bba,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,0edf762a-9a26-4849-8002-bc071fb74d9c,theVenue,str
 a811b6a4-3bf2-496e-ba1f-8cd2ba773a4e,d9496c5d-6e55-43ca-84bf-72d565c33419,f586d747-a9f0-4b79-ae6c-2a056fc59bba,239282ea-b851-4899-ad34-48c72e5925bb,uuid
+1c1ea2a4-882c-4ea3-9137-b2b970c7d031,90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a,a1501cac-51ee-4868-b870-abd84d21a830,622966de-0519-4a9b-a2d5-95a99850ba42,uuid
+16f55372-d2eb-4bac-be03-95cbe8a76122,29a25e0e-3f32-4787-965e-3ecc917d6fef,a1501cac-51ee-4868-b870-abd84d21a830,FlowM's vocabulary for the generic refactor (flowm/vocab.py).,str
+0e029434-9a57-4c61-98bc-81213f361b99,a1e6a161-773d-4011-aaa6-13869931f59f,a1501cac-51ee-4868-b870-abd84d21a830,2026-12-05T23:59:59+00:00,str
+20b46729-f376-4d16-a0ee-6fca30226704,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,5eb18923-c99b-4dbd-8b95-749e3950d211,FlowMInstance,str
+55274ecb-8b5b-435d-8567-f6d00845c7f3,d9496c5d-6e55-43ca-84bf-72d565c33419,20b46729-f376-4d16-a0ee-6fca30226704,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+974c20e0-4436-4aa1-82d2-0714748ce851,9ca34038-1a65-4ede-88c5-1492ab4bc249,5eb18923-c99b-4dbd-8b95-749e3950d211,"Tags an entity as one running FlowM: a server with its own data folder. What it may do is said about it, e.g. aReadableStorageDirectory. A FlowM finds itself as the FlowMInstance recorded in its own sets folder.",str
+38001fdc-2424-42a5-874f-d2baf4b521ea,d9496c5d-6e55-43ca-84bf-72d565c33419,974c20e0-4436-4aa1-82d2-0714748ce851,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+a788207c-755f-4d29-a777-621270bd9b01,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,dec65da4-81f6-439e-b117-bf4de58f0779,aReadableStorageDirectory,str
+f13e80b4-6b17-4d3e-860a-1860537157d3,d9496c5d-6e55-43ca-84bf-72d565c33419,a788207c-755f-4d29-a777-621270bd9b01,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+c7e23cb6-cf7e-45cf-a119-97121b1947d4,9ca34038-1a65-4ede-88c5-1492ab4bc249,dec65da4-81f6-439e-b117-bf4de58f0779,"A folder of Trunky set files (CSV) that this FlowMInstance may read, as an absolute path ending in /. Reading only: it never writes there unless told so elsewhere.",str
+02cb7490-65ba-493e-ad95-e7a77b9b5d87,d9496c5d-6e55-43ca-84bf-72d565c33419,c7e23cb6-cf7e-45cf-a119-97121b1947d4,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+ab26d524-32df-4949-a7c5-e5bd73932b45,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,44eb0fee-07d0-409e-8092-5398aa3df009,FlowMSheetComponent,str
+61c54736-b655-4ff9-8265-5656bbdb7339,d9496c5d-6e55-43ca-84bf-72d565c33419,ab26d524-32df-4949-a7c5-e5bd73932b45,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+385eb7b9-c686-4875-82cd-bfad8f089c47,9ca34038-1a65-4ede-88c5-1492ab4bc249,44eb0fee-07d0-409e-8092-5398aa3df009,"Tags a component made by a FlowM Sheet node for its own rows: a Sheet that has rows of its own gets one such component (unnamed until named), linked to the Sheet's FlowMNode, and every row carries it (aComponent). Its columns are attributes and its cells are values.",str
+6e6c8a69-7e0d-44b0-9098-cbe527633ed8,d9496c5d-6e55-43ca-84bf-72d565c33419,385eb7b9-c686-4875-82cd-bfad8f089c47,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+0d8025ff-87a1-430d-b2aa-06c744088e0e,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,99f69263-c810-4624-bdf9-e9370c5c899d,JevChoiceCall,str
+1fa40cea-46ed-4897-a273-bef8d56f2794,d9496c5d-6e55-43ca-84bf-72d565c33419,0d8025ff-87a1-430d-b2aa-06c744088e0e,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+2a9cf330-b05f-4930-922a-e21f343f0dbe,9ca34038-1a65-4ede-88c5-1492ab4bc249,99f69263-c810-4624-bdf9-e9370c5c899d,"Tags an entity as one Jev 'choice' question: the exact question sent to a Jev model, carrying everything needed to re-ask it. Used as an attribute: `<call> of <item> is <choice>` records the option Jev rated most likely. Each of its options (aChoice, a JevChoiceCallChoice) is the attribute of that option's probability: `<choice> of <item> is <probability>` (0-1). Rewording the question or renaming an option makes a new call.",str
+4d031545-222a-41ae-bd06-55fc52f17acf,d9496c5d-6e55-43ca-84bf-72d565c33419,2a9cf330-b05f-4930-922a-e21f343f0dbe,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+b2e19a32-d5ae-48b8-b853-50b5d5897556,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,c409c712-9830-4bd7-9148-ca682fb75847,JevChoiceCallChoice,str
+f16390b3-eb65-4f12-bf0f-b2a0ed751aed,d9496c5d-6e55-43ca-84bf-72d565c33419,b2e19a32-d5ae-48b8-b853-50b5d5897556,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+17d54769-353d-4a71-85bb-4a2452c69605,9ca34038-1a65-4ede-88c5-1492ab4bc249,c409c712-9830-4bd7-9148-ca682fb75847,"One option of a JevChoiceCall. Its theName is the option name sent to Jev, verbatim; theOptionCriterion, if any, is the criterion sent with it. Used as an attribute: `<choice> of <item> is <probability>` (0-1).",str
+eb6ff438-a2f9-4899-8ea6-173c0e21d4a2,d9496c5d-6e55-43ca-84bf-72d565c33419,17d54769-353d-4a71-85bb-4a2452c69605,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+1ccb53af-f56f-424f-b223-891e0cd77d00,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,9c2d418e-18f9-48f5-af28-8eca16defc34,aChoice,str
+d98dd80e-82a2-462b-9f7c-147594b38103,d9496c5d-6e55-43ca-84bf-72d565c33419,1ccb53af-f56f-424f-b223-891e0cd77d00,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+fb705032-8e01-4436-b8db-9355b9fb6af1,9ca34038-1a65-4ede-88c5-1492ab4bc249,9c2d418e-18f9-48f5-af28-8eca16defc34,Placed on a JevChoiceCall: one of its options (a JevChoiceCallChoice). One statement per option.,str
+978728ae-1881-4920-8b0e-bb4acd6798f8,d9496c5d-6e55-43ca-84bf-72d565c33419,fb705032-8e01-4436-b8db-9355b9fb6af1,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+a64f46d1-ed61-40eb-9450-f7e56a51f38d,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,650c40e1-7840-4a27-a33c-144ea1a51325,aDefinedTerm,str
+9616d75d-f219-4bb9-8150-249b1e92b8e6,d9496c5d-6e55-43ca-84bf-72d565c33419,a64f46d1-ed61-40eb-9450-f7e56a51f38d,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+7b7ff30c-6420-4a31-83ec-cce9a16fe548,9ca34038-1a65-4ede-88c5-1492ab4bc249,650c40e1-7840-4a27-a33c-144ea1a51325,"Placed on a FlowMNode: an attribute or component the node defines and writes under -- a Manual or Match node's answer attribute, a Sheet's column attributes and its rows' component. One statement per term.",str
+dd32c4bd-72f1-4bea-96cf-dedb2ef53681,d9496c5d-6e55-43ca-84bf-72d565c33419,7b7ff30c-6420-4a31-83ec-cce9a16fe548,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+13bec7aa-65cc-42ee-b5b5-c5957f50f1d2,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,d528eaa5-6d23-4d80-844c-b83b18872288,theInputDigest,str
+3e5528d9-dc5d-41e5-840f-35951fb794ad,d9496c5d-6e55-43ca-84bf-72d565c33419,13bec7aa-65cc-42ee-b5b5-c5957f50f1d2,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+6aa2b0ee-bda8-4730-a28a-787df4987dd5,9ca34038-1a65-4ede-88c5-1492ab4bc249,d528eaa5-6d23-4d80-844c-b83b18872288,"Placed on the statement of a call's answer (`<call> of <item> is <answer>`): the SHA-1 of the exact text the call read for that item, as 12 hex digits. The answer is current while the call is the one its node makes and the text it would read now has the same digest; an answer without one was given before digests were kept.",str
+e794529b-9dd7-4aac-9ce0-e090b35bef98,d9496c5d-6e55-43ca-84bf-72d565c33419,6aa2b0ee-bda8-4730-a28a-787df4987dd5,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+14fc92db-c86b-4780-bfce-cadc67757305,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,98280d16-f047-438a-8f45-c073777f9f8c,Added,str
+400bfc14-a1fc-4180-98ea-4375e98e57fb,d9496c5d-6e55-43ca-84bf-72d565c33419,14fc92db-c86b-4780-bfce-cadc67757305,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+dae911ac-8975-433d-b26b-63d86bd6f5fe,9ca34038-1a65-4ede-88c5-1492ab4bc249,98280d16-f047-438a-8f45-c073777f9f8c,"Used with a FlowM Link node's attribute: `{attr} of Added is {item}` says the item is new, it came from nothing among the old items it was matched against.",str
+a3e91dd7-4b3b-4c8d-9bfd-6f3310dd216e,d9496c5d-6e55-43ca-84bf-72d565c33419,dae911ac-8975-433d-b26b-63d86bd6f5fe,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+0b9789a6-f6fb-412d-83d8-71a9de1cc24a,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,ab14daa5-b5f8-43a6-9d59-f47d5546f430,Deleted,str
+0b352642-fed1-41ce-9184-03e13a7108c5,d9496c5d-6e55-43ca-84bf-72d565c33419,0b9789a6-f6fb-412d-83d8-71a9de1cc24a,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+00b0b1a6-93c6-4104-b05e-2d955eece10c,9ca34038-1a65-4ede-88c5-1492ab4bc249,ab14daa5-b5f8-43a6-9d59-f47d5546f430,Used with a FlowM Link node's attribute: `{attr} of {item} is Deleted` says the old item became nothing among the new items it was matched against.,str
+9a4dd96f-a0b5-4b72-9724-5cbc0cd638f2,d9496c5d-6e55-43ca-84bf-72d565c33419,00b0b1a6-93c6-4104-b05e-2d955eece10c,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+8c2082a8-4f02-47d4-b1de-44a8b5a75182,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,FlowM's code,str
+dfb2b4a8-5fef-4bba-97fc-bc6f73adfb51,d9496c5d-6e55-43ca-84bf-72d565c33419,8c2082a8-4f02-47d4-b1de-44a8b5a75182,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+93ae0453-77c7-497f-9c0d-3cecf0b0b298,9ca34038-1a65-4ede-88c5-1492ab4bc249,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,"FlowM's source code (flowm/*.py, web/flow.html, tools/). Every UUID it hardcodes is listed as aReferencedUUID of this item, so a data steward can find where an item is used.",str
+56d75711-bcb5-46f4-931a-be63632d0c1f,d9496c5d-6e55-43ca-84bf-72d565c33419,93ae0453-77c7-497f-9c0d-3cecf0b0b298,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+f06fd089-1273-4f81-819e-c48a026d88aa,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,07113780-565e-452c-880f-e3bbc90b2453,OrderedList,str
+4ddf41ef-11f5-46f1-b897-3407e73dae1b,d9496c5d-6e55-43ca-84bf-72d565c33419,f06fd089-1273-4f81-819e-c48a026d88aa,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+6af34fe9-99c8-4a54-864e-61031eb7ff2b,9ca34038-1a65-4ede-88c5-1492ab4bc249,07113780-565e-452c-880f-e3bbc90b2453,"Tags an entity as the head of an ordered sequence, built like a functional-language linked list. theFirst and theLast point at its end OrderedListItem wrappers; the order is read by starting at theFirst and following theNext until reaching theLast. Each wrapper's theMember is the actual listed item, so the listed items themselves carry nothing and can appear in any number of lists.",str
+12403451-15c1-4183-8f31-7e410f292778,d9496c5d-6e55-43ca-84bf-72d565c33419,6af34fe9-99c8-4a54-864e-61031eb7ff2b,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+5ee79f06-d6bc-442c-aae3-dc63c12220f4,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,33a57005-dc0b-463e-b4e6-251938b846c7,OrderedListItem,str
+5ee4116a-50f4-4e89-b892-65afe925434d,d9496c5d-6e55-43ca-84bf-72d565c33419,5ee79f06-d6bc-442c-aae3-dc63c12220f4,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+0ff873ac-a0cc-4452-b52d-5ca90f8659fb,9ca34038-1a65-4ede-88c5-1492ab4bc249,33a57005-dc0b-463e-b4e6-251938b846c7,Tags an entity as one position (a wrapper cell) in exactly one OrderedList. It points at the listed item via theMember and at the following position via theNext.,str
+868dd7c2-0d58-4546-a2d1-968e70680922,d9496c5d-6e55-43ca-84bf-72d565c33419,0ff873ac-a0cc-4452-b52d-5ca90f8659fb,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+11343594-a4e4-4551-969b-154f694b7bee,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,5b5201fb-6b2e-4486-b73c-194022bae390,theMember,str
+cea62e58-2796-4a5a-8d46-5ce325e3675f,d9496c5d-6e55-43ca-84bf-72d565c33419,11343594-a4e4-4551-969b-154f694b7bee,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+49a6d849-19b0-4124-8c1a-f7eedc3e9915,9ca34038-1a65-4ede-88c5-1492ab4bc249,5b5201fb-6b2e-4486-b73c-194022bae390,The item (an entity or a statement handle) that an OrderedListItem wrapper holds in its position.,str
+2fd0a6da-40b5-4b67-aab5-190d36c28568,d9496c5d-6e55-43ca-84bf-72d565c33419,49a6d849-19b0-4124-8c1a-f7eedc3e9915,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+6ea46e1c-4b87-472b-999d-71e7881d458a,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,bf93f20a-bbb3-4655-b832-ad8d2b07e897,theFirst,str
+dd3a9e97-6a2a-4990-b8ea-f7ffdc4b4576,d9496c5d-6e55-43ca-84bf-72d565c33419,6ea46e1c-4b87-472b-999d-71e7881d458a,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+4aabfffd-e935-4aac-88be-b56f5f043333,9ca34038-1a65-4ede-88c5-1492ab4bc249,bf93f20a-bbb3-4655-b832-ad8d2b07e897,The first OrderedListItem wrapper of an OrderedList.,str
+bb45402d-6cea-482b-b0e8-c304caaf901a,d9496c5d-6e55-43ca-84bf-72d565c33419,4aabfffd-e935-4aac-88be-b56f5f043333,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+ecdd1406-7ec1-41b7-9f05-e3dd4bbcf998,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,e58bb5bc-fa24-4cd8-99db-a43fc12f600a,theLast,str
+bd2e2719-31d6-4694-a120-451bda44be6f,d9496c5d-6e55-43ca-84bf-72d565c33419,ecdd1406-7ec1-41b7-9f05-e3dd4bbcf998,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+2616ce10-6bbc-4ee4-ae05-66c300db43b7,9ca34038-1a65-4ede-88c5-1492ab4bc249,e58bb5bc-fa24-4cd8-99db-a43fc12f600a,"The last OrderedListItem wrapper of an OrderedList. Lets a reader confirm that following theNext reached the true end, rather than a gap.",str
+ba598284-43bc-4ab9-a240-17aa51f358fa,d9496c5d-6e55-43ca-84bf-72d565c33419,2616ce10-6bbc-4ee4-ae05-66c300db43b7,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+bbf231c3-b261-4209-9a98-25d1337f8b5c,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,78587753-20ed-4d00-8ca4-a94f65b551a0,theNext,str
+f6f317a9-ff13-468d-afd8-77651fd0dc24,d9496c5d-6e55-43ca-84bf-72d565c33419,bbf231c3-b261-4209-9a98-25d1337f8b5c,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+4c76c284-b5b1-4f05-9099-26d6dd63d333,9ca34038-1a65-4ede-88c5-1492ab4bc249,78587753-20ed-4d00-8ca4-a94f65b551a0,The OrderedListItem wrapper that comes immediately after this one in the same OrderedList. The last wrapper has none.,str
+8547951b-bc8c-4848-8495-8a0991676a86,d9496c5d-6e55-43ca-84bf-72d565c33419,4c76c284-b5b1-4f05-9099-26d6dd63d333,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+fe96fcc8-fc86-4268-9d7a-78434484a2a4,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,52f1a174-a1da-4594-9e7e-9e72fca7ba08,EnumeratedOptions,str
+3ec0b8cd-87af-41f0-9235-e23c02aa62f9,d9496c5d-6e55-43ca-84bf-72d565c33419,fe96fcc8-fc86-4268-9d7a-78434484a2a4,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+e2b3c060-0cbc-43fe-83c3-66d0ffe25a71,9ca34038-1a65-4ede-88c5-1492ab4bc249,52f1a174-a1da-4594-9e7e-9e72fca7ba08,"Tags an attribute as having a fixed, closed set of allowed values, enumerated via anEnumeratedOption -- as opposed to free text. A value not among the listed options should be treated as invalid/unexpected.",str
+e281758a-c922-4c3f-9029-75d6a075eecd,d9496c5d-6e55-43ca-84bf-72d565c33419,e2b3c060-0cbc-43fe-83c3-66d0ffe25a71,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+7ebefdc2-44b8-4780-a9b5-f31f8253c572,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,eb7d9144-af89-4b89-9958-8bbcc533a6d3,anEnumeratedOption,str
+5f6015c9-a48e-4385-93ae-38489a383507,d9496c5d-6e55-43ca-84bf-72d565c33419,7ebefdc2-44b8-4780-a9b5-f31f8253c572,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+cb68ce86-c220-4d9e-be64-562c54233a94,9ca34038-1a65-4ede-88c5-1492ab4bc249,eb7d9144-af89-4b89-9958-8bbcc533a6d3,"One allowed value for an attribute tagged aComponent=EnumeratedOptions: a string, or an item (an option with a name and, optionally, theOptionCriterion of its own). Multi-valued -- one row per option. (Widened by FlowM from Trunky's, which names strings only.)",str
+210f7a93-f650-4e03-a315-c418309bc965,d9496c5d-6e55-43ca-84bf-72d565c33419,cb68ce86-c220-4d9e-be64-562c54233a94,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+2eff3ff8-3f4e-47f3-b1e7-185435a5f7ed,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,8a707bcb-7ff7-488f-b7e3-b1679f823c95,aDesirableSlot,str
+a285c7e4-d258-48d3-962c-27593a3bc3cb,d9496c5d-6e55-43ca-84bf-72d565c33419,2eff3ff8-3f4e-47f3-b1e7-185435a5f7ed,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+38d31fcc-c2eb-4661-996e-66410a4a6f7f,9ca34038-1a65-4ede-88c5-1492ab4bc249,8a707bcb-7ff7-488f-b7e3-b1679f823c95,"Declares that entities carrying a given component are expected to have at least one statement using the given attribute; absence is worth a warning, not an error, and signals data worth completing.",str
+d523d382-6de3-4b03-bf7f-fae3ba9db303,d9496c5d-6e55-43ca-84bf-72d565c33419,38d31fcc-c2eb-4661-996e-66410a4a6f7f,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+533cc298-1c53-4324-b527-fe234d9c5690,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,9084efd2-1fcf-492e-9ec1-63ef91691f47,aReferencedUUID,str
+b1a8f7f5-80b8-47d3-9993-b16478c808c5,d9496c5d-6e55-43ca-84bf-72d565c33419,533cc298-1c53-4324-b527-fe234d9c5690,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+d7dd3642-1ac4-449d-8ee4-b472c54f3569,9ca34038-1a65-4ede-88c5-1492ab4bc249,9084efd2-1fcf-492e-9ec1-63ef91691f47,"Declares that a document or piece of code hardcodes the given UUID because that's the shape best to operate on. Lets a data steward find every place an item is used -- useful for keeping items up to date, or seeing how an item is used in context.",str
+6bd0696a-f55a-427b-9195-f94ce221a67f,d9496c5d-6e55-43ca-84bf-72d565c33419,d7dd3642-1ac4-449d-8ee4-b472c54f3569,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+1b0541a3-7c01-429f-a2e8-3b80625e2a91,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,838f7a5b-b5c1-4bac-9cee-7d6700b2d757,theTrueCriterion,str
+4ea31738-561e-4203-95f7-25a25275ca80,d9496c5d-6e55-43ca-84bf-72d565c33419,1b0541a3-7c01-429f-a2e8-3b80625e2a91,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+a91f0e83-de05-43e7-aac9-ce1f78ec3004,9ca34038-1a65-4ede-88c5-1492ab4bc249,838f7a5b-b5c1-4bac-9cee-7d6700b2d757,"The text passed to Jev as the noul question's `criteria.true` field, verbatim: what counts as a yes.",str
+95c68de5-ac1d-4d44-a367-560440ac157b,d9496c5d-6e55-43ca-84bf-72d565c33419,a91f0e83-de05-43e7-aac9-ce1f78ec3004,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+e95fe63d-af57-440c-ab89-156726e3d6c7,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,ddbd60f4-d69e-4c9b-8bbb-d93ac984b1c7,theFalseCriterion,str
+d03e4d93-c992-49db-b844-81726032d948,d9496c5d-6e55-43ca-84bf-72d565c33419,e95fe63d-af57-440c-ab89-156726e3d6c7,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+f32e8a66-b4eb-4ea5-a8fb-16932a50e4bd,9ca34038-1a65-4ede-88c5-1492ab4bc249,ddbd60f4-d69e-4c9b-8bbb-d93ac984b1c7,"The text passed to Jev as the noul question's `criteria.false` field, verbatim: what counts as a no.",str
+ae3a29db-0c6f-4c18-a2ea-f83e4c08e2c9,d9496c5d-6e55-43ca-84bf-72d565c33419,f32e8a66-b4eb-4ea5-a8fb-16932a50e4bd,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+022c1b7b-f49e-412f-9f6b-bf514e54cedb,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,070e17fe-4ec7-4895-8e70-20dcfd644fe0,theFullTextLocation,str
+4894d67a-515c-4ba4-a99f-4c3c161e61a1,d9496c5d-6e55-43ca-84bf-72d565c33419,022c1b7b-f49e-412f-9f6b-bf514e54cedb,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+0ac9d2d8-3fb9-4cb4-8a16-c66c24cd151d,9ca34038-1a65-4ede-88c5-1492ab4bc249,070e17fe-4ec7-4895-8e70-20dcfd644fe0,"Where the plain text of this item's full text is kept, as a path under FlowM's data folder (e.g. fulltext/0123abcd.txt): the text GROBID extracted from its PDF. The text is too large to keep as a statement; this is the bridge to it. Written when a conversion succeeds; present means the full text is on file.",str
+4c7c3908-3c17-4e4e-bdf3-e5c97e3f7735,d9496c5d-6e55-43ca-84bf-72d565c33419,0ac9d2d8-3fb9-4cb4-8a16-c66c24cd151d,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+0a241c9a-fe2d-44c5-a2b6-ba4eaffeede7,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,958c4f11-e733-4e1a-b245-022895c98a20,theArXivID,str
+a2fe0487-f498-4578-8595-dce28b754298,d9496c5d-6e55-43ca-84bf-72d565c33419,0a241c9a-fe2d-44c5-a2b6-ba4eaffeede7,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+5d8cdfb6-47df-4854-894f-ebd178c06b7b,9ca34038-1a65-4ede-88c5-1492ab4bc249,958c4f11-e733-4e1a-b245-022895c98a20,"This work's arXiv identifier (e.g. 2301.01234), without a version and without ""arXiv:"", found from its DOI or its OpenAlex record.",str
+8561345e-9674-46a6-95b5-f2b6cb8e36d2,d9496c5d-6e55-43ca-84bf-72d565c33419,5d8cdfb6-47df-4854-894f-ebd178c06b7b,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+49b8c1ab-a0b7-4aff-af7a-50286bdbcaa7,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,fb99c9e3-4076-48d1-b549-dc636cffe7ad,theCitationCount,str
+e6ba178e-3946-4ff9-ade3-e4e2b592bad5,d9496c5d-6e55-43ca-84bf-72d565c33419,49b8c1ab-a0b7-4aff-af7a-50286bdbcaa7,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+bd6a56ab-a9f2-494f-8a70-b2065eb18aed,9ca34038-1a65-4ede-88c5-1492ab4bc249,fb99c9e3-4076-48d1-b549-dc636cffe7ad,"How many works cite this one, as OpenAlex counted them (cited_by_count) when it was fetched: the statement's recorded time. The count changes, so a newer fetch that differs replaces the older statement; the chain of replacements is the count's history.",str
+43e0aaef-9baf-4f9c-91ef-6ff2b870edaa,d9496c5d-6e55-43ca-84bf-72d565c33419,bd6a56ab-a9f2-494f-8a70-b2065eb18aed,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+34b21701-34c4-4b57-86c6-06fb1d0c422c,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,7dfb3205-b8f0-4d51-a228-587180615dc3,theArXivFirstVersionDate,str
+5db82e3b-ade8-4db1-a8f7-d2325e5ba6b6,d9496c5d-6e55-43ca-84bf-72d565c33419,34b21701-34c4-4b57-86c6-06fb1d0c422c,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+d48df3f7-241c-40b8-a3fc-bf3b7e9e0971,9ca34038-1a65-4ede-88c5-1492ab4bc249,7dfb3205-b8f0-4d51-a228-587180615dc3,"The day version 1 of this work appeared on arXiv (YYYY-MM-DD), from arXiv's own API.",str
+55ea30be-e505-4042-8ac7-9ee13e9534be,d9496c5d-6e55-43ca-84bf-72d565c33419,d48df3f7-241c-40b8-a3fc-bf3b7e9e0971,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+6fe4074d-a3c6-4bd6-809e-2083fc31bee0,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,e224355b-f867-4812-859b-bbbe8b911d9b,theAuthorOrder,str
+5867801e-63e9-4869-b427-e3b37ff9a132,d9496c5d-6e55-43ca-84bf-72d565c33419,6fe4074d-a3c6-4bd6-809e-2083fc31bee0,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+f4f3e863-52db-49ce-bebf-dcbd62e9fb34,9ca34038-1a65-4ede-88c5-1492ab4bc249,e224355b-f867-4812-859b-bbbe8b911d9b,"The OrderedList giving a research paper's byline order. Its wrappers' theMember values are the paper's own anAuthor statements, by handle.",str
+03559b3c-83c4-4ec5-b781-aabd1d914a7d,d9496c5d-6e55-43ca-84bf-72d565c33419,f4f3e863-52db-49ce-bebf-dcbd62e9fb34,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+e19c05a1-75e1-4b5e-bc2b-a6808ed769b6,24762266-9337-4930-b88c-55b6af4e7642,99f69263-c810-4624-bdf9-e9370c5c899d,8a9ec1f7-11cd-46cb-bb38-cdbec00b08e1,uuid
+c058d219-88d3-449c-9130-fc9cb5ca9c50,d9496c5d-6e55-43ca-84bf-72d565c33419,e19c05a1-75e1-4b5e-bc2b-a6808ed769b6,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+0f92f2d3-fb03-41a4-86c0-4cb26e338b38,24762266-9337-4930-b88c-55b6af4e7642,99f69263-c810-4624-bdf9-e9370c5c899d,bedaf236-bd15-4093-ad71-be3b9acae25f,uuid
+d5439a9d-bc0b-46d8-8400-572fb73fa13a,d9496c5d-6e55-43ca-84bf-72d565c33419,0f92f2d3-fb03-41a4-86c0-4cb26e338b38,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+a0c9f103-cd4b-4fb0-a99b-406e09f46ad6,24762266-9337-4930-b88c-55b6af4e7642,99f69263-c810-4624-bdf9-e9370c5c899d,e6e56b95-36fb-4e83-ad41-e2c4fe7d2d75,uuid
+842d9a93-da6a-42fe-a058-c8d75b0793d8,d9496c5d-6e55-43ca-84bf-72d565c33419,a0c9f103-cd4b-4fb0-a99b-406e09f46ad6,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+d98abdc7-5739-4121-9e2c-3f6ca4297242,24762266-9337-4930-b88c-55b6af4e7642,99f69263-c810-4624-bdf9-e9370c5c899d,9c2d418e-18f9-48f5-af28-8eca16defc34,uuid
+4045ede2-07e7-4888-a100-c814426a2200,d9496c5d-6e55-43ca-84bf-72d565c33419,d98abdc7-5739-4121-9e2c-3f6ca4297242,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+fb7d1242-2cfd-4043-a63d-73c89d1428f0,24762266-9337-4930-b88c-55b6af4e7642,c409c712-9830-4bd7-9148-ca682fb75847,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,uuid
+a5d023f1-45b7-4886-b4c5-f02195eec826,d9496c5d-6e55-43ca-84bf-72d565c33419,fb7d1242-2cfd-4043-a63d-73c89d1428f0,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+910ddeea-aa3b-43c7-be62-610e0c31fdd9,e8d0e88d-a8ea-4612-8e8c-a4be732d1a93,c409c712-9830-4bd7-9148-ca682fb75847,7d68e971-604f-4639-9bb1-9b2292e05867,uuid
+f8632c75-16b9-41e1-884f-0ebe35f2cef7,d9496c5d-6e55-43ca-84bf-72d565c33419,910ddeea-aa3b-43c7-be62-610e0c31fdd9,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+0f0b11c5-6f9e-4576-9efb-b8f1c1c4406b,24762266-9337-4930-b88c-55b6af4e7642,aa582fd9-9b2b-4e25-97a6-6e91a926e6fd,8a9ec1f7-11cd-46cb-bb38-cdbec00b08e1,uuid
+4222020f-2b5f-4294-9a1b-f574ceda22a2,d9496c5d-6e55-43ca-84bf-72d565c33419,0f0b11c5-6f9e-4576-9efb-b8f1c1c4406b,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+fac5d18a-10ce-46cb-b882-833916d35a73,24762266-9337-4930-b88c-55b6af4e7642,aa582fd9-9b2b-4e25-97a6-6e91a926e6fd,838f7a5b-b5c1-4bac-9cee-7d6700b2d757,uuid
+00431a92-6a11-481f-966b-1128caf2d5f9,d9496c5d-6e55-43ca-84bf-72d565c33419,fac5d18a-10ce-46cb-b882-833916d35a73,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+b46d706e-61e6-4394-b815-355f0ad65fba,24762266-9337-4930-b88c-55b6af4e7642,aa582fd9-9b2b-4e25-97a6-6e91a926e6fd,ddbd60f4-d69e-4c9b-8bbb-d93ac984b1c7,uuid
+b2331b3c-e7fb-4a55-adfe-8375fb28c6ae,d9496c5d-6e55-43ca-84bf-72d565c33419,b46d706e-61e6-4394-b815-355f0ad65fba,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+05e4260d-c9a5-4f42-ac2a-2242b8598b00,24762266-9337-4930-b88c-55b6af4e7642,aa582fd9-9b2b-4e25-97a6-6e91a926e6fd,bedaf236-bd15-4093-ad71-be3b9acae25f,uuid
+2151208d-87de-4648-822f-0f37cf01403f,d9496c5d-6e55-43ca-84bf-72d565c33419,05e4260d-c9a5-4f42-ac2a-2242b8598b00,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+99a777f7-920e-4ce7-88e4-2b2833ea8d48,24762266-9337-4930-b88c-55b6af4e7642,aa582fd9-9b2b-4e25-97a6-6e91a926e6fd,e6e56b95-36fb-4e83-ad41-e2c4fe7d2d75,uuid
+5ccebcbe-2f13-4e22-9b87-1309b3f0c0f7,d9496c5d-6e55-43ca-84bf-72d565c33419,99a777f7-920e-4ce7-88e4-2b2833ea8d48,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+bb91e47d-5546-40fd-97dd-e3e9bebe0d06,e8d0e88d-a8ea-4612-8e8c-a4be732d1a93,efe2d554-61f9-4931-9514-7a3bc2bc0d17,070e17fe-4ec7-4895-8e70-20dcfd644fe0,uuid
+227b2acc-52df-496a-bc50-830654d61a80,d9496c5d-6e55-43ca-84bf-72d565c33419,bb91e47d-5546-40fd-97dd-e3e9bebe0d06,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+14352174-5474-4c58-97e3-d07f0ffac5db,e8d0e88d-a8ea-4612-8e8c-a4be732d1a93,efe2d554-61f9-4931-9514-7a3bc2bc0d17,958c4f11-e733-4e1a-b245-022895c98a20,uuid
+f60b33b0-5616-4d57-9896-b73713e26a0a,d9496c5d-6e55-43ca-84bf-72d565c33419,14352174-5474-4c58-97e3-d07f0ffac5db,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+9badd347-ea04-427e-848a-add0c7ac5027,e8d0e88d-a8ea-4612-8e8c-a4be732d1a93,efe2d554-61f9-4931-9514-7a3bc2bc0d17,fb99c9e3-4076-48d1-b549-dc636cffe7ad,uuid
+7975e73b-394e-4acf-9ddb-30bedb1cf1ff,d9496c5d-6e55-43ca-84bf-72d565c33419,9badd347-ea04-427e-848a-add0c7ac5027,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+ce20dcbc-c072-4403-ab11-df48abc10039,e8d0e88d-a8ea-4612-8e8c-a4be732d1a93,efe2d554-61f9-4931-9514-7a3bc2bc0d17,7dfb3205-b8f0-4d51-a228-587180615dc3,uuid
+afbdc1cd-e3c4-4ffc-953f-51bd929af5b4,d9496c5d-6e55-43ca-84bf-72d565c33419,ce20dcbc-c072-4403-ab11-df48abc10039,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+414df03c-ac60-4925-80a6-20260b07430d,e8d0e88d-a8ea-4612-8e8c-a4be732d1a93,efe2d554-61f9-4931-9514-7a3bc2bc0d17,e224355b-f867-4812-859b-bbbe8b911d9b,uuid
+39104805-b246-4abc-b77d-66ef9f55e575,d9496c5d-6e55-43ca-84bf-72d565c33419,414df03c-ac60-4925-80a6-20260b07430d,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+69c246f4-9d5c-4d39-b73b-3c93ed06401a,90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a,99f69263-c810-4624-bdf9-e9370c5c899d,1a7ca18c-b2d0-44b7-ad2a-176ab4985e7b,uuid
+1f48e8c6-eeba-4c60-ad50-2fd721abd46f,d9496c5d-6e55-43ca-84bf-72d565c33419,69c246f4-9d5c-4d39-b73b-3c93ed06401a,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+af0bfccc-334d-4078-83f4-ca63e5295b71,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,07113780-565e-452c-880f-e3bbc90b2453,uuid
+cd3da515-a8ce-438a-952a-c82f0f0d58d4,d9496c5d-6e55-43ca-84bf-72d565c33419,af0bfccc-334d-4078-83f4-ca63e5295b71,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+ed6e6aa4-ed7a-4be1-83e8-d3bfe7119168,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,0edf762a-9a26-4849-8002-bc071fb74d9c,uuid
+a10d9009-1330-4386-88ed-ea7c3b192148,d9496c5d-6e55-43ca-84bf-72d565c33419,ed6e6aa4-ed7a-4be1-83e8-d3bfe7119168,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+dfa4861a-09d9-4f62-8707-f33709f8316e,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,1c260a46-c907-4efc-adb2-9345aebd9500,uuid
+572d0439-6573-4305-8209-72b584523ef5,d9496c5d-6e55-43ca-84bf-72d565c33419,dfa4861a-09d9-4f62-8707-f33709f8316e,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+23a170ef-603c-4d01-aac7-b13de57f2574,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,29a25e0e-3f32-4787-965e-3ecc917d6fef,uuid
+195060ef-8ace-4b21-92f6-ce271dbb0f8a,d9496c5d-6e55-43ca-84bf-72d565c33419,23a170ef-603c-4d01-aac7-b13de57f2574,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+fe3d2b8f-4e1b-4796-ac8a-765c49591910,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,33a57005-dc0b-463e-b4e6-251938b846c7,uuid
+bf2db009-6c6f-4286-84f1-abdfb464362a,d9496c5d-6e55-43ca-84bf-72d565c33419,fe3d2b8f-4e1b-4796-ac8a-765c49591910,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+ed6f85aa-4f11-4c77-90c4-e8f23e05da86,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,uuid
+dbeb8a2b-7ed1-43d1-8dfa-5b2fae9b6dd1,d9496c5d-6e55-43ca-84bf-72d565c33419,ed6f85aa-4f11-4c77-90c4-e8f23e05da86,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+7f529fb5-6eb7-4aba-89e7-2182f4c975f0,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,44eb0fee-07d0-409e-8092-5398aa3df009,uuid
+ed7a1bc3-9527-4f8a-8c5e-377859cd1cc8,d9496c5d-6e55-43ca-84bf-72d565c33419,7f529fb5-6eb7-4aba-89e7-2182f4c975f0,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+c0340c78-0214-4673-9eef-a5a3427c951b,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,52f1a174-a1da-4594-9e7e-9e72fca7ba08,uuid
+80b6ffc4-deaa-4e75-9486-3ea4eef2543f,d9496c5d-6e55-43ca-84bf-72d565c33419,c0340c78-0214-4673-9eef-a5a3427c951b,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+497b8a78-de2f-42b4-9484-79deb2448a17,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,5b5201fb-6b2e-4486-b73c-194022bae390,uuid
+72fbaca4-db90-4415-9888-4dda47331441,d9496c5d-6e55-43ca-84bf-72d565c33419,497b8a78-de2f-42b4-9484-79deb2448a17,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+29b15002-c2fa-4321-a043-478a2d7a5c42,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,5eb18923-c99b-4dbd-8b95-749e3950d211,uuid
+9a4e8b40-b1f3-4611-96da-104a30628a49,d9496c5d-6e55-43ca-84bf-72d565c33419,29b15002-c2fa-4321-a043-478a2d7a5c42,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+b6357093-9e4a-4da0-a627-ca44cd5ef2fe,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,5fab6903-91fa-46a3-8322-6f7ec954f4bb,uuid
+16e8c010-af73-4b66-8f37-87a0f0864b3e,d9496c5d-6e55-43ca-84bf-72d565c33419,b6357093-9e4a-4da0-a627-ca44cd5ef2fe,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+e32ae163-0b17-4de6-b88a-b5f40f092906,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,622966de-0519-4a9b-a2d5-95a99850ba42,uuid
+dd78a763-e850-4fc3-a0bc-3c989c557f82,d9496c5d-6e55-43ca-84bf-72d565c33419,e32ae163-0b17-4de6-b88a-b5f40f092906,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+12d16304-873a-40a5-9a5e-fa736ad65b07,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,650c40e1-7840-4a27-a33c-144ea1a51325,uuid
+1d420ef1-82c6-469c-8f89-9f914cb82741,d9496c5d-6e55-43ca-84bf-72d565c33419,12d16304-873a-40a5-9a5e-fa736ad65b07,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+141e851e-23c1-4b96-a912-7abd071384f1,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,78587753-20ed-4d00-8ca4-a94f65b551a0,uuid
+63a4f306-47ab-4131-aafb-a91c2cbe8f18,d9496c5d-6e55-43ca-84bf-72d565c33419,141e851e-23c1-4b96-a912-7abd071384f1,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+23d695f3-6206-4032-a9fc-4bb7a439e996,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,7ede6e59-945b-4a85-94d8-cce67bf154cc,uuid
+51222fbf-cf6e-40ca-8594-c8584c0f0e39,d9496c5d-6e55-43ca-84bf-72d565c33419,23d695f3-6206-4032-a9fc-4bb7a439e996,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+acc1cf0b-8ccd-4635-afbc-9266e5c44065,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,838f7a5b-b5c1-4bac-9cee-7d6700b2d757,uuid
+57a73c4a-ace9-4266-96cb-9fb73b1cab29,d9496c5d-6e55-43ca-84bf-72d565c33419,acc1cf0b-8ccd-4635-afbc-9266e5c44065,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+353f6e5a-8077-4c67-90e9-69b007c1fb49,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,8a707bcb-7ff7-488f-b7e3-b1679f823c95,uuid
+413f234a-068b-477f-b2a2-b62e45552469,d9496c5d-6e55-43ca-84bf-72d565c33419,353f6e5a-8077-4c67-90e9-69b007c1fb49,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+dbac0279-c22c-4317-95e0-75dfd5537f9d,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,8da56a78-03af-4a22-b119-e052f686e3fb,uuid
+3e6d9175-1909-4e8f-831d-d3dba6853456,d9496c5d-6e55-43ca-84bf-72d565c33419,dbac0279-c22c-4317-95e0-75dfd5537f9d,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+f08f013b-1259-4f68-8c43-2d63aa81b0de,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,8df284b1-73e5-4c52-ba1a-8c556c2554d8,uuid
+d5347c34-1342-4777-a5f7-b55b57ad131e,d9496c5d-6e55-43ca-84bf-72d565c33419,f08f013b-1259-4f68-8c43-2d63aa81b0de,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+9db48bb3-e854-4544-87e3-4e7a93fbbddc,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,8f9dc95b-c4d3-4500-9a6c-9ddc63cdecf9,uuid
+4ab73875-879c-4820-b1c7-a8ef6b0d7aaf,d9496c5d-6e55-43ca-84bf-72d565c33419,9db48bb3-e854-4544-87e3-4e7a93fbbddc,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+9bd4174d-038e-4591-8f12-353eba5db73d,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,9084efd2-1fcf-492e-9ec1-63ef91691f47,uuid
+ac0cd2cf-5495-4a46-895f-d7ac6044a349,d9496c5d-6e55-43ca-84bf-72d565c33419,9bd4174d-038e-4591-8f12-353eba5db73d,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+363696ba-5fa2-4416-af62-6f50a3ce5b5f,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a,uuid
+d83b23d7-355c-43b4-8f75-8ecb87556590,d9496c5d-6e55-43ca-84bf-72d565c33419,363696ba-5fa2-4416-af62-6f50a3ce5b5f,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+384eb8a7-c244-4613-89c6-d365a0fc908b,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,98280d16-f047-438a-8f45-c073777f9f8c,uuid
+02d86998-c0c2-4d0b-8e39-e853d6d46f6b,d9496c5d-6e55-43ca-84bf-72d565c33419,384eb8a7-c244-4613-89c6-d365a0fc908b,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+bd93f2cf-3a27-4256-aa99-812343354712,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,99f69263-c810-4624-bdf9-e9370c5c899d,uuid
+8e7aed8a-cc6f-4e65-b856-053eab3296c6,d9496c5d-6e55-43ca-84bf-72d565c33419,bd93f2cf-3a27-4256-aa99-812343354712,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+96164cd4-fb04-42bb-b2fa-02234b9783c3,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,9c2d418e-18f9-48f5-af28-8eca16defc34,uuid
+3d0946bd-85a1-4a4d-b4d5-5f589cbd9dd8,d9496c5d-6e55-43ca-84bf-72d565c33419,96164cd4-fb04-42bb-b2fa-02234b9783c3,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+52e5ee37-e232-44ff-b229-01f9ddc653d7,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,a1e6a161-773d-4011-aaa6-13869931f59f,uuid
+7236746b-8909-4dbc-8311-72c3e41ddb72,d9496c5d-6e55-43ca-84bf-72d565c33419,52e5ee37-e232-44ff-b229-01f9ddc653d7,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+0a56f439-cc3a-4ef8-b36e-1b0544a776c8,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,a320ff74-4942-4de1-9fe9-876803331d26,uuid
+7234eb7b-ee18-4510-b089-c69364c4d3da,d9496c5d-6e55-43ca-84bf-72d565c33419,0a56f439-cc3a-4ef8-b36e-1b0544a776c8,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+8ab11270-5e4d-4035-affe-1e5bd6f47888,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,a8aecffd-c667-46e3-8f4f-ad3a642d31fe,uuid
+3c33a25e-d9bc-46e2-8288-e2e13ec848cf,d9496c5d-6e55-43ca-84bf-72d565c33419,8ab11270-5e4d-4035-affe-1e5bd6f47888,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+84c38436-d3b5-422a-a9d5-17b59946cfa2,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,ab14daa5-b5f8-43a6-9d59-f47d5546f430,uuid
+01a46263-3a4f-46bd-a42d-2127dc152817,d9496c5d-6e55-43ca-84bf-72d565c33419,84c38436-d3b5-422a-a9d5-17b59946cfa2,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+4a3f93ff-832e-4fa8-8c29-d309e6b03ff9,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,uuid
+3fc9730c-40da-493a-8548-83beb687d39f,d9496c5d-6e55-43ca-84bf-72d565c33419,4a3f93ff-832e-4fa8-8c29-d309e6b03ff9,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+f821c10b-4a69-48a5-9287-f130f764d7ea,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,b6d0e1e4-7472-47df-935d-ecdecef92345,uuid
+08e7047c-a004-4da6-b6e3-bc3919ed491e,d9496c5d-6e55-43ca-84bf-72d565c33419,f821c10b-4a69-48a5-9287-f130f764d7ea,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+95a9a952-f7f5-4e9e-a618-d0178025dd87,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,bf93f20a-bbb3-4655-b832-ad8d2b07e897,uuid
+caada8e9-f66c-4f52-bff3-0408359888a0,d9496c5d-6e55-43ca-84bf-72d565c33419,95a9a952-f7f5-4e9e-a618-d0178025dd87,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+a6599156-e248-46d5-a5d0-a7cdd72e7c79,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,c409c712-9830-4bd7-9148-ca682fb75847,uuid
+08fce007-634a-4add-bb4d-3670fb5c1ef0,d9496c5d-6e55-43ca-84bf-72d565c33419,a6599156-e248-46d5-a5d0-a7cdd72e7c79,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+5bf95d82-caab-46d3-b2b0-1b8cf035a874,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,d528eaa5-6d23-4d80-844c-b83b18872288,uuid
+72e62be3-fc46-48b6-8dd0-02aa32b4aba9,d9496c5d-6e55-43ca-84bf-72d565c33419,5bf95d82-caab-46d3-b2b0-1b8cf035a874,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+2335634d-5c4e-4412-b815-9e06fe3e1d32,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,d610fcca-8f7f-48bd-a14c-fa744e5de8a6,uuid
+9d61bdcb-ae1e-4d7c-b6b3-13007e7e9722,d9496c5d-6e55-43ca-84bf-72d565c33419,2335634d-5c4e-4412-b815-9e06fe3e1d32,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+a614f81a-43cc-4cef-a255-c99f4f90eede,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,d9496c5d-6e55-43ca-84bf-72d565c33419,uuid
+c243e15e-a426-43fd-83aa-729d2f4d574e,d9496c5d-6e55-43ca-84bf-72d565c33419,a614f81a-43cc-4cef-a255-c99f4f90eede,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+61495f52-1093-4e99-8909-cd1cd714f1f9,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,db8bbae7-7691-4746-b170-565341f3698a,uuid
+38f39ebd-03fe-429b-b183-b8c51b56661e,d9496c5d-6e55-43ca-84bf-72d565c33419,61495f52-1093-4e99-8909-cd1cd714f1f9,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+693d5727-9fdb-49c2-85d3-184c13eab480,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,ddbd60f4-d69e-4c9b-8bbb-d93ac984b1c7,uuid
+750fd85d-58a4-487a-95fa-1d752e811b03,d9496c5d-6e55-43ca-84bf-72d565c33419,693d5727-9fdb-49c2-85d3-184c13eab480,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+c50f2725-278c-4052-9575-7f994ee32787,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,dec65da4-81f6-439e-b117-bf4de58f0779,uuid
+9f8aa01c-1db4-4a62-b691-8b430b4c37e5,d9496c5d-6e55-43ca-84bf-72d565c33419,c50f2725-278c-4052-9575-7f994ee32787,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+412fafec-3e57-4119-bfbd-3fa9eda79d9b,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,e58bb5bc-fa24-4cd8-99db-a43fc12f600a,uuid
+d54a3844-a884-4865-9943-ce5b223f2549,d9496c5d-6e55-43ca-84bf-72d565c33419,412fafec-3e57-4119-bfbd-3fa9eda79d9b,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+acde365a-1926-4e0d-a7bb-afc782bf6a3b,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,eb7d9144-af89-4b89-9958-8bbcc533a6d3,uuid
+407e890d-ee41-4245-ba27-d596c3790775,d9496c5d-6e55-43ca-84bf-72d565c33419,acde365a-1926-4e0d-a7bb-afc782bf6a3b,a1501cac-51ee-4868-b870-abd84d21a830,uuid
+b6a331d3-a400-4971-92cd-2cab3f08213b,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,efe2d554-61f9-4931-9514-7a3bc2bc0d17,uuid
+986a4cd6-b643-4f48-b985-239a3a29b25e,d9496c5d-6e55-43ca-84bf-72d565c33419,b6a331d3-a400-4971-92cd-2cab3f08213b,a1501cac-51ee-4868-b870-abd84d21a830,uuid

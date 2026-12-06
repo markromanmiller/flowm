@@ -26,7 +26,7 @@ import urllib.error, urllib.request
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); __package__ = "flowm"
-from . import answers, config, routes, sources, store  # noqa: E402
+from . import answers, config, routes, sources, store, trunky_sets  # noqa: E402
 
 LIBS = sources.load()       # the libraries (config.LIBRARIES): their texts, nouns, endpoints, docs
 
@@ -323,6 +323,11 @@ class Handler(BaseHTTPRequestHandler):
             meta = store.project(pr) or {}
             return self.send(200, json.dumps({"version": v, "set": meta.get("set"), "root": meta.get("review"),
                                               "statements": store.project_statements(pr)}))
+        if u.path == "/api/trunky/sets":               # the Trunky set node: set files in the readable directories
+            return self.send(200, json.dumps({"sets": trunky_sets.sets()}))
+        if u.path == "/api/trunky/set":                # one set's statements and the names of what they mention
+            d = trunky_sets.read_set(self.arg("dir") or "", self.arg("file") or "")
+            return self.send(200, json.dumps(d)) if d else self.send(404, '{"error": "not a readable set"}')
         if u.path == "/api/peer":                      # another project's nodes and Manual answers (linked nodes)
             other = self.arg("peer")
             if other not in project_names() or other == pr:

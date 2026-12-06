@@ -10,6 +10,8 @@ web/flow.html        the whole editor: one hand-written HTML file (CSS + JS, no 
 flowm/server.py      HTTP server: serves the page, keeps each project's documents, queues runs; a library's routes after its own
 flowm/execute.py     makes the calls the page planned for one round (a subprocess per round) and writes the answers
 flowm/runner.py      the model calls themselves: jev_round, extract_round, sig
+flowm/trunky_sets.py Trunky set node: the readable storage directories (aReadableStorageDirectory of this FlowMInstance)
+                     and any set in them, read only
 flowm/sources.py     an item's own texts by name, and what the item is called in a prompt: filled by libraries
                      (config.LIBRARIES); the core reads texts only through it
 flowm/store.py       Trunky statements in data/sets/*.csv; projects (a root item and what it includes) in
@@ -66,7 +68,8 @@ Standard library only (Python 3.10+). External services: OpenRouter (models), Op
 - Other endpoints: `/api/projects`, `/api/settings` (GET: which keys are set; POST `{openrouter}`: save a key in `.env`
   and use it at once; keys never go back to the page), POST `/api/projects/new` `{name, title, copyFrom?}` (a new
   project's starter nodes come from the libraries), POST `/api/attrs/of` and `/api/attr/of` (attributes and values of
-  the items sent), POST `/api/embed/sim` and `/api/dendro`, `/api/peer?peer=` (linked nodes), `/api/queue/remove?at=`.
+  the items sent), POST `/api/embed/sim` and `/api/dendro`, `/api/peer?peer=` (linked nodes), `/api/queue/remove?at=`, `/api/trunky/sets` and `/api/trunky/set?dir=&file=` (the Trunky
+  set node).
   The papers library's endpoints (search, citations, citation list, add a paper, PDF match/upload/arXiv, OpenAlex data,
   GET `/pdf/<paper id>`) are listed at the top of `flowm/papers_http.py`; the server tries a library's `get`/`post`
   for any path it doesn't serve itself.
@@ -140,7 +143,8 @@ Then document it in `docs/nodes.md`.
 entirely in flow.html's "Papers library" section: the core never names one. The section adds it to `KINDS`,
 `GATE_CODE`, `GATE_NOTE` and the menu (`MENU_LIBS`), and registers its hooks in `LIBK` (listed where `LIBK` is
 declared, near `KINDS`): `gate`, `ports(n)`, `ids(n)` (a source), `set`, `makes`, `value(e, src, id, W)`,
-`card(n)`/`body(n)`, `bind(el, n)`, `typed`, `add(n)`, `answers(put)`, `full` (fullscreen), and `answered` (a Manual-like kind, e.g. Full
+`card(n)`/`body(n)`, `bind(el, n)`, `typed`, `add(n)`, `answers(put)`, `full` (fullscreen), `own(e, n)`/`type(e, n)` (a source
+with a different set or type on each port; the Trunky set node uses them too, with `KNOWN_NAMES` for its items' titles), and `answered` (a Manual-like kind, e.g. Full
 text) with its answer kind's hooks: `bindAnswer`, `ownAnswers` (its answers are the library's statements, not the
 editing copy), `answerPorts`, `answerFires`, `answerText`, `answeredText`, `noUndo`, `listAnswer`, `controls`,
 `cardNote`, `manualNote`, `queueTop`. The core reads the papers themselves only through the section's accessors: `libReady`, `libIds`,

@@ -48,6 +48,12 @@ LINK_ADDED = "98280d16-f047-438a-8f45-c073777f9f8c"       # Added (a Link's: fro
 LINK_DELETED = "ab14daa5-b5f8-43a6-9d59-f47d5546f430"     # Deleted (a Link's: to nothing)
 
 NEW = [   # (id, name, intention)
+    ("5eb18923-c99b-4dbd-8b95-749e3950d211", "FlowMInstance",
+     "Tags an entity as one running FlowM: a server with its own data folder. What it may do is said about it, e.g. "
+     "aReadableStorageDirectory. A FlowM finds itself as the FlowMInstance recorded in its own sets folder."),
+    ("dec65da4-81f6-439e-b117-bf4de58f0779", "aReadableStorageDirectory",
+     "A folder of Trunky set files (CSV) that this FlowMInstance may read, as an absolute path ending in /. Reading only: "
+     "it never writes there unless told so elsewhere."),
     (FLOWM_SHEET_COMPONENT, "FlowMSheetComponent",
      "Tags a component made by a FlowM Sheet node for its own rows: a Sheet that has rows of its own gets one such "
      "component (unnamed until named), linked to the Sheet's FlowMNode, and every row carries it (aComponent). Its "

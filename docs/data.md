@@ -35,6 +35,8 @@ handle                                 attribute (theName)                    en
 - Attributes are items too, named by `theName` statements; `flowm-vocabulary.csv` names the ones FlowM uses
   (`python3 -m flowm.vocab --write` writes it, and a library's terms; rerunnable). The ids are those of
   [Trunky](https://github.com/markromanmiller/trunky), so the files can be read by Trunky.
+- `flowm-instance.csv` records this FlowM as a `FlowMInstance` (`myFlowMInstance`) and its `aReadableStorageDirectory` folders:
+  the Trunky set node reads sets only from those (`python3 -m flowm.trunky_sets --init [dir...]`). Each data folder has its own.
 - **Current view**: all rows, minus rows whose handle is the entity of an `aReplacement` or `anErratum`, rows whose
   `theRemovalTime` has passed, and empty values. The nil UUID `00000000-…` is Trunky's mark for a value known to be
   absent: it is dropped from the current view, but read where "known absent" means something (a paper whose full text
