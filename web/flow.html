@@ -473,10 +473,14 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .open textarea { border-color: var(--warn) !important; }
 .open > span { color: var(--warn); opacity: 1 !important; }
 /* ports */
-.node.route { width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; cursor: grab; touch-action: none; }
-.node.route .rdot { position: absolute; inset: 3px; border-radius: 50%; background: var(--canvas); border: 3px solid var(--edge); box-sizing: border-box; }
+.node.route { width: 42px; height: 22px; border: 0; border-radius: 4px; background: none; cursor: grab; touch-action: none; overflow: visible; }
+.node.route .rdot { position: absolute; inset: 5px 3px; border-radius: 3px; background: var(--canvas); border: 3px solid var(--edge); box-sizing: border-box; }
+.node.route .rdel { position: absolute; left: 46px; top: -5px; width: 32px; height: 32px; padding: 0; display: none; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--line); background: var(--panel, var(--canvas)); color: #d33; cursor: pointer; }
+.node.route.open .rdel { display: flex; }
+.node.route .rdel svg { width: 16px; height: 16px; }
+.node.route.open .rdot { border-color: var(--edge-hot); }
 .node.route.selected .rdot, .node.route:hover .rdot { border-color: var(--edge-hot); }
-.node.route .port { position: absolute; left: 6px; bottom: -6px; width: 10px; height: 8px; padding: 0; border-radius: 0 0 6px 6px; opacity: 0; }
+.node.route .port { position: absolute; left: 16px; bottom: -6px; width: 10px; height: 8px; padding: 0; border-radius: 0 0 6px 6px; opacity: 0; }
 .node.route:hover .port { opacity: .8; background: var(--edge); }
 .node.join.limit { width: 400px; height: auto; }
 .node .in-port.slot { margin-left: -7px; width: 14px; height: 14px; top: -8px; }
@@ -832,7 +836,7 @@ function dropRoutes(ids) {        // removing route points keeps their wires: ea
     if (up) flow.edges.filter(x => x.from === id).forEach(x => { if (!flow.edges.some(y => y.from === up.from && y.port === up.port && y.to === x.to)) flow.edges.push({ id: uid("e"), from: up.from, port: up.port, to: x.to }); }); }
 }
 function splitWire(e, at) {       // a route point on this wire, where you clicked
-  const r = { id: uid("n"), kind: "route", code: GATE_CODE.route + (flow.nodes.filter(x => x.kind === "route").length + 1), title: "", x: Math.round(at.x - 11), y: Math.round(at.y - 11), editedAt: now() };
+  const r = { id: uid("n"), kind: "route", code: GATE_CODE.route + (flow.nodes.filter(x => x.kind === "route").length + 1), title: "", x: Math.round(at.x - 21), y: Math.round(at.y - 11), editedAt: now() };
   const used = new Set(flow.nodes.map(x => x.code)); for (let i = 1; used.has(r.code); i++) r.code = GATE_CODE.route + (flow.nodes.length + i);
   selEdge = null;
   change(() => { flow.nodes.push(r); flow.edges = flow.edges.filter(x => x.id !== e.id);
@@ -1709,7 +1713,7 @@ function slotsOf(n) {            // [[key, label]] for kinds with named inputs
 }
 // Arrow ends come from where the cards and ports are on screen, so arrows follow whatever is displayed.
 function onLayer(r) { const L = $("layer").getBoundingClientRect(); return { x: (r.left - L.left) / view.k, y: (r.top - L.top) / view.k, w: r.width / view.k, h: r.height / view.k }; }
-const routeMid = nid => { const n = nodeById(nid); return n && n.kind === "route" ? { x: n.x + 11, y: n.y + 11 } : null; };
+const routeMid = nid => { const n = nodeById(nid); return n && n.kind === "route" ? { x: n.x + 21, y: n.y + 11 } : null; };
 function portPoint(nid, key) {
   const rm = routeMid(nid); if (rm) return rm;
   const el = document.querySelector(`.node[data-id="${nid}"]`); if (!el) return { x: 0, y: 0 };
@@ -4149,7 +4153,7 @@ function bindMatch(el, n) {
   }));
 }
 function nodeHtml(n) {
-  if (n.kind === "route") return `<div class="rdot" title="${esc(n.code || "")}: a route point. Drag it to bend the wire; drag from its bottom edge to branch; right-click to remove it"></div><span class="port" data-port="out" title="Drag to a node: a second wire carrying the same"></span>`;
+  if (n.kind === "route") return `<div class="rdot" title="${esc(n.code || "")}: a route point. Drag it to bend the wire; drag from its bottom edge to branch; tap it (or right-click) to remove it"></div><span class="port" data-port="out" title="Drag to a node: a second wire carrying the same"></span><button class="rdel" aria-label="Remove this route point" title="Remove this route point">${TRASH}</button>`;
   if (n.kind === "sheet") return sheetHtml(n);
   if (n.kind === "match") return matchHtml(n);
   if (isManual(n)) return manualHtml(n);
@@ -4326,13 +4330,24 @@ function bindResize(el, n) {     // the bottom-right corner: drag to resize; dou
 }
 let lodDirty = false;
 function release() { busy = false; if (lodDirty && flow) { lodDirty = false; render(); } if (deferredSnap) { const s = deferredSnap; deferredSnap = null; onFlowSnap(s); } }
+let routeOpen = null;              // the route point whose trash button is showing
 function bindRoute(el, n) {
   attachDrag(el, el, null, (x, y) => { const m = nodeById(n.id) || n; m.x = x; m.y = y; }, null,
     () => { if (!selNodes.has(n.id)) { clearSel(); return []; }
       return [...selNodes].filter(id => id !== n.id).map(id => ({ n: nodeById(id), el: document.querySelector(`.node[data-id="${id}"]`) })).filter(o => o.n && o.el); });
   el.addEventListener("pointerup", e => { if (armed && armed.from !== n.id && !e.target.closest(".port")) addEdge(armed.from, armed.port, n.id); });
-  el.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); if (!canWrite) return;
-    change(() => { dropRoutes([n.id]); flow.nodes = flow.nodes.filter(x => x.id !== n.id); flow.edges = flow.edges.filter(x => x.from !== n.id && x.to !== n.id); }); setStatus(`Route point ${n.code} removed; its wire is whole again`); });
+  const remove = () => { if (!canWrite) return; routeOpen = null;
+    change(() => { dropRoutes([n.id]); flow.nodes = flow.nodes.filter(x => x.id !== n.id); flow.edges = flow.edges.filter(x => x.from !== n.id && x.to !== n.id); }); setStatus(`Route point ${n.code} removed; its wire is whole again`); };
+  el.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); remove(); });
+  const del = el.querySelector(".rdel");
+  del.addEventListener("pointerdown", e => e.stopPropagation());
+  del.addEventListener("click", e => { e.stopPropagation(); remove(); });
+  let down = null;                  // a tap, not a drag, shows (or hides) the trash button beside it
+  el.addEventListener("pointerdown", e => { down = e.target.closest(".port, .rdel") ? null : { x: e.clientX, y: e.clientY }; });
+  el.addEventListener("pointerup", e => { if (!down || armed || Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 4 || !canWrite) return;
+    routeOpen = routeOpen === n.id ? null : n.id; document.querySelectorAll(".node.route.open").forEach(x => x.classList.remove("open"));
+    if (routeOpen) el.classList.add("open"); });
+  if (routeOpen === n.id) el.classList.add("open");
   el.querySelectorAll(".port").forEach(p => p.addEventListener("pointerdown", e => startLink(e, n, portsOf(n)[0])));
 }
 function bindNode(el, n) {
@@ -5224,9 +5239,9 @@ function addNode(kind, at, link) {
   if (!canWrite) { setStatus("Can't add: this page is read-only for you right now", true); return; }
   const used = new Set(flow.nodes.map(x => x.code));                 // a code nobody has yet
   for (let i = 1; used.has(n.code); i++) n.code = (GATE_CODE[kind] || "N") + (flow.nodes.length + i);
-  if (at) { n.x = Math.round(c.x - (kind === "sketch" ? 220 : kind === "route" ? 11 : GATE(kind) ? 140 : 300)); n.y = Math.round(c.y); }        // top centre where you let go or tapped
+  if (at) { n.x = Math.round(c.x - (kind === "sketch" ? 220 : kind === "route" ? 21 : GATE(kind) ? 140 : 300)); n.y = Math.round(c.y); }        // top centre where you let go or tapped
   change(() => { flow.nodes.push(n); if (link) flow.edges.push({ id: uid("e"), from: link.from, port: link.port, to: n.id }); });
-  if (kind === "route" && !at) { n.x = Math.round(c.x - 11); }
+  if (kind === "route" && !at) { n.x = Math.round(c.x - 21); }
   if (at) { setStatus(`Added ${n.code}${link ? " after " + ((nodeById(link.from) || {}).code || "") : ""}`); const t = document.querySelector(`.node[data-id="${n.id}"] .ttl`); if (t && view.k >= READABLE) t.focus(); }
   else { freeSpot(n); showNew(n); }
 }
