@@ -556,6 +556,7 @@ body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
 @media (prefers-color-scheme: dark) { body.protected { --bg: #16100b; --canvas: #1d150e; --dot: #3a2a1c; } }
 :root[data-theme=dark] body.protected { --bg: #16100b; --canvas: #1d150e; --dot: #3a2a1c; }
 :root[data-theme=light] body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
+.sheet td.itemcell { padding: 6px 8px; font: inherit; cursor: default; } .sheet td.itemcell span.uuid { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 </style>
 <div class="app">
   <div class="canvas" id="canvas" aria-label="Flow canvas">
@@ -1836,8 +1837,14 @@ function refRows(T) {             // the rows of Sheet T a reference can pick: i
 const refShow = (col, T) => { const id = (col.ref || {}).show; return (T.columns || []).some(c => c.id === id) ? id : ((T.columns || [])[0] || {}).id; };
 // A reference cell holds row keys one per line: one, or several when the column takes several (col.multi).
 const refKeys = raw => String(raw == null ? "" : raw).split("\n").map(x => x.trim()).filter(Boolean);
-function cellOut(n, colId, raw, d = 0) {   // a cell as text; several rows: one name per line
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function cellItem(n, col, raw) {  // a cell of an existing attribute whose value is an item (not text): that item, else null
+  const a = ((n.terms || {}).columns || {})[col.id], v = String(raw == null ? "" : raw).trim();
+  return a && col.type !== "ref" && UUID_RE.test(v) && stmtsUnder(a).some(r => r[3] === v && r[4] === "uuid") ? v : null;
+}
+function cellOut(n, colId, raw, d = 0) {   // a cell as text; several rows: one name per line; an item: its name, else its UUID
   const col = (n.columns || []).find(c => c.id === colId); raw = String(raw == null ? "" : raw).trim();
+  if (col && cellItem(n, col, raw)) return String(oneValue(raw, TID.name) || raw);
   if (!col || col.type !== "ref" || !raw || d > 4) return raw;
   const T = nodeById((col.ref || {}).sheet); if (!T) return "";
   const rows = refRows(T), show = refShow(col, T);
@@ -3897,7 +3904,7 @@ function sheetHtml(n) {
         return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("")
         + srcCols.map(l => { const v = (fc.get(l) || new Map()).get(r.id) || ""; return `<td class="inc${v ? "" : " none"}"><div>${esc(v || "–")}</div></td>`; }).join("");
       const rh = rowHeight(n, r.key), hs = rh ? ` style="height:${rh}px"` : "";
-      return `<tr data-rowk="${esc(r.key)}"${rh ? ` class="fixh"` : ""}${hs}><th class="pp" title="${esc(r.title)}"><b>${r.tag}</b>${esc(r.title)}${wired ? "" : `<button class="mini" data-rowdel="${r.key}"${ro} aria-label="Delete row ${r.tag}" title="Delete this row">✕</button>`}<span class="rowrz" data-rowrz="${esc(r.key)}" title="Drag to set this row's height; double-click to fit its text again"></span></th>${inc}${cols.map(col => col.type === "ref" ? refCellHtml(n, col, r, c[col.id], ro) : `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><textarea rows="1" data-cell="${r.key}|${col.id}" aria-label="${r.tag}, ${esc(col.name)}"${ro}>${esc(c[col.id] || "")}</textarea></td>`).join("")}<td></td></tr>`; }).join("");
+      return `<tr data-rowk="${esc(r.key)}"${rh ? ` class="fixh"` : ""}${hs}><th class="pp" title="${esc(r.title)}"><b>${r.tag}</b>${esc(r.title)}${wired ? "" : `<button class="mini" data-rowdel="${r.key}"${ro} aria-label="Delete row ${r.tag}" title="Delete this row">✕</button>`}<span class="rowrz" data-rowrz="${esc(r.key)}" title="Drag to set this row's height; double-click to fit its text again"></span></th>${inc}${cols.map(col => col.type === "ref" ? refCellHtml(n, col, r, c[col.id], ro) : cellItem(n, col, c[col.id]) ? itemCellHtml(n, col, c[col.id]) : `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><textarea rows="1" data-cell="${r.key}|${col.id}" aria-label="${r.tag}, ${esc(col.name)}"${ro}>${esc(c[col.id] || "")}</textarea></td>`).join("")}<td></td></tr>`; }).join("");
     h += `</tbody></table>`;
     if (!wired) h += `<div class="shadd"><button class="mini" data-rowadd${ro} title="Add a row">+ row</button>${rows.length ? "" : ` <span class="muted">Make a row for each thing you want to work with; wire a column into a Manual board to sort them as cards.</span>`}</div>`;
     else if (!rows.length) h += `<div class="shempty">Nothing comes in yet.</div>`;
@@ -3914,7 +3921,7 @@ function colAttrChoices(n, c) {
   const a = ((n.terms || {}).columns || {})[c.id], calls = callIdsAll(), out = [], seen = new Set([a, TID.component, TID.inclusion]);
   const ids = new Set(sheetRows(n).map(r => r.id).filter(Boolean));
   for (const x of [{ key: TID.name, name: "theName" }, ...itemAttrs(ids)]) {
-    if (seen.has(x.key) || calls.has(x.key) || x.items || /^an?[A-Z]/.test(x.name)) continue;
+    if (seen.has(x.key) || calls.has(x.key) || x.lookup || /^an?[A-Z]/.test(x.name)) continue;   // item-valued too: shown by name, read only
     seen.add(x.key); out.push([x.key, x.name]);
   }
   return out.sort((a, b) => (b[0] === TID.name) - (a[0] === TID.name) || a[1].localeCompare(b[1]));
@@ -3947,6 +3954,10 @@ function colTypeHtml(n, c, ro) {     // Text, or "→ W2 …": this column point
   if (ref) h += `<label class="colmulti" title="Each cell can pick several rows"><input type="checkbox" data-colmulti="${c.id}"${c.multi ? " checked" : ""}${ro}> several</label>`;
   if (T && (T.columns || []).length > 1) h += `<select data-colshow="${c.id}"${ro} title="Which of its columns names a row">${T.columns.map(k => `<option value="${k.id}"${refShow(c, T) === k.id ? " selected" : ""}>shows ${esc(k.name || "(unnamed)")}</option>`).join("")}</select>`;
   return h + `</div>`;
+}
+function itemCellHtml(n, col, v) {  // an item in a cell: its name (else its UUID), read only; typing would replace the item with text
+  const nm = oneValue(v, TID.name);
+  return `<td class="filled itemcell" title="${esc((nm ? nm + " · " : "") + v)}\nAn item, not text: change it where it comes from"><span class="${nm ? "" : "uuid"}">${esc(nm || v)}</span></td>`;
 }
 function refCellHtml(n, col, r, raw, ro) {
   const T = nodeById((col.ref || {}).sheet), v = String(raw || "").trim(), rows = T ? refRows(T) : [];
