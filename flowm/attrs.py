@@ -2,11 +2,14 @@
 or, when the node is wired from a multi-answer extraction, that extraction's items (each its own entity in the store)."""
 from . import store
 
+LOOKUP_DONE = "658bfa65-4214-4104-816f-9dea4cd20f7f"   # aLookupDone (flowm/lookup.py): bookkeeping, not something to read
+
 
 def values_of(ids, rows=None, items=False):
     """{attr id: {entity: [values]}} for the given entities. Names are left out. An attribute whose values are item ids
     (uuid) is followed one step: "a.b" is attribute b of the items that a points to (aSupportingQuote.theDescription).
-    items: also the item-valued attributes themselves, their values the item ids (what Follow follows)."""
+    items: also the item-valued attributes themselves, their values the item ids (what Follow follows), and paths whose
+    second step is item-valued."""
     ids, values, rows = set(ids), {}, list(rows if rows is not None else store.current())
     hops = {}                                          # target item -> [(entity, a)]
     def add(a, ent, v):
@@ -14,7 +17,7 @@ def values_of(ids, rows=None, items=False):
         if v not in vs:
             vs.append(v)
     for r in rows:
-        if r["entity"] not in ids or r["attribute"] == store.NAME:
+        if r["entity"] not in ids or r["attribute"] in (store.NAME, LOOKUP_DONE):
             continue
         if r.get("value_type", "str") != "uuid":
             add(r["attribute"], r["entity"], r["value"])
@@ -22,8 +25,8 @@ def values_of(ids, rows=None, items=False):
             hops.setdefault(r["value"], []).append((r["entity"], r["attribute"]))
             if items:
                 add(r["attribute"], r["entity"], r["value"])
-    for r in rows:
-        if r["entity"] in hops and r.get("value_type", "str") != "uuid" and r["attribute"] != store.NAME:
+    for r in rows:                                     # the second step: text, and (items) items too, e.g. an enrollment's section
+        if r["entity"] in hops and r["attribute"] not in (store.NAME, store.COMPONENT, LOOKUP_DONE) and (items or r.get("value_type", "str") != "uuid"):
             for ent, a in hops[r["entity"]]:
                 add(a + "." + r["attribute"], ent, r["value"])
     return values
@@ -47,8 +50,12 @@ def of_items(ids):
     items?}] most-covered first, "items" marking an attribute whose values are items."""
     rows = list(store.current())
     values = values_of(ids, rows, items=True)
-    uuids = {r["attribute"] for r in rows if r["entity"] in set(ids) and r.get("value_type") == "uuid"}
-    return [{**a, **({"items": True} if a["id"] in uuids else {})} for a in listing(values)], values
+    ids = set(ids)
+    uuids = {r["attribute"] for r in rows if r["entity"] in ids and r.get("value_type") == "uuid"}
+    hops = {r["value"] for r in rows if r["entity"] in ids and r["attribute"] in uuids}   # a path is item-valued when its second step is
+    step2 = {r["attribute"] for r in rows if r["entity"] in hops and r.get("value_type") == "uuid"}
+    item_path = lambda a: a in uuids or ("." in a and a.split(".")[-1] in step2)
+    return [{**a, **({"items": True} if item_path(a["id"]) else {})} for a in listing(values)], values
 
 
 def item_names(vals):
