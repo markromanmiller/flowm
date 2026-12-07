@@ -3560,11 +3560,25 @@ const nodeName = s => `<b>${esc(s.code || "")}</b> ${esc(s.title || (s.question 
 // One dimension per node wired in (any port). Each is a row, a column or a facet (a separate table per value); the order
 // within rows, columns and facets is the nesting order. Kept on the node as n.dims [{id, role}]. It passes nothing on.
 const clusterOpen = {};
-function clusterDims(n) {
-  const srcs = [...new Set(wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)).map(e => e.from))];
+const colPort = p => /^col:/.test(String(p || ""));      // a column's values (a Sheet, CSV sheet, Items): a dimension of its own
+function clusterDims(n) {    // each dimension: a node wired in, or one column of one (id "node|col:…", with its wire)
+  const ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e));
+  const srcs = [...new Set(ins.map(e => colPort(e.port) ? `${e.from}|${e.port}` : e.from))];
   const ds = (n.dims || []).filter(d => srcs.includes(d.id)).map(d => ({ ...d }));
   srcs.forEach(id => { if (!ds.some(d => d.id === id)) ds.push({ id, role: ds.some(d => d.role === "row") ? ds.some(d => d.role === "col") ? "facet" : "col" : "row" }); });
+  for (const d of ds) { const k = d.id.indexOf("|"); if (k > 0) Object.defineProperty(d, "wire", { value: ins.find(e => e.from === d.id.slice(0, k) && e.port === d.id.slice(k + 1)), enumerable: false }); }
   return ds;
+}
+const dimNode = d => nodeById(d.id.split("|")[0]);
+function dimName(d) {       // a column dimension: "W7 · theStudent"
+  const m = dimNode(d); if (!d.wire) return nodeName(m);
+  const p = portsOf(m).find(p => p.key === d.wire.port);
+  return nodeName(m) + ` <span class="muted">· ${esc(p ? p.label : d.wire.port.slice(4))}</span>`;
+}
+function dimColValue(d, pid) {   // a column's value for one item, as a category (an item-valued value: the item's name)
+  const v = edgeValue(d.wire, dimNode(d), pid); if (!v.ok) return v.head === "loading…" ? "loading…" : "none";
+  const UUIDISH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  return [v.head, ...v.lines].map(x => String(x).trim()).filter(Boolean).map(x => UUIDISH.test(x) ? itemTitle(x) || oneValue(x, TID.name) || x.slice(0, 8) : x).sort().join(" + ") || "none";
 }
 const DIM_LATE = ["not run yet", "gate failed", "not reached", "waiting", "none", "not stated", "stops"];
 function dimValue(src, pid, part) {   // this node's answer about one item, as a category: its own only (part: it's a part of something)
@@ -3594,28 +3608,29 @@ function combineHtml(n, ro, what) {   // Cluster, Plot: the items of any input (
 }
 function clusterBody(n) {
   const ro = canWrite ? "" : " disabled", ds = clusterDims(n), U = new Map(), both = n.combine === "both";
-  const T = typeOr(ds.map(d => sets().inOf(d.id).type)), dsets = ds.map(d => sets().inOf(d.id).ids);
+  const dset = d => d.wire ? sets().out(thru(d.wire)) : sets().inOf(d.id);
+  const T = typeOr(ds.map(d => dset(d).type)), dsets = ds.map(d => dset(d).ids);
   dsets.forEach(D => D.forEach(id => { if (!both || dsets.every(E => E.has(id))) U.set(id, true); }));   // its items: what any dimension sees (or every one)
   const units = [...U.keys()].sort(itemOrder(T)).map(id => ({ id, part: !!biggerOf(T, id), title: itemTitle(id, T), tag: itemTag(id, T) }));
-  const cfg = ds.length ? `<div class="xcfg">${ds.map((d, i) => `<div class="xdim"><span class="xn">${nodeName(nodeById(d.id))}</span>
+  const cfg = ds.length ? `<div class="xcfg">${ds.map((d, i) => `<div class="xdim"><span class="xn">${dimName(d)}</span>
       <select data-xrole="${d.id}"${ro}>${[["row", "rows"], ["col", "columns"], ["facet", "facets"]].map(([v, l]) => `<option value="${v}"${d.role === v ? " selected" : ""}>${l}</option>`).join("")}</select>
       <button class="mini" data-xup="${d.id}"${ro}${i ? "" : " disabled"} title="Earlier in the nesting">↑</button></div>`).join("")}${combineHtml(n, ro, "dimension")}</div>` : `<div class="muted xempty">Wire any nodes in (any port). Each becomes a row, column or facet.</div>`;
   if (!ds.length || !units.length) return `<div class="xc">${cfg}</div>`;
   const nums = Object.fromEntries(units.map(p => [p.id, p.tag]));
-  const val = Object.fromEntries(units.map(p => [p.id, Object.fromEntries(ds.map(d => [d.id, dimValue(nodeById(d.id), p.id, p.part)]))]));
+  const val = Object.fromEntries(units.map(p => [p.id, Object.fromEntries(ds.map(d => [d.id, d.wire ? dimColValue(d, p.id) : dimValue(dimNode(d), p.id, p.part)]))]));
   const of = role => ds.filter(d => d.role === role);
   const R = of("row"), C = of("col"), F = of("facet"), SEP = "\u241f";
   const keyOf = (pid, dd) => dd.map(d => val[pid][d.id]).join(SEP);
   const combos = dd => { const seen = [...new Set(units.map(p => keyOf(p.id, dd)))];
-    const order = dd.map(d => sortVals(nodeById(d.id), [...new Set(units.map(p => val[p.id][d.id]))]));
+    const order = dd.map(d => sortVals(dimNode(d), [...new Set(units.map(p => val[p.id][d.id]))]));
     return seen.sort((a, b) => { const x = a.split(SEP), y = b.split(SEP); for (let i = 0; i < dd.length; i++) { const c = order[i].indexOf(x[i]) - order[i].indexOf(y[i]); if (c) return c; } return 0; }); };
   const rk = combos(R), ck = combos(C), fk = combos(F);
   const lead = Math.max(R.length, 1);
   const table = fkey => {
     const ps = units.filter(p => keyOf(p.id, F) === fkey);
     let h = `<div class="xwrap"><table class="xtab">`;
-    C.forEach((d, j) => { h += `<tr><th class="xdn" colspan="${lead}">${nodeName(nodeById(d.id))} →</th>${ck.map(k => `<th>${esc(k.split(SEP)[j])}</th>`).join("")}</tr>`; });
-    h += `<tr>${R.length ? R.map(d => `<th class="xdn">${nodeName(nodeById(d.id))} ↓</th>`).join("") : `<th></th>`}${C.length ? ck.map(() => `<th></th>`).join("") : `<th>count</th>`}</tr>`;
+    C.forEach((d, j) => { h += `<tr><th class="xdn" colspan="${lead}">${dimName(d)} →</th>${ck.map(k => `<th>${esc(k.split(SEP)[j])}</th>`).join("")}</tr>`; });
+    h += `<tr>${R.length ? R.map(d => `<th class="xdn">${dimName(d)} ↓</th>`).join("") : `<th></th>`}${C.length ? ck.map(() => `<th></th>`).join("") : `<th>count</th>`}</tr>`;
     rk.forEach(r => {
       const inRow = ps.filter(p => keyOf(p.id, R) === r); if (!inRow.length && F.length) return;
       h += `<tr>${R.length ? r.split(SEP).map(v => `<th>${esc(v)}</th>`).join("") : `<th>all</th>`}${(C.length ? ck : [""]).map(c => {
@@ -3624,7 +3639,7 @@ function clusterBody(n) {
     });
     return h + `</table></div>`;
   };
-  const body = F.length ? fk.map(f => `<div class="xfacet"><div class="xft">${F.map((d, i) => `${nodeName(nodeById(d.id))} = <b>${esc(f.split(SEP)[i])}</b>`).join(" · ")} <span class="muted">(${units.filter(p => keyOf(p.id, F) === f).length})</span></div>${table(f)}</div>`).join("") : table("");
+  const body = F.length ? fk.map(f => `<div class="xfacet"><div class="xft">${F.map((d, i) => `${dimName(d)} = <b>${esc(f.split(SEP)[i])}</b>`).join(" · ")} <span class="muted">(${units.filter(p => keyOf(p.id, F) === f).length})</span></div>${table(f)}</div>`).join("") : table("");
   const ok = clusterOpen[n.id] && clusterOpen[n.id].split("\u00a7"), open = ok && units.filter(p => keyOf(p.id, F) === ok[0] && keyOf(p.id, R) === ok[1] && keyOf(p.id, C) === ok[2]);
   return `<div class="xc">${cfg}${body}${open ? `<div class="alist">${open.map(p => `<div><b>${esc(nums[p.id])}</b> ${esc(p.title)}</div>`).join("") || "None."}</div>` : ""}</div>`;
 }
