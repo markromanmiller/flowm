@@ -562,11 +562,22 @@ body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
 :root[data-theme=light] body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
 .sheet td.itemcell { padding: 6px 8px; font: inherit; cursor: default; } .sheet td.itemcell span.uuid { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 .csvschema { border-collapse: collapse; font-size: 12px; margin: 4px 0; } .csvschema th, .csvschema td { border-bottom: 1px solid var(--line); padding: 2px 4px; text-align: left; } .csvschema input:not([type]) { width: 100%; min-width: 9em; font: inherit; } .csvschema select { max-width: 16em; font: inherit; }
+.writesp { position: absolute; z-index: 17; top: calc(48px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  width: min(380px, calc(100vw - 20px)); box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  display: flex; flex-direction: column; font-size: 12px; }
+.writesp[hidden] { display: none; }
+.writesp .wp-hd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); } .writesp h3 { font: 600 14px var(--display); margin: 0; } .writesp .sp { flex: 1; }
+.writesp .wp-list { overflow-y: auto; padding: 4px 8px 10px; overscroll-behavior: contain; }
+.writesp details { border-bottom: 1px solid var(--line); padding: 5px 0; } .writesp summary { cursor: pointer; line-height: 1.35; }
+.writesp summary .wt { font: 500 11px var(--mono); color: var(--muted); } .writesp summary .wn { font-weight: 600; }
+.writesp table { border-collapse: collapse; width: 100%; margin-top: 4px; table-layout: fixed; } .writesp td { padding: 2px 4px; vertical-align: top; overflow-wrap: anywhere; border-top: 1px solid var(--line); }
+.writesp td.a { font: 11px var(--mono); color: var(--muted); width: 30%; } .writesp tr.meta td { opacity: .6; } .writesp .more { color: var(--muted); padding: 3px 4px; }
 .csvprev { overflow-x: auto; max-width: 100%; } .csvprev table { border-collapse: collapse; font-size: 11px; } .csvprev th, .csvprev td { border-bottom: 1px solid var(--line); padding: 2px 6px; white-space: nowrap; text-align: left; }
 </style>
 <div class="app">
+  <aside class="writesp" id="writesPanel" hidden aria-label="Recent writes"><div class="wp-hd"><h3>Recent writes</h3><span class="sp"></span><button class="mini" id="writesClose" aria-label="Hide recent writes" title="Hide">✕</button></div><div id="writesList" class="wp-list"><p class="muted">Loading…</p></div></aside>
   <div class="canvas" id="canvas" aria-label="Flow canvas">
-    <div class="hud"><button id="menuBtn" aria-expanded="false" aria-controls="hudMenu" aria-label="Menu">☰ Menu</button><button id="runsBtn" aria-expanded="false" aria-controls="runPanel" title="The items a run is on, runs and what a run costs">Runs</button><span class="save" id="saveName" title="Which project this is; switch in the menu" hidden></span><span class="status" id="status">Connecting…</span></div>
+    <div class="hud"><button id="menuBtn" aria-expanded="false" aria-controls="hudMenu" aria-label="Menu">☰ Menu</button><button id="runsBtn" aria-expanded="false" aria-controls="runPanel" title="The items a run is on, runs and what a run costs">Runs</button><button id="writesBtn" aria-expanded="false" aria-controls="writesPanel" title="Recent writes to this project's statements, grouped by the action that made them">Writes</button><span class="save" id="saveName" title="Which project this is; switch in the menu" hidden></span><span class="status" id="status">Connecting…</span></div>
     <div class="runbar" id="runbar" hidden role="status" aria-live="polite"><div class="rb-main" id="runbarMain"><div class="rb-t" id="runbarText"></div><div class="rb-track"><div class="rb-fill" id="runbarFill"></div></div></div><div class="rb-q" id="runbarQ"></div></div>
     <div class="hud-menu runp" id="runPanel" hidden role="dialog" aria-label="Items and runs"></div>
     <div class="hud-menu" id="hudMenu" hidden>
@@ -2040,13 +2051,38 @@ function portTest(e, src, res, pick) {
 // Read again when the store changes (its version), after a run, and after the page writes.
 let stmts = null;                // {version, set, rows: [[handle, attribute, entity, value, value_type, set]], byEntity, byAttr: Map}
 let stmtsLoading = null;
+// ---------------- recent writes sidebar: the project's latest statements, one group per action (ProvenanceInfo) ----------------
+function writesWhen(at) {
+  const t = tms(at); if (!t) return "";
+  const s = (Date.now() - t) / 1000;
+  return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(t).toLocaleDateString();
+}
+let writesBusy = false;
+function loadWrites() {
+  const box = $("writesPanel"); if (!window.LOCAL_MODE || !box || box.hidden || writesBusy) return;
+  writesBusy = true;
+  fetch("/api/statements/recent").then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
+    const open = new Set([...$("writesList").querySelectorAll("details[open]")].map(x => x.dataset.prov));
+    const fresh = !$("writesList").querySelector("details");
+    $("writesList").innerHTML = (d.batches || []).length ? d.batches.map((b, i) => {
+      const rows = b.rows.map(r => `<tr${r.e.startsWith("[") ? ' class="meta"' : ""}><td>${esc(r.e)}</td><td class="a">${esc(r.a)}</td><td>${esc(String(r.v))}</td></tr>`).join("");
+      return `<details data-prov="${esc(b.prov)}"${open.has(b.prov) || (fresh && i < 3) ? " open" : ""}><summary><span class="wn">${esc(b.note || "(no note)")}</span><br><span class="wt">${esc(writesWhen(b.at))} · ${b.count} statement${b.count === 1 ? "" : "s"}</span></summary>` +
+        `<table>${rows}</table>${b.count > b.rows.length ? `<div class="more">…and ${b.count - b.rows.length} earlier in this batch</div>` : ""}</details>`;
+    }).join("") : `<p class="muted">Nothing written yet.</p>`;
+  }).catch(() => { $("writesList").innerHTML = `<p class="muted">Couldn't read the recent writes.</p>`; }).then(() => { writesBusy = false; });
+}
+function showWrites(on) {
+  $("writesPanel").hidden = !on; $("writesBtn").setAttribute("aria-expanded", String(on));
+  try { localStorage.setItem("flowm.writes", on ? "1" : ""); } catch (e) {}
+  if (on) loadWrites();
+}
 function loadStatements() {       // resolves once the page has the store's current statements
   if (!window.LOCAL_MODE) return Promise.resolve();
   if (stmtsLoading) return stmtsLoading;
   return stmtsLoading = fetch("/api/statements" + (stmts ? "?version=" + encodeURIComponent(stmts.version) : "")).then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(d => { if (d.same) return; const byEntity = new Map(), byAttr = new Map(), add = (m, k, r) => { const xs = m.get(k); xs ? xs.push(r) : m.set(k, [r]); };
       for (const r of d.statements) { add(byEntity, r[2], r); add(byAttr, r[1], r); }
-      stmts = { version: d.version, set: d.set, root: d.root, rows: d.statements, byEntity, byAttr }; libFromStatements(); stmtsChanged(); })
+      stmts = { version: d.version, set: d.set, root: d.root, rows: d.statements, byEntity, byAttr }; libFromStatements(); stmtsChanged(); loadWrites(); })
     .catch(() => {}).then(() => { stmtsLoading = null; });
 }
 const stmtsAbout = e => (stmts && stmts.byEntity.get(e)) || [];
@@ -5925,6 +5961,10 @@ $("status").addEventListener("click", () => { if (statusAct) { const a = statusA
 }
 $("menuBtn").onclick = e => { e.stopPropagation(); const m = $("hudMenu"); m.hidden = !m.hidden; $("menuBtn").setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) showRuns(false); };
 $("runsBtn").onclick = e => { e.stopPropagation(); showRuns($("runPanel").hidden); };
+$("writesBtn").onclick = e => { e.stopPropagation(); showWrites($("writesPanel").hidden); };
+$("writesClose").onclick = () => showWrites(false);
+for (const t of ["pointerdown", "pointerup", "wheel", "dblclick"]) $("writesPanel").addEventListener(t, e => e.stopPropagation());
+try { if (localStorage.getItem("flowm.writes")) showWrites(true); } catch (e) {}
 for (const t of ["pointerdown", "pointerup", "wheel"]) $("runPanel").addEventListener(t, e => e.stopPropagation());
 $("runPanel").addEventListener("keydown", e => { if (e.key === "Escape") showRuns(false); });
 $("hudMenu").addEventListener("pointerdown", e => e.stopPropagation());

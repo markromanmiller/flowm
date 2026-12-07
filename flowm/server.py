@@ -326,6 +326,8 @@ class Handler(BaseHTTPRequestHandler):
             meta = store.project(pr) or {}
             return self.send(200, json.dumps({"version": v, "set": meta.get("set"), "root": meta.get("review"),
                                               "statements": store.project_statements(pr)}))
+        if u.path == "/api/statements/recent":         # the writes sidebar: the project's latest batches, in shorthand
+            return self.send(200, json.dumps({"batches": store.recent_writes((store.project(pr) or {}).get("set"))}))
         if u.path == "/api/trunky/sets":               # the Trunky set node: set files in the readable directories
             return self.send(200, json.dumps({"sets": trunky_sets.sets(pr)}))
         if u.path == "/api/trunky/set":                # one set's statements and the names of what they mention

@@ -115,6 +115,52 @@ A_CALL = "11fd20a7-fd86-483e-b2f0-401c74f00613"            # aCall (FlowMNode ->
 A_CHOICE = "9c2d418e-18f9-48f5-af28-8eca16defc34"          # aChoice (JevChoiceCall -> one of its options)
 
 
+def recent_writes(set_name, batches=40, per=60):
+    """The latest writes to a set, newest first, one entry per ProvenanceInfo (each action writes one batch): its note,
+    when, and its statements in shorthand (names resolved; a statement about a statement shows what it is about)."""
+    f = config.SETS / (set_name or "")
+    if not set_name or not f.exists():
+        return []
+    rows = _raw_rows(f)
+    nm, by_h = names(), {r["handle"]: r for r in rows}
+    prov_of, info, order = {}, {}, []
+    for r in rows:
+        if r["attribute"] == PROVENANCE:
+            prov_of[r["entity"]] = r["value"]
+    provs = set(prov_of.values())
+    for i, r in enumerate(rows):
+        p = prov_of.get(r["handle"])
+        if r["attribute"] == PROVENANCE:
+            continue
+        if p is None and r["entity"] in provs:                    # a ProvenanceInfo's own slots
+            info.setdefault(r["entity"], {})[r["attribute"]] = r["value"]
+            continue
+        order.append((p or "", i))
+    last = {}
+    for p, i in order:
+        last[p] = i
+    keep = sorted(last, key=last.get, reverse=True)[:batches]
+    want = set(keep)
+    groups = {p: [] for p in keep}
+    for p, i in order:
+        if p in want:
+            groups[p].append(rows[i])
+
+    def short(r, depth=0):
+        a, e, v = r["attribute"], r["entity"], r["value"]
+        about = by_h.get(e)
+        ent = ("[" + short(about, depth + 1) + "]") if about is not None and depth < 1 else nm.get(e) or e[:8]
+        val = nm.get(v) or (v[:8] if r.get("value_type") == "uuid" and v != NIL else "∅" if v == NIL else v)
+        return {"e": ent, "a": nm.get(a) or a[:8], "v": val} if depth == 0 else f"{ent} · {nm.get(a) or a[:8]} = {str(val)[:60]}"
+
+    out = []
+    for p in keep:
+        g = groups[p]
+        out.append({"prov": p, "note": info.get(p, {}).get(NOTE, ""), "at": info.get(p, {}).get(RECORDED, ""), "count": len(g),
+                    "rows": [short(r) for r in g[-per:]]})
+    return out
+
+
 def project_statements(name):
     """The current statements a project's page needs: everything reachable from its review item, its FlowM nodes, and
     the items of the components and the statements under the attributes those nodes define, following attributes, item
