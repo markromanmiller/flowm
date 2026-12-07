@@ -342,6 +342,10 @@ button.run { padding: 3px 10px; font: 600 12px var(--sans); border-radius: 6px; 
 .node.sheet .colmulti { display: inline-flex; order: 5; align-items: center; gap: 2px; font: 11px var(--sans); color: var(--muted); margin-right: 4px; }
 .node.sheet td.ref select { width: 100%; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 4px 4px; }
 .node.sheet td.ref select:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--field); }
+.node.sheet td .cellv { display: block; box-sizing: border-box; padding: 5px 7px; min-height: 1.35em; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; cursor: text; }
+.node.sheet td .cellv:empty::before { content: "\200b"; }
+.node.sheet tr.fixh td .cellv { height: 100%; overflow: auto; }
+.node.sheet td:has(.cellv) { vertical-align: top; cursor: text; }
 .node.sheet td textarea { display: block; width: 100%; min-width: 0; box-sizing: border-box; border: 0; background: transparent; font: inherit; color: inherit; padding: 5px 7px;
   resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
 .node.sheet tr.fixh td textarea { height: 100%; overflow: auto; }
@@ -698,7 +702,7 @@ function attrIdsOf(n, id, I) {   // the values of n's attribute for one item, as
   itemsFresh(); const k = a + "|" + idsKey(I.ids);
   if (!attrAsked[k]) { attrAsked[k] = "pending"; const ids = [...I.ids];
     fetch("/api/attr/of", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, id: a }) }).then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then(v => { attrVals[k] = v; }).catch(() => { attrVals[k] = attrVals[k] || { values: {}, names: {} }; }).then(() => { attrAsked[k] = true; if (!busy) render(); }); }
+      .then(v => { attrVals[k] = v; }).catch(() => { attrVals[k] = attrVals[k] || { values: {}, names: {} }; }).then(() => { attrAsked[k] = true; renderSoon(); }); }
   if (!attrVals[k]) return null;
   return attrVals[k].values[id] || [];
 }
@@ -723,7 +727,7 @@ function loadAttrs(n) {                          // the attribute list: whatever
   itemsFresh(); const I = sets().inOf(n.id), k = idsKey(I.ids);
   if (!attrListAsked[k]) { attrListAsked[k] = true;
     fetch("/api/attrs/of", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [...I.ids] }) }).then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then(a => { attrLists[k] = a; if (!busy) render(); }).catch(() => { attrLists[k] = []; }); }
+      .then(a => { attrLists[k] = a; renderSoon(); }).catch(() => { attrLists[k] = []; }); }
   return attrLists[k] ? attrWholes(n, I).concat(attrLists[k]) : null;
 }
 function attrLines(n, v) {        // an Attribute's values as text: one per line, bulleted when it holds several (a/an, by Trunky's convention)
@@ -895,7 +899,7 @@ function embFetch(n) {          // the similarities of what it reads now, from t
   if (embAsked[n.id] === key) return; embAsked[n.id] = key;
   const T = sets().inOf(n.id).type;
   fetch("/api/embed/sim", { method: "POST", headers: { "Content-Type": "application/json" }, body }).then(r => r.ok ? r.json() : null)
-    .then(d => { if (embAsked[n.id] !== key) return; embDoc[n.id] = d && { ...d, T }; delete embImg[n.id]; if (!busy) render(); }).catch(() => {});
+    .then(d => { if (embAsked[n.id] !== key) return; embDoc[n.id] = d && { ...d, T }; delete embImg[n.id]; renderSoon(); }).catch(() => {});
 }
 function embWired(n) {          // what an Embed node reads, in words (null: each item's own text)
   const ins = wires().filter(e => e.to === n.id && nodeById(e.from) && !isOrderWire(e)), by = k => ins.find(e => nodeById(e.from).kind === k), c = e => esc(nodeById(e.from).code || "?");
@@ -973,7 +977,7 @@ function dgFetch(n) {          // the tree, from the server: the wired Embed nod
   const key = idsKey(new Set([body])) + "|" + body.length + "|" + (runLog.ranAt || ""), T = sets().inOf(E.id).type;
   if (dgAsked[n.id] === key) return; dgAsked[n.id] = key;
   fetch("/api/dendro", { method: "POST", headers: { "Content-Type": "application/json" }, body }).then(r => r.ok ? r.json() : null)
-    .then(d => { if (dgAsked[n.id] !== key) return; dgDoc[n.id] = d && { ...d, T }; if (!busy) render(); }).catch(() => {});
+    .then(d => { if (dgAsked[n.id] !== key) return; dgDoc[n.id] = d && { ...d, T }; renderSoon(); }).catch(() => {});
 }
 const dgCutGuess = d => { const hs = d.Z.map(z => z[2]); return +(hs[Math.max(0, hs.length - 4)] || 0.5).toFixed(2); };   // a height giving about four groups
 function dgSvg(d, W, rowH) {    // the tree, root at the left, leaves at the right edge beside their labels
@@ -1064,10 +1068,10 @@ const lookupDone = (id, slot) => stmtsAbout(id).some(r => r[1] === TID.lookupDon
 const LOOKUPS = {}, LOOKED = new Set();   // node|attribute -> {busy, n} | {error} | {done}; the automatic look-ups made
 function lookupRun(n, key, ids, refresh) {
   const k = n.id + "|" + key; if ((LOOKUPS[k] || {}).busy || !ids.length) return;
-  LOOKUPS[k] = { busy: true, n: ids.length }; if (flow && !busy) render();
+  LOOKUPS[k] = { busy: true, n: ids.length }; renderSoon();
   fetch("/api/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attr: key, ids, refresh }) })
     .then(r => r.json()).then(d => { LOOKUPS[k] = d.error ? { error: d.error } : { done: d.slots || [] }; storeFresh(); return loadStatements(); })
-    .catch(e => { LOOKUPS[k] = { error: String(e) }; }).then(() => { if (flow && !busy) render(); });
+    .catch(e => { LOOKUPS[k] = { error: String(e) }; }).then(() => { renderSoon(); });
 }
 function lookupHtml(n, key, I) {  // fetch what isn't fetched yet (once on its own), and say what the last look-up did
   const slots = [...I.ids].map(x => [x, lookupSlotOf(x, key)]).filter(x => x[1]); if (!slots.length) return "";
@@ -1173,7 +1177,7 @@ function csvPlan(n, write) {
         storeFresh(); await loadStatements(); P.k = null;
         setStatus(`${n.code || "CSV sheet"}: ${d.new} new rows, ${d.changed} changed, ${d.removed} removed${d.rules ? `, ${d.rules} links` : ""}`);
       }
-    }).catch(e => { P.rep = { error: String(e) }; }).then(() => { P.busy = false; if (!busy) render(); });
+    }).catch(e => { P.rep = { error: String(e) }; }).then(() => { P.busy = false; renderSoon(); });
   return P;
 }
 function csvUpload(n, file) {
@@ -1694,7 +1698,7 @@ function holdSizes() {
 function applyView() {
   $("layer").style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
   const low = view.k < READABLE;
-  if (cv.classList.contains("lod-low") !== low) { if (low) holdSizes(); cv.classList.toggle("lod-low", low); holdSizes(); document.querySelectorAll(".node textarea").forEach(grow); drawEdges();
+  if (cv.classList.contains("lod-low") !== low) { if (low) holdSizes(); cv.classList.toggle("lod-low", low); holdSizes(); growAll(document.querySelectorAll(".node textarea")); drawEdges();
     lodDirty = true; if (!busy && flow) { lodDirty = false; render(); } }   // chips change size: decide again whether they collapse to counts
 }
 function contentBox() {          // the flow's extent on the canvas (unscaled), or null when empty
@@ -2554,7 +2558,7 @@ function reproject() {           // read the answers again, unless yours are sti
 function stmtsChanged() {
   if (syncing) { syncAgain = true; return; }
   if (answerChanges().length) { saveManual(true); return; }    // yours first: the sync reads everything again when it's done
-  reproject(); remerge(); setsStale(); if (flow && !busy) render();
+  reproject(); remerge(); setsStale(); renderSoon();
 }
 function optionList(n) {
   if (n.answerKind === "choice") return (n.options || []).map(o => [String(o.name || "").trim(), String(o.crit || o.criterion || "").trim()]).filter(o => o[0]);
@@ -3878,8 +3882,8 @@ async function saveManual(quiet) {     // nodes with terms: as statements (syncA
     } catch (e) { setStatus("Couldn't save the answer (" + ((e && (e.code || e.message)) || e) + ")", true); }
     finally {
       syncing = null;
-      if (syncAgain) { syncAgain = false; if (answerChanges().length) saveManual(true); else { reproject(); remerge(); setsStale(); if (flow && !busy) render(); } }
-      else { reproject(); remerge(); setsStale(); if (flow && !busy) render(); }
+      if (syncAgain) { syncAgain = false; if (answerChanges().length) saveManual(true); else { reproject(); remerge(); setsStale(); renderSoon(); } }
+      else { reproject(); remerge(); setsStale(); renderSoon(); }
     }
   })();
   return syncing;
@@ -4062,7 +4066,7 @@ function sheetHtml(n) {
         return `<td class="inc${v.ok ? "" : " none"}" title="${esc(v.ok ? t : v.head)}"><div>${esc(v.ok ? t : "–")}</div></td>`; }).join("")
         + srcCols.map(l => { const v = (fc.get(l) || new Map()).get(r.id) || ""; return `<td class="inc${v ? "" : " none"}"><div>${esc(v || "–")}</div></td>`; }).join("");
       const rh = rowHeight(n, r.key), hs = rh ? ` style="height:${rh}px"` : "";
-      return `<tr data-rowk="${esc(r.key)}"${rh ? ` class="fixh"` : ""}${hs}><th class="pp" title="${esc(r.title)}"><b>${r.tag}</b>${esc(r.title)}${wired ? "" : `<button class="mini" data-rowdel="${r.key}"${ro} aria-label="Delete row ${r.tag}" title="Delete this row">✕</button>`}<span class="rowrz" data-rowrz="${esc(r.key)}" title="Drag to set this row's height; double-click to fit its text again"></span></th>${inc}${cols.map(col => col.type === "ref" ? refCellHtml(n, col, r, c[col.id], ro) : cellItem(n, col, c[col.id]) ? itemCellHtml(n, col, c[col.id]) : `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><textarea rows="1" data-cell="${r.key}|${col.id}" aria-label="${r.tag}, ${esc(col.name)}"${ro}>${esc(c[col.id] || "")}</textarea></td>`).join("")}<td></td></tr>`; }).join("");
+      return `<tr data-rowk="${esc(r.key)}"${rh ? ` class="fixh"` : ""}${hs}><th class="pp" title="${esc(r.title)}"><b>${r.tag}</b>${esc(r.title)}${wired ? "" : `<button class="mini" data-rowdel="${r.key}"${ro} aria-label="Delete row ${r.tag}" title="Delete this row">✕</button>`}<span class="rowrz" data-rowrz="${esc(r.key)}" title="Drag to set this row's height; double-click to fit its text again"></span></th>${inc}${cols.map(col => col.type === "ref" ? refCellHtml(n, col, r, c[col.id], ro) : cellItem(n, col, c[col.id]) ? itemCellHtml(n, col, c[col.id]) : `<td${String(c[col.id] || "").trim() ? ` class="filled"` : ""}><div class="cellv" data-cell="${r.key}|${col.id}" data-lazy="1" role="textbox" aria-label="${r.tag}, ${esc(col.name)}"${ro ? "" : ` tabindex="0"`}>${esc(c[col.id] || "")}</div></td>`).join("")}<td></td></tr>`; }).join("");
     h += `</tbody></table>`;
     if (!wired) h += `<div class="shadd"><button class="mini" data-rowadd${ro} title="Add a row">+ row</button>${rows.length ? "" : ` <span class="muted">Make a row for each thing you want to work with; wire a column into a Manual board to sort them as cards.</span>`}</div>`;
     else if (!rows.length) h += `<div class="shempty">Nothing comes in yet.</div>`;
@@ -4236,6 +4240,20 @@ function bindSheet(el, n) {
     setStatus(`Deleted the column “${col.name || "(unnamed)"}”${filled ? ` and ${filled} ${filled === 1 ? "cell" : "cells"}` : ""}`);
   });
   el.querySelectorAll("[data-cell]").forEach(x => {
+    if (x.dataset.lazy) { const go = () => { if (!x.isConnected) return; const t = cellActivate(x); if (t) t.focus(); };
+      x.addEventListener("focus", go); x.addEventListener("click", go); x.addEventListener("pointerdown", e => e.stopPropagation()); return; }
+    bindCell(el, n, x);
+  });
+}
+function cellActivate(div) {      // a Sheet cell becomes a textarea when it's edited: hundreds of textareas made each redraw take
+  const nodeEl = div.closest(".node[data-id]"), n = nodeEl && nodeById(nodeEl.dataset.id); if (!n || !div.dataset.lazy) return div;   // seconds
+  const t = document.createElement("textarea"); t.rows = 1; t.dataset.cell = div.dataset.cell; t.setAttribute("aria-label", div.getAttribute("aria-label") || "");
+  t.value = div.textContent; div.replaceWith(t);
+  if (!t.closest("tr.fixh")) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
+  t.addEventListener("pointerdown", e => e.stopPropagation()); bindCell(nodeEl, n, t); return t;
+}
+function bindCell(el, n, x) {
+  {
     const [pid, cid] = x.dataset.cell.split("|");
     x.addEventListener("input", () => { setCell(n, pid, cid, x.value); x.parentElement.classList.toggle("filled", !!x.value.trim()); sheetSave();
       if (!x.closest("tr.fixh")) { x.style.height = "auto"; x.style.height = x.scrollHeight + "px"; } });
@@ -4243,10 +4261,11 @@ function bindSheet(el, n) {
     x.addEventListener("keydown", e => {                          // Enter / Shift+Enter: the same column, next / previous row; Alt or Ctrl+Enter: a new line
       if (e.key !== "Enter" || x.tagName === "SELECT") return; e.preventDefault();
       if (e.altKey || e.ctrlKey || e.metaKey) { document.execCommand("insertText", false, "\n"); return; }
-      const all = [...el.querySelectorAll(`[data-cell$="|${cid}"]`)], i = all.indexOf(x), t = all[i + (e.shiftKey ? -1 : 1)];
-      if (t) { t.focus(); t.select(); } else x.blur();
+      const all = [...el.querySelectorAll(`[data-cell$="|${cid}"]`)], i = all.indexOf(x), t0 = all[i + (e.shiftKey ? -1 : 1)];
+      const t = t0 && t0.dataset.lazy ? cellActivate(t0) : t0;
+      if (t) { t.focus(); if (t.select) t.select(); } else x.blur();
     });
-  });
+  }
 }
 
 // ---- Match: an extraction's old items (left) and current items (right) for one whole at a time. A line between an old
@@ -4485,7 +4504,13 @@ function fullscreenCard(el, n) {   // in render(): the ⛶ button, and the card 
   el.insertAdjacentHTML("afterbegin", `<button class="fsx" data-act="unfull" title="Back to the canvas (Esc)" aria-label="Close fullscreen">×</button>`);
   return true;
 }
+let renderTimer = null;
+function renderSoon() {          // a redraw once whatever else arrives with it is in: after a write, the statements, attribute
+  if (renderTimer) return;       // lists and a CSV plan each came back and each redrew the whole page (a dozen redraws)
+  renderTimer = setTimeout(() => { renderTimer = null; if (flow && !busy) render(); }, 30);
+}
 function render() {
+  if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
   setsStale();
   const SCROLL_KEEP = ".node .bd, .node .lim-list, .node .mq, .node textarea, .node .pv-pages, .node .ts-tab";
   if (!flow) return;
@@ -4521,10 +4546,10 @@ function render() {
   if (!$("runPanel").hidden) runPanel();
   const unscroll = () => scrolls.forEach(sc => { const nd = document.querySelector(`.node[data-id="${sc.id}"]`), x = nd && nd.querySelectorAll(SCROLL_KEEP)[sc.i]; if (x) { x.scrollTop = sc.t; x.scrollLeft = sc.l; } });
   if (scrolls.length) { unscroll(); requestAnimationFrame(unscroll); }      // again once a sheet's rows have grown to fit their text
-  if (keep) { const x = document.querySelector(`.node[data-id="${keep.node}"] ${keep.sel}`);
+  if (keep) { let x = document.querySelector(`.node[data-id="${keep.node}"] ${keep.sel}`); if (x && x.dataset.lazy) x = cellActivate(x);
     if (x) { if (x.value !== keep.v) { x.value = keep.v; if (keep.cell) { const [pid, cid] = keep.cell.split("|"), n = nodeById(keep.node); if (n) { setCell(n, pid, cid, keep.v); sheetSave(); } } }
              x.focus({ preventScroll: true }); try { x.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
-  box.querySelectorAll("textarea").forEach(grow);
+  growAll(box.querySelectorAll("textarea"));
   requestAnimationFrame(() => { collapseChips(); holdSizes(); drawEdges(); });
   updateButtons(); inactiveLabel();
 }
@@ -4546,6 +4571,12 @@ function collapseChips() {                     // a row of result chips wrapping
   });
 }
 function grow(t) { if (t.classList.contains("sk")) return; t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
+function growAll(ts) {           // grow() for many at once: all writes, then all reads, then all writes, so the page is laid out
+  ts = [...ts].filter(t => !t.classList.contains("sk"));   // once, not once per textarea (890 cells took seconds)
+  ts.forEach(t => { t.style.height = "auto"; });
+  const hs = ts.map(t => t.scrollHeight);
+  ts.forEach((t, i) => { t.style.height = hs[i] + "px"; });
+}
 function attachDrag(handle, target, get, set, canStart, group) {
   let d = null;
   handle.addEventListener("pointerdown", e => {
@@ -4827,7 +4858,7 @@ function tsShort(id, names) {        // Trunky's shorthand: {acf5:theName}, or {
   const nm = names[id]; return `{${id.slice(0, 4)}${nm ? ":" + nm : ""}}`;
 }
 function tsLoad(n) {
-  if (!tsListAsked) { tsListAsked = true; fetch("/api/trunky/sets").then(r => r.json()).then(d => { tsList = d.sets || []; }, () => { tsList = []; }).then(() => { if (!busy) render(); }); }
+  if (!tsListAsked) { tsListAsked = true; fetch("/api/trunky/sets").then(r => r.json()).then(d => { tsList = d.sets || []; }, () => { tsList = []; }).then(() => { renderSoon(); }); }
   const k = tsKey(n); if (!k || tsData[k] || tsAsked[k]) return;
   tsAsked[k] = true;
   fetch(`/api/trunky/set?dir=${encodeURIComponent(n.tdir)}&file=${encodeURIComponent(n.tfile)}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
@@ -4837,7 +4868,7 @@ function tsLoad(n) {
     for (const r of d.rows) KNOWN_NAMES.set(r[0], `${tsShort(r[1], d.names)} of ${tsShort(r[2], d.names)} is ${v(r)}`.slice(0, 300));
     for (const i of items) if (d.names[i] && !KNOWN_NAMES.has(i)) KNOWN_NAMES.set(i, d.names[i]);
     tsData[k] = { rows: d.rows, names: d.names, by, handles: d.rows.map(r => r[0]), items: [...items] };
-  }, () => { tsData[k] = { failed: true }; }).then(() => { setsStale(); if (!busy) render(); });
+  }, () => { tsData[k] = { failed: true }; }).then(() => { setsStale(); renderSoon(); });
 }
 const tsOf = n => (n && tsData[tsKey(n)]) || null;
 function tsPart(r, port, names) {    // one statement's part on a port: [text, item id or null]
@@ -4994,7 +5025,7 @@ function ftCannot(n, pid, undoHandle) {   // "Can't get it": theFullTextLocation
 function libFromStatements() {   // the paper list, read again whenever the statements are (the core calls this)
   if (!stmts) return;
   if (!ftWatching && window.LOCAL_MODE) { ftWatching = true;
-    db.doc("fulltext/status").onSnapshot(s => { FT_STATUS = (s.exists && s.data()) || {}; remerge(); if (flow && !busy) render(); }); }
+    db.doc("fulltext/status").onSnapshot(s => { FT_STATUS = (s.exists && s.data()) || {}; remerge(); renderSoon(); }); }
   const one = (id, a) => stmtValues(id, a)[0] || "";
   const ids = stmts.root ? [...new Set(stmtsAbout(stmts.root).filter(r => r[1] === PT.inclusion && r[4] === "uuid").map(r => r[3]))] : [];
   const ps = ids.map(id => ({ id, title: one(id, TID.name), abstract: one(id, PT.abstract), doi: one(id, PT.doi),
@@ -5112,7 +5143,7 @@ function pvLoad(key, paper, quotes, nid) {
   if (pvAsked[key]) return; pvAsked[key] = true;
   fetch("/api/pdfview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paper, quotes }) })
     .then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { pvData[key] = d; }, () => { pvData[key] = { failed: true }; delete pvAsked[key]; })
-    .then(() => { pvScroll[nid] = true; if (!busy) render(); });
+    .then(() => { pvScroll[nid] = true; renderSoon(); });
 }
 function pvState(n) {
   const I = sets().inOf(n.id), ids = [...I.ids].sort(itemOrder(I.type));
@@ -5164,12 +5195,12 @@ function pdfviewBind(el, n) {
 const citeDataBy = {}, citeAsked = {}, citeAdded = {}, citeUpd = {}, citeRej = {}, citeRejDraft = {}; const workInfo = {}, workAsked = new Set(), citesOpen = {};
 function loadCites(fw) {                   // fw: also the works citing these papers (OpenAlex; one call per 200)
   itemsFresh(); if (citeAsked[fw]) return; citeAsked[fw] = true;
-  fetch("/api/cites?forward=" + fw).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { citeDataBy[fw] = d; }, () => { citeDataBy[fw] = { refs: {}, info: {}, missing: [], failed: true }; }).then(() => { delete citeUpd[fw]; if (!busy) render(); });
+  fetch("/api/cites?forward=" + fw).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { citeDataBy[fw] = d; }, () => { citeDataBy[fw] = { refs: {}, info: {}, missing: [], failed: true }; }).then(() => { delete citeUpd[fw]; renderSoon(); });
 }
 function askWorks(keys) {
   const need = keys.filter(k => /^W\d+$/.test(k) && !workAsked.has(k)); if (!need.length) return;
   need.forEach(k => workAsked.add(k));
-  fetch("/api/works?ids=" + need.join(",")).then(r => r.ok ? r.json() : {}).then(w => { Object.assign(workInfo, w); need.forEach(k => { if (!workInfo[k]) workInfo[k] = { gone: true }; }); if (!busy) render(); }).catch(() => {});
+  fetch("/api/works?ids=" + need.join(",")).then(r => r.ok ? r.json() : {}).then(w => { Object.assign(workInfo, w); need.forEach(k => { if (!workInfo[k]) workInfo[k] = { gone: true }; }); renderSoon(); }).catch(() => {});
 }
 const clRead = {}, clRes = {}, clBusy = {}, clAdded = {}, clEdit = {};      // text -> reading; cite -> match; node id -> progress
 const clHue = i => (i * 137.508 + 200) % 360, clCol = (i, a) => `hsl(${clHue(i).toFixed(0)} 70% 55% / ${a})`;
@@ -5188,7 +5219,7 @@ function clMatch(n, cached) {
   for (let i = 0; i < todo.length; i += size) chain = chain.then(() => {
     if (!cached && clBusy[n.id] && clBusy[n.id].stop) return;
     return clPost("/api/citelist/match", { cites: todo.slice(i, i + size), cached }).then(d => {
-      d.results.forEach(r => { clRes[r.cite] = r; }); if (!cached && clBusy[n.id]) clBusy[n.id].done = Math.min(todo.length, i + size); if (!busy) render(); });
+      d.results.forEach(r => { clRes[r.cite] = r; }); if (!cached && clBusy[n.id]) clBusy[n.id].done = Math.min(todo.length, i + size); renderSoon(); });
   });
   return chain.then(() => {                                   // in-project and repeat marks span the whole list: ask once more, from the cache
     if (!cached) return clPost("/api/citelist/match", { cites: cs.slice(0, 25), cached: true }).then(d => d.results.forEach(r => { clRes[r.cite] = r; }));
@@ -5207,7 +5238,7 @@ function citelistBody(n) {
   if (t.trim() && rd === undefined) {                         // already read? (cached on the server; no call)
     clRead[t] = null;
     clPost("/api/citelist/read", { text: t, cached: true }).then(d => { clRead[t] = d.papers ? d : false; if (d.papers) return clMatch(n, true); })
-      .then(() => { if (!busy) render(); }).catch(() => { delete clRead[t]; });
+      .then(() => { renderSoon(); }).catch(() => { delete clRead[t]; });
   }
   const read = rd && rd.papers, editing = !read || clEdit[n.id];
   const ps = read ? rd.papers : [], cs = clCites(n), rs = cs.map(c => clRes[c.cite]);
@@ -5278,7 +5309,7 @@ function searchBody(n) {
   const num = Object.fromEntries(papers.map((p, i) => [p.id, i + 1]));
   if (r === undefined && (n.query || "").trim() && !searchBusy[key]) {           // a search already made with these settings (cached; no call)
     searchBusy[key] = "cache"; fetch("/api/search/run?cached=1&q=" + encodeURIComponent(n.query.trim()) + "&sort=" + (n.sort || "relevance") + "&n=" + top)
-      .then(x => x.ok ? x.json() : null).then(d => { searchRes[key] = d; delete searchBusy[key]; if (!busy) render(); }).catch(() => { delete searchBusy[key]; });
+      .then(x => x.ok ? x.json() : null).then(d => { searchRes[key] = d; delete searchBusy[key]; renderSoon(); }).catch(() => { delete searchBusy[key]; });
   }
   const rows = r && r.results ? r.results.map(w => { const inS = w.inSave || (papers.find(p => p.id === w.id) || {}).id, done = searchAdded[w.id];
     return `<div class="qrow"><span class="lt"><a href="https://openalex.org/${esc(w.id)}" target="_blank" rel="noopener">${esc(w.title || w.id)}</a> <span class="muted">${esc([w.authors, w.year, w.venue].filter(Boolean).join(", "))}${w.citedBy != null ? ` · cited by ${w.citedBy}` : ""}</span></span>
@@ -5696,7 +5727,7 @@ function loadPeers() {
   (peerList ? Promise.resolve(peerList) : fetch("/api/projects").then(r => r.json()).then(d => (peerList = d.projects.filter(p => p !== SAVE_CUR))))
     .then(list => Promise.all(list.map(s => fetch("/api/peer?peer=" + encodeURIComponent(s)).then(r => r.ok ? r.json() : null).then(d => {
       if (d) { pairsAsJoin(d.flow.nodes); PEERS[s] = { nodes: d.flow.nodes || [], answers: d.answers || {} }; } }))))
-    .then(() => { settleLinks(); if (!busy) render(); }).catch(() => {});
+    .then(() => { settleLinks(); renderSoon(); }).catch(() => {});
 }
 function members(n) {                          // the other copies: [{p: project, t: node}]
   const g = groupIn(SAVE_CUR, n); if (!g) return [];
@@ -5922,11 +5953,11 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     if (pendingAdds) { const a = pendingAdds; pendingAdds = null; window.applyAdditions(a); }
   };
   refs.flow.onSnapshot(s => onFlowSnap(s), e => { clearTimeout(timer); setStatus("Lost the connection (" + e.code + "); reload to reconnect", true); });
-  refs.log.onSnapshot(s => { runLog = (s.exists && s.data()) || {}; if (flow && !busy) render(); }, () => {});   // when the last run was, what it cost
+  refs.log.onSnapshot(s => { runLog = (s.exists && s.data()) || {}; renderSoon(); }, () => {});   // when the last run was, what it cost
   let changedSeen = null;          // store/changed: a run, an upload or another device wrote to the store; read it again
   refs.changed.onSnapshot(s => { const at = s.exists ? (s.data() || {}).at : ""; if (changedSeen !== null && at !== changedSeen) { storeFresh(); loadStatements(); } changedSeen = at; }, () => {});
   refs.man = db.doc("manual/answers");
-  refs.man.onSnapshot(s => { manualJson = (s.exists && s.data()) || {}; if (window.LOCAL_MODE) reproject(); else manualAns = manualJson; remerge(); if (flow && !busy) render(); }, () => {});
+  refs.man.onSnapshot(s => { manualJson = (s.exists && s.data()) || {}; if (window.LOCAL_MODE) reproject(); else manualAns = manualJson; remerge(); renderSoon(); }, () => {});
   refs.req.onSnapshot(s => { request = s.exists ? s.data() : null; if (flow) render(); }, () => {});
   let pendingAdds = null;
   window.applyAdditions = adds => {                    // once each; deleted nodes stay deleted (the addition stays listed)
@@ -5948,7 +5979,7 @@ for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEve
     setStatus("Added from outside: " + todo.map(a => a.label || a.id).join(", "));
   };
   db.doc("flows/additions").onSnapshot(s => { if (s.exists) { if (busy) { setTimeout(() => window.applyAdditions(s.data()), 1500); } else window.applyAdditions(s.data()); } }, () => {});
-  if (window.LOCAL_MODE) db.doc("runs/status").onSnapshot(s => { runStatus = s.exists ? s.data() : null; announceRun(runStatus); updRunbar(); planContinue(); if (flow && !busy) render(); }, () => {});
+  if (window.LOCAL_MODE) db.doc("runs/status").onSnapshot(s => { runStatus = s.exists ? s.data() : null; announceRun(runStatus); updRunbar(); planContinue(); renderSoon(); }, () => {});
   if (window.LOCAL_MODE) db.doc(PLAN_DOC).onSnapshot(s => { const p = s.exists ? s.data() : null;
     if (p && (!planDoc || p.run !== planDoc.run || (p.round || 0) >= (planDoc.round || 0))) planDoc = p; planContinue(); }, () => {});
 })();

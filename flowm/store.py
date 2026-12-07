@@ -65,16 +65,42 @@ def current(nil=False):
     return _cache["every"] if nil else _cache["rows"]
 
 
+_raw = {}                        # path -> {ino, size, head, rows}: each set file's rows as parsed so far
+
+
+def _raw_rows(f):
+    """Every row of a set file. Set files only grow (append-only), so a file read before is read on from where it ended;
+    one that shrank or was replaced is read again whole. Read under a shared lock: writers append under an exclusive one."""
+    st = f.stat()
+    c = _raw.get(str(f))
+    if c and c["ino"] == st.st_ino and c["size"] == st.st_size:
+        return c["rows"]
+    with open(f, newline="", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_SH)
+        size = __import__("os").fstat(fh.fileno()).st_size
+        if c and c["ino"] == st.st_ino and c["size"] < size:
+            fh.seek(c["size"])
+            head, rows = c["head"], list(c["rows"])
+        else:
+            rd = csv.reader(fh)
+            head, rows = next(rd, None), []
+            if head is None:
+                return []
+        name = f.name
+        for x in csv.reader(fh.read().splitlines(keepends=True)):
+            r = dict(zip(head, x)); r["set"] = name
+            rows.append(r)
+    _raw[str(f)] = {"ino": st.st_ino, "size": size, "head": head, "rows": rows}
+    return rows
+
+
 def read_current(files):
     """The current view of any set files (also a Trunky instance's sets/): every row, minus rows replaced or retracted
     (aReplacement, anErratum), rows whose theRemovalTime has passed, and empty values. current() also drops Trunky's
     nil UUID, which records that a value is known to be absent, unless asked to keep it."""
     rows = []
     for f in files:
-        with open(f, newline="", encoding="utf-8") as fh:
-            for r in csv.DictReader(fh):
-                r["set"] = Path(f).name
-                rows.append(r)
+        rows += _raw_rows(Path(f))
     now = dt.datetime.now(dt.timezone.utc)
     gone = {r["entity"] for r in rows if r["attribute"] in (REPLACEMENT, ERRATUM, REWRITING)}   # a rewritten one: still meaningful, not current
     when = {r["handle"]: _time(r["value"]) for r in rows if r["attribute"] == REMOVAL}

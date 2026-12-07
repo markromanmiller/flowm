@@ -12,10 +12,8 @@ def values_of(ids, rows=None, items=False):
     second step is item-valued."""
     ids, values, rows = set(ids), {}, list(rows if rows is not None else store.current())
     hops = {}                                          # target item -> [(entity, a)]
-    def add(a, ent, v):
-        vs = values.setdefault(a, {}).setdefault(ent, [])
-        if v not in vs:
-            vs.append(v)
+    def add(a, ent, v):                                # a dict as an ordered set: a hub item (one course, 1500 submissions)
+        values.setdefault(a, {}).setdefault(ent, {})[v] = None   # reached from 800 rows made a list's `in` quadratic
     for r in rows:
         if r["entity"] not in ids or r["attribute"] in (store.NAME, LOOKUP_DONE):
             continue
@@ -29,7 +27,7 @@ def values_of(ids, rows=None, items=False):
         if r["entity"] in hops and r["attribute"] not in (store.NAME, store.COMPONENT, LOOKUP_DONE) and (items or r.get("value_type", "str") != "uuid"):
             for ent, a in hops[r["entity"]]:
                 add(a + "." + r["attribute"], ent, r["value"])
-    return values
+    return {a: {e: list(vs) for e, vs in per.items()} for a, per in values.items()}
 
 
 def path_name(a, names):
