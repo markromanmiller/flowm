@@ -325,6 +325,88 @@ def record(project, n, call, pid, answer, recorded=None, note=None, digest=None)
     return made
 
 
+def named_attr(project, n, mint=True):
+    """The attribute an Ask's Writes names (one answer per item), or None: the node's terms.attr if it has one, else the
+    attribute its FlowMNode defines under that name, else (mint) a new one, defined by the node (aDefinedTerm)."""
+    if n.get("kind") == "extract" and n.get("multi"):
+        return None
+    a = ((n.get("terms") or {}).get("attr") or "").strip()
+    name = str(n.get("target") or "").strip()
+    if a or not name:
+        return a or None
+    rows, by_ent, ids = _index()
+    key = f"{project}/{n['id']}"
+    node = next((r["entity"] for r in rows if r["attribute"] == store.FLOWM_NODE_ID and r["value"] == key), None)
+    nm = store.names()
+    calls = {r["value"] for r in by_ent.get(node, []) if r["attribute"] == vocab.A_CALL} if node else set()
+    got = next((r["value"] for r in by_ent.get(node, []) if r["attribute"] == store.DEFINED_TERM and r["value"] not in calls
+                and nm.get(r["value"]) == name), None) if node else None
+    if got or not mint:
+        return got
+    st = []
+    if not node:
+        node = u()
+        st += [(store.COMPONENT, node, vocab.FLOWM_NODE, "uuid"), (store.FLOWM_NODE_ID, node, key, "str")]
+    a = u()
+    st += [(store.NAME, a, name, "str"), (store.DEFINED_TERM, node, a, "uuid"),
+           (vocab.INTENT, a, f"What {n.get('code') or n['id']} in FlowM project {project} answers about each item: its "
+                             "current call's answer, copied here (theFlowMCall of the provenance says which call).", "str")]
+    store.write(store.project(project)["set"], st, f"FlowM: {n.get('code') or n['id']}'s attribute {name} (new).")
+    return a
+
+
+def sync_named(project, n, call, entities, fresh=()):
+    """Copy the current call's answer about each entity to the attribute the Ask's Writes names. A value already there is
+    replaced (aReplacement) when the call has a different answer and either the item was just asked (fresh) or the value
+    came from an earlier call (theFlowMCall of its provenance); a value someone entered stays until the item is asked
+    again. "Nothing found" ends the value of an item just asked. Returns how many values changed."""
+    attr = named_attr(project, n)
+    if not attr or not call:
+        return 0
+    every = store.current(nil=True)
+    want = set(entities)
+    prov_of = {r["entity"]: r["value"] for r in every if r["attribute"] == store.PROVENANCE}
+    by_call = {r["entity"] for r in every if r["attribute"] == vocab.FLOWM_CALL}
+    names = store.names()
+    ans, cur = {}, {}
+    for r in every:
+        if r["entity"] in want:
+            if r["attribute"] == call:
+                ans[r["entity"]] = r
+            elif r["attribute"] == attr:
+                cur.setdefault(r["entity"], []).append(r)
+    st, changed, now = [], 0, utc_now()
+    fresh = set(fresh)
+    for e in want:
+        r = ans.get(e)
+        if not r:
+            continue
+        if r["value"] == store.NIL:
+            if e in fresh:
+                st += [(store.REMOVAL, x["handle"], now, "str") for x in cur.get(e, [])]
+                changed += bool(cur.get(e))
+            continue
+        v, t = (r["value"], r["value_type"]) if n["kind"] != "choice" else (names.get(r["value"], ""), "str")
+        if not str(v).strip():
+            continue
+        old = cur.get(e, [])
+        if any(x["value"] == v for x in old):
+            continue
+        if old and not (e in fresh or any(prov_of.get(x["handle"]) in by_call for x in old)):
+            continue                                        # someone's own value: kept until the item is asked again
+        h = u()
+        st.append((h, attr, e, v, t))
+        if old:
+            st.append((store.REPLACEMENT, old[0]["handle"], h, "uuid"))
+            st += [(store.REMOVAL, x["handle"], now, "str") for x in old[1:]]
+        changed += 1
+    if st:
+        name = names.get(attr) or str(n.get("target") or "its attribute")
+        store.write(store.project(project)["set"], st, f"FlowM: {n.get('code') or n['id']}'s answers copied to {name} ({names.get(call) or call[:8]}).",
+                    about_provenance=[(vocab.FLOWM_CALL, call, "uuid")])
+    return changed
+
+
 # ---- Jev calls (noul, choice): the same node/call split as extractions, by UUID (flowm/vocab.py) ----
 
 def jev_def(n):

@@ -1729,3 +1729,12 @@ ded056b6-1026-4a98-a7fd-7220ec31df8e,d9496c5d-6e55-43ca-84bf-72d565c33419,4396fc
 4dc54a0f-7a58-4caa-8eaf-f740285c2f06,d9496c5d-6e55-43ca-84bf-72d565c33419,3aebcd1e-3cf3-4adc-b1b7-baf6e1d7570e,4e185d91-f992-482e-a00a-19dbc299c1ce,uuid
 ffbc60cb-04e6-4f80-ba92-fedeb8b4fddb,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,80b6f91b-93f8-4eee-ab76-9c7583daf281,uuid
 9e39bb35-60cd-4431-9f8c-f77bf118edac,d9496c5d-6e55-43ca-84bf-72d565c33419,ffbc60cb-04e6-4f80-ba92-fedeb8b4fddb,4e185d91-f992-482e-a00a-19dbc299c1ce,uuid
+bc1977ae-7e52-4eef-b31a-0b39db9a107b,90c2b9bb-ff6b-4f84-a29b-7b9e8dcfe04a,03a7225d-5b06-4551-9b15-39e1811a1f70,622966de-0519-4a9b-a2d5-95a99850ba42,uuid
+830f1875-ebe1-4119-9e3e-c48c66bbe91a,29a25e0e-3f32-4787-965e-3ecc917d6fef,03a7225d-5b06-4551-9b15-39e1811a1f70,FlowM's vocabulary for the generic refactor (flowm/vocab.py).,str
+e319857b-8e94-4054-9188-8858d8f65a93,a1e6a161-773d-4011-aaa6-13869931f59f,03a7225d-5b06-4551-9b15-39e1811a1f70,2026-12-07T20:29:59+00:00,str
+81e14337-797f-4553-9cd3-2c7d6fedf3d7,acf5cebb-8d80-45ad-9a1f-a3dd48682ef6,f3fb6e4c-e682-4396-9189-fa5bcb4d8be1,theFlowMCall,str
+fd168cbc-8183-402d-80d4-165e16a854c5,d9496c5d-6e55-43ca-84bf-72d565c33419,81e14337-797f-4553-9cd3-2c7d6fedf3d7,03a7225d-5b06-4551-9b15-39e1811a1f70,uuid
+0a6569d3-0e47-4223-9c16-fbfba2486466,9ca34038-1a65-4ede-88c5-1492ab4bc249,f3fb6e4c-e682-4396-9189-fa5bcb4d8be1,"Placed on a ProvenanceInfo: the FlowM call (a FlowMExtraction, JevNoulCall or JevChoiceCall) whose answers that batch's statements are. An Ask whose Writes names an attribute copies its current call's answer about each item there, so the attribute keeps one value per item across calls, and this says which call gave each one.",str
+e4cc4074-a3ae-4920-ada7-0e90ec47acdb,d9496c5d-6e55-43ca-84bf-72d565c33419,0a6569d3-0e47-4223-9c16-fbfba2486466,03a7225d-5b06-4551-9b15-39e1811a1f70,uuid
+5b193288-9f5f-4c52-af32-9d390071ee82,9084efd2-1fcf-492e-9ec1-63ef91691f47,39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e,f3fb6e4c-e682-4396-9189-fa5bcb4d8be1,uuid
+3616b789-6929-4b2e-b33d-900fbd953e7d,d9496c5d-6e55-43ca-84bf-72d565c33419,5b193288-9f5f-4c52-af32-9d390071ee82,03a7225d-5b06-4551-9b15-39e1811a1f70,uuid

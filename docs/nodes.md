@@ -28,6 +28,14 @@ rough, from OpenRouter's reported prices in late 2026.
   Asks gave about an item are never part of what it has (they'd change the text every round). For the paper's title
   as well, put a StringFormat in front.
 - A stored answer is reused while the question's wording, options, input and model and the input text are unchanged.
+- **Writes** (one answer per item: yes/no, choice, an extraction without multi): every answer is a statement of the
+  node's call (`theAnswer N1.1 of <item> is …`), and Writes can also copy the current call's answer to a named
+  attribute: **a new attribute, named…** (minted when a run starts, then shown as picked) or **an existing attribute**
+  the items have. A changed answer replaces the attribute's value (`aReplacement`); the batch's ProvenanceInfo says
+  which call it came from (`theFlowMCall`). A value someone entered stays until the item is asked again. Yes/no copies
+  the probability, choice the best option's name. **Ask each item**: only if not asked with this question (the
+  default: wording, options, input, model and the text read), only if it has no value yet (in Writes' attribute, else
+  from this call), or every item again.
 
 ## You answer
 

@@ -396,6 +396,29 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps({"values": v, "names": attrs.item_names(v) if any(a["id"] == body.get("id") and a.get("items") for a in al) else {}}))
         if u.path == "/api/statements":                # append statements to the project's set, with provenance
             return self.write_statements(pr)
+        if u.path == "/api/ask/sync":                  # Writes: {nodes}: each Ask's attribute (minted if new), its current answers copied there
+            from . import calls as C, vocab as V
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except ValueError:
+                return self.send(400, '{"error": "send JSON"}')
+            flow = read_doc(FLOW, pr).get("data") or {}
+            nodes, out, k = C.with_inputs(flow, pr), {}, 0
+            for nid in [str(x) for x in body.get("nodes") or []][:50]:
+                n = nodes.get(nid)
+                if not n or n.get("kind") not in ("noul", "choice", "extract") or not (str(n.get("target") or "").strip() or (n.get("terms") or {}).get("attr")):
+                    continue
+                attr = C.named_attr(pr, n)
+                out[nid] = attr
+                rows = store.current(nil=True)
+                item = next((r["entity"] for r in rows if r["attribute"] == store.FLOWM_NODE_ID and r["value"] == f"{pr}/{nid}"), None)
+                call = next((r["value"] for r in rows if r["entity"] == item and r["attribute"] == V.CURRENT_CALL), None) if item else None
+                if attr and call:
+                    k += C.sync_named(pr, n, call, {r["entity"] for r in rows if r["attribute"] == call})
+            if out:
+                with LOCK:
+                    store_changed(pr)
+            return self.send(200, json.dumps({"attrs": out, "written": k}))
         if u.path == "/api/lookup":                    # fetch a look-up slot's values (flowm/lookup.py): {attr, ids, refresh}
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")

@@ -658,6 +658,36 @@ const LIBK = {}, MENU_LIBS = [];
 const KNOWN_NAMES = new Map();   // id -> a title, for items read from outside the project's statements (a Trunky set node)
 const libk = k => LIBK[k] || null;
 const SHAPE_OPTS = { ask: [["noul", "yes/no"], ["choice", "choice"], ["extract", "extraction"]], set: [["and", "and: in every input"], ["join", "or: in any input"], ["set", "minus: from, take away"]] };
+// Writes (one answer per item): a named attribute the Ask's current call's answers are copied to (flowm/calls.py sync_named),
+// new (named here, minted on the first run) or existing (picked: one the items have). And when a run asks an item.
+const RUN_MODES = [["performed", "only if not asked with this question"], ["missing", "only if it has no value yet"], ["force", "every item again"]];
+function writesChoices(n) {
+  const calls = callIdsAll(), out = [];
+  for (const x of itemAttrs(sets().inOf(n.id).ids)) {
+    if (calls.has(x.key) || x.lookup || x.items || x.key === TID.name || x.key === TID.component || /^an?[A-Z]/.test(x.name)) continue;
+    out.push([x.key, x.name]);
+  }
+  return out;
+}
+function writesPicker(n, ro) {
+  const a = (n.terms || {}).attr, name = String(n.target || "").trim(), pick = a ? a : (name || n.writesNew) ? "new" : "";
+  const opts = writesChoices(n); if (a && !opts.some(o => o[0] === a)) opts.unshift([a, oneValue(a, TID.name) || name || a.slice(0, 8)]);
+  return `<div class="row full"><label class="f"><span>Writes</span><select data-wpick${ro}>
+      <option value=""${pick === "" ? " selected" : ""}>only the call's own answer</option>
+      <option value="new"${pick === "new" ? " selected" : ""}>a new attribute, named…</option>
+      ${opts.length ? `<optgroup label="An existing attribute">${opts.map(([k, nm]) => `<option value="${esc(k)}"${k === a ? " selected" : ""}>${esc(nm)}</option>`).join("")}</optgroup>` : ""}
+    </select></label>${pick === "new" ? `<label class="f"><span>Name</span><input type="text" data-k="target" value="${esc(n.target)}" placeholder="the…" title="Made on the first run that writes, then picked here as an existing attribute"${ro}></label>` : ""}</div>
+    <div class="row full"><label class="f"><span>Ask each item</span><select data-k="runMode"${ro}>${RUN_MODES.map(([k, l]) => `<option value="${k}"${(n.runMode || "performed") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`;
+}
+async function writesSync(ids) {   // a run starts: each Ask's Writes attribute made if new, its stored answers copied there
+  const ns = ids.map(nodeById).filter(n => n && ASK_KINDS.includes(n.kind) && n.kind !== "manual" && !(n.kind === "extract" && n.multi) && (String(n.target || "").trim() || (n.terms || {}).attr));
+  if (!ns.length) return;
+  const d = await fetch("/api/ask/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nodes: ns.map(n => n.id) }) }).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!d) return;
+  let ch = false;
+  for (const n of ns) { const a = (d.attrs || {})[n.id]; if (a && (n.terms || {}).attr !== a) { n.terms = { ...(n.terms || {}), attr: a }; delete n.writesNew; ch = true; } }
+  if (ch) { flow.updated = now(); await save(); }
+}
 function kindHtml(n) {           // the card's kind label: a merged kind shows its setting as a picker
   const sh = SHAPES[n.kind]; if (!sh) return `<span class="kind">${KINDS[n.kind]}</span>`;
   return `<span class="kind">${sh === "ask" ? "Ask" : "Set"}</span><select class="shape" data-shape aria-label="${sh === "ask" ? "Answer shape" : "Operation"}"${canWrite ? "" : " disabled"}>${SHAPE_OPTS[sh].map(([k, l]) => `<option value="${k}"${k === n.kind ? " selected" : ""}>${l}</option>`).join("")}</select>`;
@@ -2509,8 +2539,8 @@ function askRoundOf(plan) {      // each Ask, each item on its input: what it wo
     for (const id of ride ? [...new Set([...I.ids, ...lib])] : I.ids) {
       const on = I.ids.has(id), ts = askTexts(n, id); if (!ts) continue;
       for (const t of ts) {
-        const d = t.text != null ? digestOf(t.text) : null, got = answeredWith(n, t.entity);
-        if (t.text != null && got.some(g => g == null || g === d)) continue;   // answered from this text (or before digests)
+        const d = t.text != null ? digestOf(t.text) : null, got = answeredWith(n, t.entity), mode = n.runMode || "performed", wa = (n.terms || {}).attr;
+        if (mode === "missing" ? (wa ? stmtValues(t.entity, wa).length : got.length) : mode !== "force" && t.text != null && got.some(g => g == null || g === d)) continue;   // answered from this text (or before digests)
         if (!on && got.length) continue;
         cand.push({ n, s, t, d, on, needed: on && !(t.text == null && got.length) });   // an item's own text: the server checks its digest
       }
@@ -2535,7 +2565,7 @@ function askRoundOf(plan) {      // each Ask, each item on its input: what it wo
       on = false;
     }
     const key = `${n.id}|${t.entity}|${d || t.source}`; if (sent.has(key)) continue; sent.add(key);
-    out.push({ node: n.id, entity: t.entity, ...(t.text != null ? { text: t.text } : { source: t.source }), label: t.label, ...(on ? {} : { rider: true }) });
+    out.push({ node: n.id, entity: t.entity, ...(t.text != null ? { text: t.text } : { source: t.source }), label: t.label, ...(on ? {} : { rider: true }), ...(n.runMode && n.runMode !== "performed" ? { mode: n.runMode } : {}) });
   }
   plan.sent = [...sent];
   return { asks: out, derive };
@@ -2563,6 +2593,7 @@ async function planNext(plan) {  // plan and queue the next round, or finish the
   if (planBusy) return; planBusy = true;
   const tm = { round: plan.round + 1, lastDone: runStatus && runStatus.finishedAt, seen: Date.now() }; planTimes.push(tm);
   try {
+    if (!plan.round) await writesSync(askScope(plan.nodes));
     await loadStatements(); reproject(); remerge(); tm.loaded = Date.now();
     await attrsReady(askScope(plan.nodes));
     const { asks, derive } = plan.round < ROUNDS ? askRound(plan) : { asks: [], derive: [] };
@@ -4491,9 +4522,11 @@ function nodeHtml(n) {
       `<div class="opt"><input type="text" data-oi="${i}" data-of="name" value="${esc(o.name)}" placeholder="option"${ro}><button class="mini" data-odel="${i}"${ro}>✕</button><textarea data-oi="${i}" data-of="criterion" rows="1" placeholder="criterion"${ro}>${esc(o.criterion)}</textarea></div>`).join("") +
       `<button class="mini" data-act="addOpt"${ro}>+ option</button></div>`;
   }
+  if (n.kind !== "extract" || !n.multi) h += writesPicker(n, ro);
   if (n.kind === "extract") {
-    h += `<div class="row full"><label class="f"><span>Writes</span><input type="text" data-k="target" value="${esc(n.target)}"${ro}></label>
-      <label class="chk"><input type="checkbox" data-c="multi"${n.multi ? " checked" : ""}${ro}> multi-answer</label></div>`;
+    h += n.multi ? `<div class="row full"><label class="f"><span>Writes</span><input type="text" data-k="target" value="${esc(n.target)}" placeholder="what each answer is"${ro}></label>
+      <label class="chk"><input type="checkbox" data-c="multi" checked${ro}> multi-answer</label></div>`
+      : `<label class="chk full"><input type="checkbox" data-c="multi"${ro}> multi-answer (each answer its own item)</label>`;
     if (n.multi) {
       h += `<div class="entity-note full">Each answer becomes its own ${esc(n.target || "entity")}, with the fields below and its own passages.</div>`;
       h += `<div class="f full"><span>Fields on each ${esc(n.target || "entity")}</span>` + (n.itemFields || []).map((f, i) =>
@@ -4790,6 +4823,12 @@ function bindNode(el, n) {
   el.querySelectorAll("[data-lookagain]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("click", () => { const k = x.dataset.lookagain; lookupRun(n, k, [...sets().inOf(n.id).ids].filter(i => lookupSlotOf(i, k)), true); }); });
   el.querySelectorAll("[data-rvwrite]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation()); x.addEventListener("click", () => reverseWrite(n)); });
+  el.querySelectorAll("[data-wpick]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
+    x.addEventListener("change", () => change(() => { const v = x.value, t = { ...(n.terms || {}) }; delete t.attr; delete n.writesNew;
+      if (v === "") n.target = "";
+      else if (v === "new") { n.target = ""; n.writesNew = true; }
+      else { t.attr = v; n.target = (writesChoices(n).find(o => o[0] === v) || [v, ""])[1]; }
+      n.terms = t; n.editedAt = now(); })); });
   el.querySelectorAll("[data-xk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("change", () => change(() => { n[x.dataset.xk] = x.value; n.editedAt = now(); })); });
   el.querySelectorAll("[data-fk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());

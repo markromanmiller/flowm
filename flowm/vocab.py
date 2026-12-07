@@ -44,6 +44,7 @@ FLOWM_CODE = "39d88fa6-d2d1-4c1c-a9af-5bdc16b53b0e"
 A_DEFINED_TERM = "650c40e1-7840-4a27-a33c-144ea1a51325"
 THE_INPUT_DIGEST = "d528eaa5-6d23-4d80-844c-b83b18872288"
 FLOWM_NODE = "f69b4321-0364-4ae4-b81a-5b6b8fa4d794"       # FlowMNode
+FLOWM_CALL = "f3fb6e4c-e682-4396-9189-fa5bcb4d8be1"       # theFlowMCall (of a ProvenanceInfo)
 LINK_ADDED = "98280d16-f047-438a-8f45-c073777f9f8c"       # Added (a Link's: from nothing)
 LINK_DELETED = "ab14daa5-b5f8-43a6-9d59-f47d5546f430"     # Deleted (a Link's: to nothing)
 
@@ -74,6 +75,10 @@ NEW = [   # (id, name, intention)
      "Placed on the statement of a call's answer (`<call> of <item> is <answer>`): the SHA-1 of the exact text the call "
      "read for that item, as 12 hex digits. The answer is current while the call is the one its node makes and the text "
      "it would read now has the same digest; an answer without one was given before digests were kept."),
+    (FLOWM_CALL, "theFlowMCall",
+     "Placed on a ProvenanceInfo: the FlowM call (a FlowMExtraction, JevNoulCall or JevChoiceCall) whose answers that "
+     "batch's statements are. An Ask whose Writes names an attribute copies its current call's answer about each item "
+     "there, so the attribute keeps one value per item across calls, and this says which call gave each one."),
     (LINK_ADDED, "Added",
      "Used with a FlowM Link node's attribute: `{attr} of Added is {item}` says the item is new, it came from nothing "
      "among the old items it was matched against."),

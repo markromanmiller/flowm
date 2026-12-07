@@ -65,8 +65,13 @@ def plan(asks, nodes, project, call_of, have):
         if not text.strip():
             skipped += 1; continue
         digest = C.digest_of(text)
+        mode = a.get("mode") or n.get("runMode") or "performed"
         got = have.get((call_of(n), a["entity"]), [])
-        if any(d is None or d == digest for d in got):
+        if mode == "missing":                                  # only items with no value yet (in Writes' attribute, else from this call)
+            attr = C.named_attr(project, n, mint=False)
+            if have.get((attr, a["entity"])) if attr else got:
+                skipped += 1; continue
+        elif mode != "force" and any(d is None or d == digest for d in got):
             skipped += 1; continue
         fam = "jev" if n["kind"] in JEV else "extract"
         g = groups.setdefault((fam, config.model_of(n), a["entity"], digest),
@@ -135,6 +140,7 @@ def main():
             a, b = entity.split("~", 1)
             minted[entity] = C.pair_ids(project, [(a, b)])[0]
         return minted[entity]
+    fresh = {}                                                # node id -> items answered this run
     for i, ((fam, _model, entity, digest), g) in enumerate(groups.items()):
         asked = g["nodes"] + g["riders"]
         try:
@@ -155,10 +161,25 @@ def main():
                     C.record_jev(project, n, call_of(n), [(e, a)], digests={e: digest})
                 else:
                     C.record(project, n, call_of(n), e, a, digest=digest)
+                fresh.setdefault(n["id"], set()).add(e)
             except Exception as ex:                            # the call was paid for: say so loudly
                 errors += 1; print(f"  couldn't write {n.get('code')}'s answer: {ex}", flush=True)
         print(f"{fam} {', '.join(n.get('code') or n['id'] for n in asked)} on {entity[:8]} ({g['label']})", flush=True)
         print("@progress " + json.dumps({"done": i + 1, "total": total, "skipped": skipped, "calls": made, "cost": round(cost, 5)}), flush=True)
+    asked_of = {}                                             # Writes: each Ask's current answers copied to the attribute it names
+    for a in req.get("asks") or []:
+        if "~" not in str(a.get("entity")):
+            asked_of.setdefault(a.get("node"), set()).add(a["entity"])
+    for nid, es in asked_of.items():
+        n = nodes.get(nid)
+        if not n or n["kind"] not in JEV + EXTRACT or not (str(n.get("target") or "").strip() or (n.get("terms") or {}).get("attr")):
+            continue
+        try:
+            k = C.sync_named(project, n, call_of(n), es | fresh.get(nid, set()), fresh.get(nid, set()))
+            if k:
+                print(f"{n.get('code') or nid}: {k} value{'s' if k != 1 else ''} written to {n.get('target') or 'its attribute'}", flush=True)
+        except Exception as ex:
+            errors += 1; print(f"  couldn't copy {n.get('code')}'s answers to its attribute: {ex}", flush=True)
     stamp = dt.datetime.now().astimezone().isoformat(timespec="seconds")   # the run log: when, what it cost, when each item was asked
     ran = log.setdefault("itemRanAt", {})
     for a in req.get("asks") or []:

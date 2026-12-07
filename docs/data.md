@@ -43,7 +43,8 @@ handle                                 attribute (theName)                    en
   can't be had). To change a value, append the new statement and `aReplacement <old handle> -> <new handle>`; to take
   one back, `theRemovalTime` on its handle. Rows are never edited in place.
 - **Provenance**: each batch FlowM writes gets a ProvenanceInfo item (`aNote`, `theRecordedTime`) linked from each
-  statement by `theProvenance`. A replaced value's chain of replacements is its history (a citation count's, say).
+  statement by `theProvenance`. A replaced value's chain of replacements is its history (a citation count's, say). An
+  Ask's answers copied to the attribute its Writes names have `theFlowMCall` on their ProvenanceInfo: the call they came from.
 
 ## What stays outside the statements
 
