@@ -563,7 +563,6 @@ body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
 .sheet td.itemcell { padding: 6px 8px; font: inherit; cursor: default; } .sheet td.itemcell span.uuid { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 .csvschema { border-collapse: collapse; font-size: 12px; margin: 4px 0; } .csvschema th, .csvschema td { border-bottom: 1px solid var(--line); padding: 2px 4px; text-align: left; } .csvschema input:not([type]) { width: 100%; min-width: 9em; font: inherit; } .csvschema select { max-width: 16em; font: inherit; }
 .csvprev { overflow-x: auto; max-width: 100%; } .csvprev table { border-collapse: collapse; font-size: 11px; } .csvprev th, .csvprev td { border-bottom: 1px solid var(--line); padding: 2px 6px; white-space: nowrap; text-align: left; }
-label.csvup { cursor: pointer; display: inline-block; }
 </style>
 <div class="app">
   <div class="canvas" id="canvas" aria-label="Flow canvas">
@@ -1203,7 +1202,7 @@ function csvLinkOptions() {       // [[component, attribute, label]]: text attri
 }
 function csvBody(n) {
   const ro = canWrite ? "" : " disabled", f = n.file, sch = n.schema || [], key = new Set(n.key || []), lab = new Set(n.label || []);
-  const up = `<label class="mini csvup"${ro ? ' aria-disabled="true"' : ""}>${f ? "Upload a new version…" : "Upload a CSV…"}<input type="file" accept=".csv,text/csv" data-csvfile hidden${ro}></label>`;
+  const up = `<button class="mini" data-csvpick${ro}>${f ? "Upload a new version…" : "Upload a CSV…"}</button><input type="file" accept=".csv,text/csv" data-csvfile hidden${ro}>`;
   if (!f) return `<div class="lim"><div class="lim-row">${up}</div><div class="muted">Its rows become items, its cells statements about them. The file stays in this project.</div></div>`;
   const P = csvPlan(n), r = P.rep || {}, links = csvLinkOptions();
   const head = `<div class="lim-row"><b>${esc(f.name || "file")}</b> <span class="muted">${f.rows} rows · ${esc(String(f.at || "").slice(0, 16).replace("T", " "))}</span> ${up}</div>
@@ -4734,7 +4733,8 @@ function bindNode(el, n) {
   if (n.kind === "csv") {
     const stop = x => x.addEventListener("pointerdown", e => e.stopPropagation());
     el.querySelectorAll("[data-csvfile]").forEach(x => { stop(x); x.addEventListener("change", () => { if (x.files[0]) csvUpload(n, x.files[0]); }); });
-    el.querySelectorAll(".csvup, .csvschema, .csvprev").forEach(stop);
+    el.querySelectorAll(".csvschema, .csvprev").forEach(stop);
+    el.querySelectorAll("[data-csvpick]").forEach(b => { stop(b); b.addEventListener("click", () => { const i = el.querySelector("[data-csvfile]"); if (i) i.click(); }); });
     el.querySelectorAll("[data-csvname]").forEach(x => x.addEventListener("change", () => change(() => { n.schema[+x.dataset.csvname].name = x.value.trim(); n.editedAt = now(); })));
     const tick = (k, attr) => el.querySelectorAll(`[data-${attr}]`).forEach(x => x.addEventListener("change", () => change(() => {
       const col = n.schema[+x.dataset[attr]].col, cur = new Set(n[k] || []); x.checked ? cur.add(col) : cur.delete(col); n[k] = n.schema.map(c => c.col).filter(c => cur.has(c)); n.editedAt = now(); })));
