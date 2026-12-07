@@ -3384,7 +3384,8 @@ function updRunbar() {                          // the progress bar and the queu
   });
   $("runbarMain").hidden = !pr; if (!pr) return;
   const what = runWhat(runStatus);
-  const left = pr.done && pr.total > pr.done ? pr.elapsedS / pr.done * (pr.total - pr.done) : null;
+  const el = pr.elapsedS != null ? pr.elapsedS : runStatus.startedAt ? (Date.now() - tms(runStatus.startedAt)) / 1000 : NaN;   // the executor sends no elapsedS: time it from the round's start
+  const left0 = pr.done && pr.total > pr.done ? el / pr.done * (pr.total - pr.done) : null, left = isFinite(left0) && left0 >= 0 ? left0 : null;
   const eta = left == null ? "" : left < 90 ? ` · ~${Math.max(5, Math.round(left / 5) * 5)}s left` : ` · ~${Math.round(left / 60)} min left`;
   $("runbarText").textContent = `Running ${what} · ${pr.done}/${pr.total || "?"}${eta}${pr.calls != null ? ` · ${pr.calls} calls` : ""}`;
   $("runbarFill").style.width = (pr.total ? 100 * pr.done / pr.total : 0) + "%";
