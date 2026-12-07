@@ -1523,6 +1523,8 @@ function mapPick(n, fired, id) { // the value(s) a Map node gives, from the arro
 }
 function wireValsAt(e, id) {     // the values one item carries down a wire (as a Filter reads them; an item's by name)
   const X = sets().out(e); if (!X.ids.has(id)) return [];
+  const src = nodeById(e.from);
+  if (src && src.kind === "map") { const v = mapValuesFor(src, id); return e.port === "value" ? v : v.filter(x => x === e.port); }   // another Recode: what it gave
   return biggerOf(X.type, id) || itemOf(id) ? itemVals(e, id) : filterVals(e, id, true);
 }
 function mapWireVals(n) {        // [[wire, [values seen]]]: what each value-carrying wire into a Recode brings, for its rows to match
