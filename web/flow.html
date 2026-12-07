@@ -1733,6 +1733,7 @@ function scrollBox(el) {                       // the nearest box under the poin
 }
 cv.addEventListener("wheel", e => {
   if (e.target.closest("textarea") && !e.ctrlKey) return;
+  if (e.target.closest(".hud, .hud-menu, .runbar, .menu, .zoom")) return;   // panels over the canvas scroll; only the canvas zooms
   const box = !e.ctrlKey && view.k >= READABLE && e.target.closest(".node, .card") ? scrollBox(e.target) : null;
   if (box) {                                     // over a list that scrolls: scroll it; at its end, stay put rather than zoom
     const more = e.deltaY < 0 ? box.scrollTop > 0 : box.scrollTop + box.clientHeight < box.scrollHeight - 1;
