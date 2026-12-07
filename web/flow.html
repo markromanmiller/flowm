@@ -2492,7 +2492,7 @@ function askRoundOf(plan) {      // each Ask, each item on its input: what it wo
   }
   for (const c of cand) {
     const { n, s, t, d } = c; let on = c.on;
-    if (s.kind !== "own" && (blocked.has(s.m.id) || held.has(s.m.id))) continue;   // its text waits for answers or work above it
+    if (s.kind !== "own" && s.m && (blocked.has(s.m.id) || held.has(s.m.id))) continue;   // its text waits for answers or work above it (a picked attribute has no node of its own)
     if (on && (blocked.has(n.id) || held.has(n.id))) {   // a gate above it may still change: wait, or only ride along
       if (n.kind === "extract" || s.kind !== "own" || answeredWith(n, t.entity).length) continue;
       on = false;
@@ -2506,8 +2506,10 @@ function askRoundOf(plan) {      // each Ask, each item on its input: what it wo
 let planDoc = null, planBusy = false;
 async function attrsReady(ids) { // Attribute values load as they're first asked for: wait for them (a few seconds at most)
   const as = ids.map(nodeById).filter(n => n && n.kind === "attr" && n.attribute);
-  for (let i = 0; i < 50 && as.length; i++) {
+  const picked = ids.map(nodeById).map(n => n && pickedAttr(n)).filter(Boolean);   // an attribute picked as an Ask's (or Embed's) input
+  for (let i = 0; i < 50 && (as.length || picked.length); i++) {                    // reads like an Attribute node: wait for it too
     let wait = false; for (const n of as) { loadAttrs(n); for (const id of sets().inOf(n.id).ids) if (attrValsOf(n, id) == null) wait = true; }
+    for (const m of picked) for (const id of sets().inOf(m.id).ids) if (attrValsOf(m, id) == null) wait = true;
     if (!wait) return; await new Promise(r => setTimeout(r, 200));
   }
 }
