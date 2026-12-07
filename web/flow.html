@@ -1355,7 +1355,7 @@ function reverseBody(n) {
   const T = attrTargetType(P.k, I.ids), gt = lastGrain(T), tn = k => grainName(gt, k);
   const head = `<div class="lim-row"><label>Reverse <select data-xk="attr"${ro}>${as.map(x => `<option value="${esc(x.key)}"${x.key === P.k ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
     <span class="muted">of ${I.ids.size} ${esc(grainName(gi, I.ids.size))}</span></div>
-    <div class="lim-row"><label>as <input data-xk="title" value="${esc(n.title || "")}" placeholder="theActiveEnrollment"${ro}></label></div>`;
+    <div class="lim-row"><label>as <input data-xk="title" value="${esc(n.title || "")}" placeholder="name the new attribute: the…"${ro}></label></div>`;
   const nameOf = id => itemTitle(id);
   if (P.dup.length) return `<div class="lim">${head}<div class="warn"><b>Not one each:</b> ${P.dup.length} of ${P.by.size} ${esc(tn(P.by.size))} are reached by several, so nothing is written.</div>
     ${setsListHtml(P.dup.map(([y, xs]) => `${nameOf(y)} ← ${xs.map(nameOf).join(", ")}`))}</div>`;
