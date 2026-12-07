@@ -405,6 +405,29 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     store_changed(pr)
             return self.send(200 if not rep.get("error") else 409, json.dumps(rep))
+        if u.path in ("/api/csv/file", "/api/csv/plan"):   # CSV sheet node (flowm/csvsheet.py): the file, then how it maps
+            from . import csvsheet
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > csvsheet.MAX_BYTES:
+                return self.send(413, '{"error": "That file is over 20 MB."}')
+            data = self.rfile.read(n)
+            if u.path == "/api/csv/file":
+                node = self.arg("node") or ""
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", node):
+                    return self.send(400, '{"error": "which node?"}')
+                return self.send(200, json.dumps(csvsheet.save_file(pr, node, (self.arg("name") or "")[:200], data)))
+            try:
+                body = json.loads(data or b"{}")
+            except ValueError:
+                return self.send(400, '{"error": "send JSON"}')
+            node = str(body.get("node") or "")
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", node):
+                return self.send(400, '{"error": "which node?"}')
+            rep = csvsheet.plan(pr, node, body.get("spec") or {}, bool(body.get("write")))
+            if body.get("write") and not rep.get("error"):
+                with LOCK:
+                    store_changed(pr)
+            return self.send(200, json.dumps(rep))
         if u.path == "/api/queue/remove":
             at = self.arg("at")
             with LOCK:

@@ -17,6 +17,8 @@ flowm/rewrite.py     rewriting rules (RewritingRule; ExternalIDRule: a string va
                      the item it names); run after every store.write that could matter; aRewriting hides the old one
 flowm/canvas.py      the Canvas library, read only: Canvas LMS as a LookupService (a course's students, assignments,
                      submissions, enrollments, groups), stored as statements in the project's set; needs FERPAData
+flowm/csvsheet.py    CSV sheet node: an uploaded table (kept in the project folder) written as items, one per row, synced
+                     by key columns; a column of ids can link to items through an ExternalIDRule
 flowm/trunky_sets.py Trunky set node: the readable storage directories (aReadableStorageDirectory of this FlowMInstance)
                      and any set in them, read only
 flowm/sources.py     an item's own texts by name, and what the item is called in a prompt: filled by libraries

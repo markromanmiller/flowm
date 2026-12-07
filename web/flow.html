@@ -557,6 +557,9 @@ body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
 :root[data-theme=dark] body.protected { --bg: #16100b; --canvas: #1d150e; --dot: #3a2a1c; }
 :root[data-theme=light] body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
 .sheet td.itemcell { padding: 6px 8px; font: inherit; cursor: default; } .sheet td.itemcell span.uuid { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.csvschema { border-collapse: collapse; font-size: 12px; margin: 4px 0; } .csvschema th, .csvschema td { border-bottom: 1px solid var(--line); padding: 2px 4px; text-align: left; } .csvschema input:not([type]) { width: 100%; min-width: 9em; font: inherit; } .csvschema select { max-width: 16em; font: inherit; }
+.csvprev { overflow-x: auto; max-width: 100%; } .csvprev table { border-collapse: collapse; font-size: 11px; } .csvprev th, .csvprev td { border-bottom: 1px solid var(--line); padding: 2px 6px; white-space: nowrap; text-align: left; }
+label.csvup { cursor: pointer; display: inline-block; }
 </style>
 <div class="app">
   <div class="canvas" id="canvas" aria-label="Flow canvas">
@@ -664,7 +667,7 @@ function reshape(n, kind) {      // switch a merged kind's setting: fill in what
 const isManual = n => !!n && (n.kind === "manual" || !!(libk(n.kind) && libk(n.kind).answered));          // a node you answer, not a model
 const mkind = n => (libk(n.kind) && libk(n.kind).answered) || n.answerKind || "yes/no";
 const defaultOf = n => n && n.kind === "manual" && n.defaultAnswer && ["yes/no", "choice"].includes(mkind(n)) && portsOf(n).some(p => p.key === n.defaultAnswer && p.key !== "value") ? n.defaultAnswer : null;   // unanswered items pass on this port
-const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "match" || k === "pairs" || k === "fill" || k === "embed" || k === "dendro" || k === "plot" || !!(libk(k) && libk(k).gate) || k === "route" || k === "limit" || k === "filter" || k === "follow" || k === "reverse" || k === "set" || k === "rjoin" || k === "items" || k === "item";       // routing nodes: no call of their own
+const GATE = k => k === "join" || k === "and" || k === "concat" || k === "sketch" || k === "map" || k === "rank" || k === "attr" || k === "cluster" || k === "match" || k === "pairs" || k === "fill" || k === "embed" || k === "dendro" || k === "plot" || !!(libk(k) && libk(k).gate) || k === "route" || k === "limit" || k === "filter" || k === "follow" || k === "reverse" || k === "set" || k === "rjoin" || k === "items" || k === "item" || k === "csv";       // routing nodes: no call of their own
 const GATE_NOTE = Object.fromEntries(Object.entries(FK.kinds).filter(([, v]) => v.note).map(([k, v]) => [k, v.note]));
 const GATE_CODE = Object.fromEntries(Object.entries(FK.kinds).filter(([, v]) => v.code).map(([k, v]) => [k, v.code]));   // N1, W1, V1...
 const attrLists = {}, attrListAsked = {}; const attrVals = {}, attrAsked = {};    // keyed by attrScope(n): "" for items
@@ -1104,7 +1107,7 @@ const lastGrain = t => { const g = typeGrain(t || T_ITEM); return g[g.length - 1
 // ---------------- Items by component, Single item: Trunky items as units on a wire ----------------
 // They travel like a Sheet's rows ({sid: this node, key: the item}), so Filter, Set, Join, Limit, boards and Sheets take
 // them as they take rows; their columns are the attributes the items have in this project's statements, read-only.
-const isItemSrc = S => !!S && (S.kind === "items" || S.kind === "item");
+const isItemSrc = S => !!S && (S.kind === "items" || S.kind === "item" || S.kind === "csv");
 let compMemo = null;
 function compIndex() {            // component -> its items, from the statements loaded
   if (compMemo && compMemo.v === stmts) return compMemo;
@@ -1127,7 +1130,8 @@ function srcItems(n) {            // the units it sends: [{sid, key, num}]
   itemsMemo[n.id] = { v: stmts, k, rows }; return rows;
 }
 const itemColMemo = {};
-function itemCols(n) {            // the attributes its items have, as read-only columns
+function itemCols(n) {            // the attributes its items have, as read-only columns (a CSV sheet: its own, in the file's order)
+  if (n.kind === "csv") return (n.schema || []).filter(c => c.attr && String(c.name || "").trim()).map(c => ({ id: c.attr, name: c.name, item: true }));
   const rows = srcItems(n), m = itemColMemo[n.id]; if (m && m.rows === rows) return m.cols;
   const seen = new Map();
   for (const r of rows) for (const x of stmtsAbout(r.key)) if (x[1] !== TID.component && !seen.has(x[1])) seen.set(x[1], { id: x[1], name: oneValue(x[1], TID.name) || x[1].slice(0, 8), item: true });
@@ -1147,6 +1151,70 @@ function itemsBody(n) {
   const sel = n.component && rows.length ? `<label class="src-pick"><span>Selected</span><select data-src="pick"><option value="">All ${rows.length}</option>${rows.map(r => `<option value="${r.key}"${r.key === focusItem ? " selected" : ""}>${esc(itemTag(r.key, null))} · ${esc(itemTitle(r.key).slice(0, 80))}</option>`).join("")}</select></label>` : "";
   return `<div class="lim"><div class="lim-row"><label>Every ${pick}</label></div>${sel}
     ${n.component ? `<div><b>${rows.length} ${esc(grainName(compName(n.component), rows.length))}</b> <span class="muted">${cols.length} attribute${cols.length === 1 ? "" : "s"}: ${esc(cols.slice(0, 6).map(c => c.name).join(", "))}${cols.length > 6 ? "…" : ""}</span></div>${setsListHtml(rows.map(r => itemTitle(r.key)))}` : `<div class="muted">Items of the components in this project's statements.</div>`}</div>`;
+}
+// ---------------- CSV sheet: an uploaded table, its rows items and its cells statements (flowm/csvsheet.py) ----------------
+// The file stays in the project's folder. The card says how it maps (component, key, name, each column's attribute and
+// what its values are ids of), shows what writing would change (asked of the server as a dry run), and writes on request;
+// the same file again writes nothing. Its items then travel like Items by component's, a port per column.
+const CSVP = {};                  // node -> {k: what was asked, rep, busy}
+const csvSpec = n => ({ component: n.component || undefined, componentName: n.compName || "", key: n.key || [], label: n.label || [],
+  columns: (n.schema || []).map(c => ({ col: c.col, name: c.name, attr: c.attr, link: c.link })) });
+const csvDefaultName = h => "the" + String(h).replace(/[^A-Za-z0-9]+/g, " ").trim().split(" ").map(w => w ? w[0].toUpperCase() + w.slice(1) : "").join("");
+function csvPlan(n, write) {
+  const spec = csvSpec(n), k = JSON.stringify(spec) + "|" + (stmts ? stmts.version : "") + "|" + ((n.file || {}).at || "");
+  const P = CSVP[n.id] = CSVP[n.id] || {};
+  if (!write && (P.k === k || P.busy)) return P;
+  P.k = k; P.busy = true;
+  fetch("/api/csv/plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ node: n.id, spec, write: !!write }) })
+    .then(r => r.json()).then(async d => {
+      P.rep = d;
+      if (write && !d.error) {
+        change(() => { n.component = d.component; (n.schema || []).forEach(c => { if (d.attrs[c.col]) c.attr = d.attrs[c.col]; }); n.editedAt = now(); }, false);
+        storeFresh(); await loadStatements(); P.k = null;
+        setStatus(`${n.code || "CSV sheet"}: ${d.new} new rows, ${d.changed} changed, ${d.removed} removed${d.rules ? `, ${d.rules} links` : ""}`);
+      }
+    }).catch(e => { P.rep = { error: String(e) }; }).then(() => { P.busy = false; if (!busy) render(); });
+  return P;
+}
+function csvUpload(n, file) {
+  file.text().then(t => fetch(`/api/csv/file?node=${encodeURIComponent(n.id)}&name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "text/csv" }, body: t }))
+    .then(r => r.json()).then(d => {
+      if (d.error) return setStatus(d.error, true);
+      change(() => {
+        n.file = { name: d.file.name, at: d.file.at, rows: d.rows };
+        const have = new Map((n.schema || []).map(c => [c.col, c]));   // a column already set up keeps its attribute
+        n.schema = d.headers.map(h => have.get(h) || { col: h, name: csvDefaultName(h) });
+        n.key = (n.key || []).filter(h => d.headers.includes(h)); n.label = (n.label || []).filter(h => d.headers.includes(h));
+        n.editedAt = now(); });
+    }).catch(e => setStatus(`Couldn't upload: ${e}`, true));
+}
+let csvTargets = null;
+function csvLinkOptions() {       // [[component, attribute, label]]: text attributes of each component's items, for "ids of"
+  if (csvTargets && csvTargets.v === stmts) return csvTargets.opts;
+  const opts = [];
+  for (const [c, es] of compIndex().byComp) { const cn = compName(c); if (cn === "item" || /^(FlowM|Jev|ProvenanceInfo)|^EnumeratedOptions$/.test(cn)) continue;
+    const as = new Map(); for (const e of es.slice(0, 40)) for (const r of stmtsAbout(e)) if (r[4] === "str" && r[1] !== TID.name && !as.has(r[1])) as.set(r[1], oneValue(r[1], TID.name) || r[1].slice(0, 8));
+    for (const [a, an] of as) opts.push([c, a, `${cn} by ${an}`]); }
+  opts.sort((x, y) => x[2].localeCompare(y[2])); csvTargets = { v: stmts, opts }; return opts;
+}
+function csvBody(n) {
+  const ro = canWrite ? "" : " disabled", f = n.file, sch = n.schema || [], key = new Set(n.key || []), lab = new Set(n.label || []);
+  const up = `<label class="mini csvup"${ro ? ' aria-disabled="true"' : ""}>${f ? "Upload a new version…" : "Upload a CSV…"}<input type="file" accept=".csv,text/csv" data-csvfile hidden${ro}></label>`;
+  if (!f) return `<div class="lim"><div class="lim-row">${up}</div><div class="muted">Its rows become items, its cells statements about them. The file stays in this project.</div></div>`;
+  const P = csvPlan(n), r = P.rep || {}, links = csvLinkOptions();
+  const head = `<div class="lim-row"><b>${esc(f.name || "file")}</b> <span class="muted">${f.rows} rows · ${esc(String(f.at || "").slice(0, 16).replace("T", " "))}</span> ${up}</div>
+    <div class="lim-row"><label>Each row is a <input data-xk="compName" value="${esc(n.compName || "")}" placeholder="component name"${ro}></label></div>`;
+  const tbl = `<table class="csvschema"><tr><th>Column</th><th>Attribute <span class="muted">(blank: skip)</span></th><th title="The columns that tell one row from another">Key</th><th title="The columns the row's name is made of">Name</th><th>Values are ids of</th></tr>
+    ${sch.map((c, i) => `<tr><td>${esc(c.col)}</td><td><input data-csvname="${i}" value="${esc(c.name || "")}"${ro}></td>
+      <td><input type="checkbox" data-csvkey="${i}"${key.has(c.col) ? " checked" : ""}${ro}></td><td><input type="checkbox" data-csvlabel="${i}"${lab.has(c.col) ? " checked" : ""}${ro}></td>
+      <td><select data-csvlink="${i}"${ro}><option value="">(text)</option>${links.map(([tc, ta, l]) => `<option value="${tc}|${ta}"${c.link && c.link.tc === tc && c.link.ta === ta ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></td></tr>`).join("")}</table>`;
+  const todo = r.statements > 0, what = [r.new && `${r.new} new rows`, r.changed && `${r.changed} changed`, r.removed && `${r.removed} removed`, r.rules && `${r.rules} links`, r.renamed && `${r.renamed} renamed`].filter(Boolean).join(", ");
+  const state = P.busy ? `<span class="muted">Checking…</span>` : r.error ? `<span class="warnt">${esc(r.error)}</span>`
+    : !todo ? `<span class="muted">✓ The store says what the file says.</span>` : `<button class="mini" data-csvwrite${ro}>Write: ${esc(what || r.statements + " statements")}</button>`;
+  const rows = srcItems(n), cols = itemCols(n);
+  const prev = n.component && rows.length ? `<div class="muted">${rows.length} ${esc(grainName(compName(n.component), rows.length))} in the store</div>
+    <div class="csvprev"><table><tr>${cols.map(c => `<th>${esc(c.name)}</th>`).join("")}</tr>${rows.slice(0, 6).map(x => { const cl = itemCells(x.key); return `<tr>${cols.map(c => `<td>${esc(String(cl[c.id] || "").slice(0, 60))}</td>`).join("")}</tr>`; }).join("")}</table></div>` : "";
+  return `<div class="lim">${head}${tbl}<div class="lim-row">${state}</div>${prev}</div>`;
 }
 function itemFind(q) {            // items whose name has q in it, or the item q is the id of
   q = String(q || "").trim(); if (!q || !stmts) return [];
@@ -2699,7 +2767,7 @@ const narrowed = ids => !narrowTo || !ids.some(id => narrowTo.has(id)) ? ids : i
 // source).
 const SET_UNION = ["join", "route", "filter", "concat", "map", "rank", "match", "pairs", "fill", "follow", "reverse"];   // any wire in
 const SET_ALONE = ["attr", "embed", "plot", "sketch"];                                              // any wire in
-const SET_NONE = ["cluster", "dendro", "items", "item"];                                          // they read their wires themselves, or make their own
+const SET_NONE = ["cluster", "dendro", "items", "item", "csv"];                                          // they read their wires themselves, or make their own
 const wireId = e => `${e.from}.${e.port || ""}>${e.to}${e.slot ? "#" + e.slot : ""}`;
 function typeOr(ts) {            // the type of a set made of several: each kind once (T or T)
   const m = new Map(); for (const t of ts) if (t) for (const x of t.or || [t]) { const k = JSON.stringify(x); if (!m.has(k)) m.set(k, x); }
@@ -2849,7 +2917,7 @@ function tagLetters() {          // component name -> its letters
   const S = sets(); if (S.tagLetters) return S.tagLetters;
   const m = new Map(), used = new Set(), names = [libType().c];
   for (const n of flow.nodes) if (n.kind === "sheet" && n.terms && n.terms.component) names.push(sheetType(n).c);
-  for (const n of flow.nodes) if (n.kind === "items" && n.component) names.push(compType(n.component).c);
+  for (const n of flow.nodes) if ((n.kind === "items" || n.kind === "csv") && n.component) names.push(compType(n.component).c);
   const give = nm => { if (m.has(nm)) return m.get(nm);
     const w = String(nm).replace(/([a-z0-9])([A-Z])/g, "$1 $2").trim().split(/\s+/).pop() || "I";
     let k = 1, x = w.charAt(0).toUpperCase(); while (used.has(x) && k < w.length) { k++; x = w.charAt(0).toUpperCase() + w.slice(1, k); }
@@ -3375,7 +3443,7 @@ function joinHtml(n) {
     <button class="mini" data-act="inactive"${ro} title="${n.inactive ? "Inactive: not run, hidden unless shown. Tap to reactivate" : "Make inactive: not run, and hidden from the canvas"}">${n.inactive ? "⏸ inactive" : "⏸"}</button>
     <button class="mini" data-act="del"${ro} aria-label="Delete node" title="Delete this node">${TRASH}</button></div>
     <div class="ttl" data-t="title" contenteditable="${canWrite ? "plaintext-only" : "false"}" spellcheck="false" role="textbox" aria-label="Label" data-ph="Label">${esc(n.title)}</div>
-    ${L && L.card ? L.card(n) : focusHtml(n) + (L && L.body ? L.body(n) : "")}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "concat" ? formatBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "follow" ? followBody(n) : ""}${n.kind === "reverse" ? reverseBody(n) : ""}${n.kind === "items" ? itemsBody(n) : ""}${n.kind === "item" ? itemBody(n) : ""}${n.kind === "set" ? setBody(n) : ""}${n.kind === "rjoin" ? joinBody(n) : ""}${L && L.card ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${L || n.kind === "sketch" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "embed" || n.kind === "dendro" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" || n.kind === "follow" || n.kind === "reverse" || n.kind === "set" || n.kind === "rjoin" ? "" : `<div class="bd" style="flex:1"></div>`}`;
+    ${L && L.card ? L.card(n) : focusHtml(n) + (L && L.body ? L.body(n) : "")}${n.kind === "map" ? mapRows(n) : ""}${n.kind === "rank" ? rankBody(n) : ""}${n.kind === "attr" ? attrBody(n) : ""}${n.kind === "and" ? andTable(n) : ""}${n.kind === "cluster" ? clusterBody(n) : ""}${n.kind === "concat" ? formatBody(n) : ""}${n.kind === "embed" ? embedBody(n) : ""}${n.kind === "dendro" ? dendroBody(n) : ""}${n.kind === "plot" ? plotBody(n) : ""}${n.kind === "limit" ? limitBody(n) : ""}${n.kind === "filter" ? filterBody(n) : ""}${n.kind === "follow" ? followBody(n) : ""}${n.kind === "reverse" ? reverseBody(n) : ""}${n.kind === "items" ? itemsBody(n) : ""}${n.kind === "csv" ? csvBody(n) : ""}${n.kind === "item" ? itemBody(n) : ""}${n.kind === "set" ? setBody(n) : ""}${n.kind === "rjoin" ? joinBody(n) : ""}${L && L.card ? "" : n.kind === "map" && n.first ? `<div class="note">${GATE_NOTE.mapFirst}</div>` : n.kind === "sketch" ? `<textarea class="sk" data-k="notes" placeholder="Anything: what this step should do, open questions…"${ro}>${esc(n.notes || "")}</textarea>` : `<div class="note">${GATE_NOTE[n.kind]}</div>`}${L || n.kind === "sketch" || n.kind === "map" || n.kind === "rank" || n.kind === "attr" || n.kind === "cluster" || n.kind === "embed" || n.kind === "dendro" || n.kind === "plot" || n.kind === "limit" || n.kind === "filter" || n.kind === "follow" || n.kind === "reverse" || n.kind === "set" || n.kind === "rjoin" ? "" : `<div class="bd" style="flex:1"></div>`}`;
   if (libReady() && n.kind !== "follow" && n.kind !== "reverse" && n.kind !== "set" && n.kind !== "rjoin" && !isItemSrc(n) && n.kind !== "sketch" && !L && n.kind !== "rank" && n.kind !== "attr" && n.kind !== "cluster" && n.kind !== "embed" && n.kind !== "dendro" && n.kind !== "plot") {
     if (openChip[n.id]) h += detailFor(n, openChip[n.id]);
     h += `<div class="res">${chipsHtml(n)}</div>`;
@@ -4632,6 +4700,18 @@ function bindNode(el, n) {
     x.addEventListener("change", () => change(() => { n[x.dataset.pk] = x.type === "checkbox" ? x.checked : x.value; n.editedAt = now(); })); });
   el.querySelectorAll("[data-lk]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("change", () => change(() => { n[x.dataset.lk] = x.value; n.editedAt = now(); })); });
+  if (n.kind === "csv") {
+    const stop = x => x.addEventListener("pointerdown", e => e.stopPropagation());
+    el.querySelectorAll("[data-csvfile]").forEach(x => { stop(x); x.addEventListener("change", () => { if (x.files[0]) csvUpload(n, x.files[0]); }); });
+    el.querySelectorAll(".csvup, .csvschema, .csvprev").forEach(stop);
+    el.querySelectorAll("[data-csvname]").forEach(x => x.addEventListener("change", () => change(() => { n.schema[+x.dataset.csvname].name = x.value.trim(); n.editedAt = now(); })));
+    const tick = (k, attr) => el.querySelectorAll(`[data-${attr}]`).forEach(x => x.addEventListener("change", () => change(() => {
+      const col = n.schema[+x.dataset[attr]].col, cur = new Set(n[k] || []); x.checked ? cur.add(col) : cur.delete(col); n[k] = n.schema.map(c => c.col).filter(c => cur.has(c)); n.editedAt = now(); })));
+    tick("key", "csvkey"); tick("label", "csvlabel");
+    el.querySelectorAll("[data-csvlink]").forEach(x => x.addEventListener("change", () => change(() => {
+      const c = n.schema[+x.dataset.csvlink], [tc, ta] = x.value.split("|"); if (tc) c.link = { tc, ta }; else delete c.link; n.editedAt = now(); })));
+    el.querySelectorAll("[data-csvwrite]").forEach(x => { stop(x); x.addEventListener("click", () => { x.disabled = true; csvPlan(n, true); }); });
+  }
   el.querySelectorAll("[data-itemq]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
     x.addEventListener("input", () => { itemQ[n.id] = x.value; clearTimeout(x._t); x._t = setTimeout(() => { render(); const y = document.querySelector(`.node[data-id="${n.id}"] [data-itemq]`); if (y) { y.focus(); y.setSelectionRange(y.value.length, y.value.length); } }, 250); }); });
   el.querySelectorAll("[data-itempick]").forEach(x => { x.addEventListener("pointerdown", e => e.stopPropagation());
@@ -5425,6 +5505,7 @@ function addNode(kind, at, link) {
   if (kind === "filter") Object.assign(n, { op: "one", picks: [] });
   if (kind === "set") Object.assign(n, { op: "minus" });
   if (kind === "reverse") Object.assign(n, { title: "" });
+  if (kind === "csv") Object.assign(n, { title: "", schema: [], key: [], label: [] });
   if (kind === "map") Object.assign(n, { title: "", map: [{ in: "yes", out: "no" }, { in: "no", out: "yes" }] });
   if (kind === "rjoin") n.pairing = "every";   // a new Join pairs every two until told what must agree
   if (libk(kind) && libk(kind).add) libk(kind).add(n);
@@ -5456,7 +5537,7 @@ function freeSpot(n) {                // the free place nearest the middle of th
 }
 // The menus: each FlowMModule's kinds in its theMenuOrder (Core first), offered only if this code has them.
 const CORE_KINDS = new Set(["noul", "choice", "extract", "join", "and", "concat", "sketch", "manual", "sheet", "map", "rank", "attr", "cluster", "match", "pairs", "fill",
-  "embed", "dendro", "plot", "route", "limit", "filter", "follow", "reverse", "set", "rjoin", "items", "item"]);
+  "embed", "dendro", "plot", "route", "limit", "filter", "follow", "reverse", "set", "rjoin", "items", "item", "csv"]);
 const swatchOf = k => ["noul", "choice", "extract"].includes(k) ? "jev" : k === "sketch" || k === "sheet" ? k : k === "manual" || (libk(k) && libk(k).answered) ? "manual" : "join";
 const menuOf = m => m.kinds.filter(k => FK.kinds[k] && (CORE_KINDS.has(k) || libk(k))).map(k => [k, FK.kinds[k].menu || KINDS[k], swatchOf(k), FK.kinds[k].help || ""]);
 const MENU_ITEMS = FK.modules.length ? menuOf(FK.modules[0]) : [];
