@@ -5423,7 +5423,7 @@ function addNode(kind, at, link) {
   if (kind === "filter") Object.assign(n, { op: "one", picks: [] });
   if (kind === "set") Object.assign(n, { op: "minus" });
   if (kind === "reverse") Object.assign(n, { title: "" });
-  if (kind === "map") Object.assign(n, { title: "Invert", map: [{ in: "yes", out: "no" }, { in: "no", out: "yes" }] });
+  if (kind === "map") Object.assign(n, { title: "", map: [{ in: "yes", out: "no" }, { in: "no", out: "yes" }] });
   if (kind === "rjoin") n.pairing = "every";   // a new Join pairs every two until told what must agree
   if (libk(kind) && libk(kind).add) libk(kind).add(n);
   if (kind === "sheet") Object.assign(n, { columns: [{ id: uid("c"), name: "Column 1" }] });
