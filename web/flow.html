@@ -618,7 +618,9 @@ body.protected { --bg: #f1e6da; --canvas: #fbf1e6; --dot: #e0c9b1; }
     <div class="layer" id="layer">
       <svg class="edges" id="edges" width="1" height="1">
         <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker>
-        <marker id="arrHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow-hot" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <marker id="arrHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow-hot" d="M0,0 L10,5 L0,10 z"/></marker>
+        <pattern id="hatchP" width="28" height="28" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="15" height="28" fill="#fff"/></pattern>
+        <mask id="hatchM" maskUnits="userSpaceOnUse" x="-200000" y="-200000" width="400000" height="400000"><rect x="-200000" y="-200000" width="400000" height="400000" fill="url(#hatchP)"/></mask></defs>
         <g id="edgeG"></g>
       </svg>
       <div id="items"></div>
@@ -1980,7 +1982,7 @@ function drawEdges(temp) {
     const mk = (cls, dd, attrs = {}) => { const q = document.createElementNS(ns, "path"); q.setAttribute("d", dd); q.setAttribute("class", cls); Object.entries(attrs).forEach(([k, v]) => q.setAttribute(k, v)); grp.appendChild(q); return q; };
     if (hot) mk("edge-halo", d);
     const w = fire ? 6 : 4.4, head = nodeById(e.to).kind === "route" ? {} : { "marker-end": arrowFor(colors) };     // no arrowhead into a route point
-    if (mp) mk("edge-ribbon", d, { style: `stroke:${mapColors(mp)};stroke-width:${w + 11}` });   // under everything
+    if (mp) mk("edge-ribbon", d, { style: `stroke:${mapColors(mp)};stroke-width:${w + 11}`, ...(virtualMapping(mp, te) ? { mask: "url(#hatchM)" } : {}) });   // under everything; striped: worked out on the page, not stored
     drawType(ty, a, b, d, w, fire, mk, head);
     const hit = mk("edge-hit", d);
     hit.addEventListener("pointerdown", ev => { ev.stopPropagation(); if (ev.button === 2) return; selEdge = e.id; selAt = toLayer(ev.clientX, ev.clientY); armed = null; drawEdges(); });
@@ -3182,6 +3184,11 @@ function wireMapping(e) {        // the mapping riding on a wire, as a key (same
   if (src.kind === "attr") return src.attribute ? "attr:" + src.attribute : null;
   if (src.kind === "manual") return "attr:" + ((src.terms || {}).attr || src.id);
   return "node:" + src.id;
+}
+function virtualMapping(key, e) {   // a mapping no stored attribute holds: a node works it out here (Recode, Rank, a StringFormat…), or a column not minted yet
+  if (key.startsWith("attr:")) return key.includes("/");
+  if (!key.startsWith("node:")) return false;
+  const src = nodeById(e.from); return !(src && (ASK_KINDS.includes(src.kind) || isManual(src)));   // an Ask's answers are statements of its call
 }
 let mapMemo = null;
 function mapColors(key) {        // hues given out per flow, in wire order, from those no component uses
