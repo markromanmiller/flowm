@@ -12,6 +12,7 @@ records one (myFlowMInstance) with its own folder and any others given. Nothing 
                                        directory
         &all=1                         every statement the file holds, each with a sixth field, its state: current,
                                        replaced, retracted (anErratum), rewritten, removed (theRemovalTime passed), empty
+                                       Either way also recorded: {handle: theRecordedTime of its ProvenanceInfo}
 """
 import csv, os, sys, uuid
 from pathlib import Path
@@ -84,7 +85,9 @@ def _states(d, hide):
             k = {store.REPLACEMENT: "replaced", store.ERRATUM: "retracted", store.REWRITING: "rewritten"}.get(r["attribute"])
             if k:
                 st[r["entity"]] = k
-        c["states"], c["raw"] = st, rows
+        prov = {r["entity"]: r["value"] for r in rows if r["attribute"] == store.PROVENANCE}
+        when = {r["entity"]: r["value"] for r in rows if r["attribute"] == store.RECORDED}
+        c["states"], c["raw"], c["recorded"] = st, rows, {h: when[p] for h, p in prov.items() if p in when}
     return c["states"], c["raw"]
 
 
@@ -104,8 +107,11 @@ def read_set(dir_, file, project=None, every=False):
     for x in readable_dirs()[::-1]:              # this set's own directory wins, then FlowM's own folder
         names.update(_read(x, hide)["names"])
     names.update(_read(d, hide)["names"])
+    _states(d, hide)
+    rec = _read(d, hide)["recorded"]
+    recorded = {r[0]: rec[r[0]] for r in rows if r[0] in rec}
     want = {r[1] for r in rows} | {r[2] for r in rows} | {r[3] for r in rows if r[4] == "uuid"}
-    return {"rows": rows, "names": {i: names[i] for i in want if i in names}}
+    return {"rows": rows, "names": {i: names[i] for i in want if i in names}, "recorded": recorded}
 
 
 def init(extra):

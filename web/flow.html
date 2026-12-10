@@ -658,6 +658,25 @@ const SHAPES = { noul: "ask", choice: "ask", extract: "ask", and: "set", join: "
 //   reaches the node), controls(n, item, ro), cardNote, manualNote, queueTop(n, q)
 const LIBK = {}, MENU_LIBS = [];
 const KNOWN_NAMES = new Map();   // id -> a title, for items read from outside the project's statements (a Trunky set node)
+// A statement a Trunky set node read is an item too: its parts and its record are its attributes (virtual: nothing is
+// stored), and the statements about it in that set (aReplacement, anErratum…) are its attributes as well.
+const STMT_INFO = new Map(), STMT_ABOUT = new Map();   // handle -> {r: its row, rec: theRecordedTime}; handle -> rows about it
+const VSTMT = [["stmt:attribute", "theStatementAttribute"], ["stmt:entity", "theStatementEntity"], ["stmt:value", "theStatementValue"],
+  ["stmt:recorded", "theStatementRecordedTime"], ["stmt:day", "theStatementRecordedDay"]];
+const localDay = t => { const d = new Date(t); return isNaN(d) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+function vstmtRaw(id, key) {     // [[value, is an item]] of one of a statement's own attributes
+  const x = STMT_INFO.get(id); if (!x) return [];
+  const r = x.r;
+  if (key === "stmt:attribute") return [[r[1], true]];
+  if (key === "stmt:entity") return [[r[2], true]];
+  if (key === "stmt:value") return [[r[3], r[4] === "uuid"]];
+  if (key === "stmt:recorded") return x.rec ? [[x.rec, false]] : [];
+  if (key === "stmt:day") return x.rec ? [[localDay(x.rec), false]] : [];
+  return [];
+}
+const vstmtKey = (id, name) => STMT_INFO.has(id) ? (VSTMT.find(([, nm]) => nm.toLowerCase() === name) || [])[0] || null : null;
+const aboutKey = (id, name) => ((STMT_ABOUT.get(id) || []).find(r => String(KNOWN_NAMES.get(r[1]) || "").toLowerCase() === name) || [])[1] || null;   // an attribute only a Trunky set names
+const rowsAbout = id => { const xs = STMT_ABOUT.get(id); if (!xs) return stmtsAbout(id); const have = new Set(stmtsAbout(id).map(r => r[0])); return [...stmtsAbout(id), ...xs.filter(r => !have.has(r[0]))]; };
 const libk = k => LIBK[k] || null;
 const SHAPE_OPTS = { ask: [["noul", "yes/no"], ["choice", "choice"], ["extract", "extraction"]], set: [["and", "and: in every input"], ["join", "or: in any input"], ["set", "minus: from, take away"]] };
 // Writes (one answer per item): a named attribute the Ask's current call's answers are copied to (flowm/calls.py sync_named),
@@ -1102,7 +1121,8 @@ function itemAttrs(ids) {         // [{key, name, items}]: the attributes some o
   for (const id of ids) { if (++seen > 3000) break;
     const S = sheetOfRow(id); if (S) (S.columns || []).forEach(c => add(colKey(S, c), String(c.name || "").trim() || "(unnamed column)", c.type === "ref"));
     if (typeof id === "string" && id.includes("~") && pairSides(id)) [TID.first, TID.next].forEach(a => add(a, String(oneValue(a, TID.name) || (a === TID.first ? "theFirst" : "theNext")), true));   // a virtual pair
-    for (const r of stmtsAbout(id)) if (r[1] !== TID.component && r[1] !== TID.lookupDone) add(r[1], String(oneValue(r[1], TID.name) || r[1].slice(0, 8)), r[4] === "uuid");
+    if (STMT_INFO.has(id)) VSTMT.forEach(([k, nm]) => { const v = vstmtRaw(id, k); if (v.length) add(k, nm, v[0][1]); });   // a statement's own parts
+    for (const r of rowsAbout(id)) if (r[1] !== TID.component && r[1] !== TID.lookupDone) add(r[1], String(oneValue(r[1], TID.name) || KNOWN_NAMES.get(r[1]) || r[1].slice(0, 8)), r[4] === "uuid");
     for (const c of stmtValues(id, TID.component)) for (const r of stmtsAbout(c)) if (r[1] === TID.lookupSlot) {   // fetched on request
       add(r[3], String(oneValue(r[3], TID.name) || r[3].slice(0, 8)), true); out.get(r[3]).lookup = true; } }
   const res = [...out.values()]; memo.set(k, res); return res;
@@ -1145,7 +1165,8 @@ function attrRaw(id, key) {       // [[value, is an item]]: one item's values of
     return c.type === "ref" ? refKeys(raw).map(x => [x, true]) : raw.split("\n").map(x => x.trim()).filter(Boolean).map(x => [x, false]); }
   if ((key === TID.first || key === TID.next) && typeof id === "string" && id.includes("~")) {   // a virtual pair: its two items, as a stored one has them
     const ps = pairSides(id); return ps ? [[ps[key === TID.first ? 0 : 1], true]] : []; }
-  return stmtsAbout(id).filter(r => r[1] === key).map(r => [r[3], r[4] === "uuid"]);
+  if (String(key).startsWith("stmt:")) return vstmtRaw(id, key);
+  return rowsAbout(id).filter(r => r[1] === key).map(r => [r[3], r[4] === "uuid"]);
 }
 function attrValsAt(id, key) {    // its values as text, an item by its name (a reference cell as the Sheet shows it)
   const S = sheetOfRow(id), c = S && (S.columns || []).find(c => colKey(S, c) === key);
@@ -2334,8 +2355,10 @@ function fillSlot(pid, name) {   // {first.title}, {next.abstract}, or any attri
   const k = name.trim().toLowerCase(), own = k === "title" || k === "abstract" ? libText(pid, k) : null;
   if (k === "title" && own == null) return itemTitle(pid) || "none";       // not one of the library's items: its name
   if (k === "title" || k === "abstract") return String(own || "").trim() || "none";
-  const a = attrByName(k) || attrByName("the" + k); if (!a) return "none";
-  const vs = []; for (const r of stmtsAbout(pid)) if (r[1] === a && r[3] !== TID.nil && !vs.includes(r[3])) vs.push(r[3]);
+  const sk = vstmtKey(pid, k) || vstmtKey(pid, "the" + k);
+  if (sk) return vstmtRaw(pid, sk).map(([v, it]) => it ? itemTitle(v) : v).join("; ") || "none";
+  const a = attrByName(k) || attrByName("the" + k) || aboutKey(pid, k); if (!a) return "none";
+  const vs = []; for (const r of rowsAbout(pid)) if (r[1] === a && r[3] !== TID.nil && !vs.includes(r[3])) vs.push(r[3]);
   return vs.join("; ") || "none";
 }
 // ---- StringFormat (the concat kind): a template filled in for each item that reaches it. A slot is a path: {N3} is
@@ -2353,13 +2376,17 @@ function formatSlot(n, id, path) {
   const step = (x, k) => { const w = k.toLowerCase();
     if (w === "first" || w === "next") { const ps = pairSides(x); return ps ? [ps[w === "first" ? 0 : 1]] : []; }
     if (w === "whole") { const b = biggerOf(T, x); return b ? [b] : []; }
-    const a = attrByName(w) || attrByName("the" + w); return a ? stmtsAbout(x).filter(r => r[1] === a && r[4] === "uuid" && r[3] !== TID.nil).map(r => r[3]) : []; };
+    const sk = vstmtKey(x, w) || vstmtKey(x, "the" + w); if (sk) return vstmtRaw(x, sk).filter(v => v[1]).map(v => v[0]);
+    const a = attrByName(w) || attrByName("the" + w) || aboutKey(x, w); return a ? rowsAbout(x).filter(r => r[1] === a && r[4] === "uuid" && r[3] !== TID.nil).map(r => r[3]) : []; };
   let xs = [id]; for (const k of segs.slice(0, -1)) xs = xs.flatMap(x => step(x, k));
   const last = segs[segs.length - 1];
   if (/^(first|next|whole)$/i.test(last)) return xs.flatMap(x => step(x, last)).map(y => itemTitle(y)).join("\n") || "none";
   return xs.map(x => fillSlot(x, last)).filter(v => v !== "none").join("\n") || "none";
 }
-function formatText(n, id) { return String(n.template || "").replace(/\{([^{}]+)\}/g, (m, path) => formatSlot(n, id, path)); }
+function formatText(n, id) {      // {a | b}: the first of these paths that has a value
+  return String(n.template || "").replace(/\{([^{}]+)\}/g, (m, path) => { const alts = path.split("|").map(x => x.trim()).filter(Boolean);
+    for (const p of alts) { const v = formatSlot(n, id, p); if (v !== "none" && String(v).trim()) return v; } return "none"; });
+}
 function formatBody(n) {
   const ro = canWrite ? "" : " disabled", I = sets().inOf(n.id), txt = x => isTpl(n) ? formatText(n, x) : concatText(n, x);
   const id = focusItem && I.ids.has(focusItem) ? focusItem : (xs => xs.slice(0, 40).find(x => !/^\(nothing yet\)$|^none$/.test(txt(x).trim())) || xs[0])([...I.ids].sort(itemOrder(I.type)));   // the first with something to show
@@ -4991,8 +5018,8 @@ const T_STMT = tC("TrunkyStatement");
 const TS_PORTS = [["statements", "Statements"], ["attribute", "Attribute"], ["entity", "Entity"], ["value", "Value"], ["items", "All items"]];
 let tsList = null, tsListAsked = false; const tsData = {}, tsAsked = {}, tsQ = {}, tsShown = {};
 const tsKey = n => n.tdir && n.tfile ? n.tdir + "␟" + n.tfile + (n.tall ? "␟all" : "") : null;
-VALUE_PORTS.push("attribute", "entity", "state");   // a Filter or Recode reads these parts of each statement ("value" is one already)
-const tsPorts = n => [...TS_PORTS.slice(0, 4), ...(n.tall ? [["state", "State"]] : []), TS_PORTS[4]];
+VALUE_PORTS.push("attribute", "entity", "state", "recorded");   // a Filter or Recode reads these parts of each statement ("value" is one already)
+const tsPorts = n => [...TS_PORTS.slice(0, 4), ["recorded", "Recorded"], ...(n.tall ? [["state", "State"]] : []), TS_PORTS[4]];
 function tsShort(id, names) {        // Trunky's shorthand: {acf5:theName}, or {bae3} for an item without a name
   const nm = names[id]; return `{${id.slice(0, 4)}${nm ? ":" + nm : ""}}`;
 }
@@ -5006,7 +5033,10 @@ function tsLoad(n) {
     const v = r => r[4] === "uuid" ? tsShort(r[3], d.names) : String(r[3]);
     for (const r of d.rows) KNOWN_NAMES.set(r[0], `${tsShort(r[1], d.names)} of ${tsShort(r[2], d.names)} is ${v(r)}${r[5] && r[5] !== "current" ? ` (${r[5]})` : ""}`.slice(0, 300));
     for (const i of items) if (d.names[i] && !KNOWN_NAMES.has(i)) KNOWN_NAMES.set(i, d.names[i]);
-    tsData[k] = { rows: d.rows, names: d.names, by, handles: d.rows.map(r => r[0]), items: [...items] };
+    const rec = d.recorded || {};
+    for (const r of d.rows) STMT_INFO.set(r[0], { r, rec: rec[r[0]] || null });
+    for (const r of d.rows) if (by.has(r[2])) { const xs = STMT_ABOUT.get(r[2]) || []; if (!xs.some(x => x[0] === r[0])) xs.push(r); STMT_ABOUT.set(r[2], xs); }
+    tsData[k] = { rows: d.rows, names: d.names, by, rec, handles: d.rows.map(r => r[0]), items: [...items] };
   }, () => { tsData[k] = { failed: true }; }).then(() => { setsStale(); renderSoon(); });
 }
 const tsOf = n => (n && tsData[tsKey(n)]) || null;
@@ -5056,6 +5086,7 @@ Object.assign(LIBK, { tset: { gate: true, noInput: true, set: "none", full: true
     const r = D.by.get(id); if (!r) return { ok: false, head: "none", lines: [] };
     if (e.port === "statements") return { ok: true, head: KNOWN_NAMES.get(id) || id, lines: [] };
     if (e.port === "state") return { ok: true, head: r[5] || "current", lines: [] };
+    if (e.port === "recorded") return D.rec[id] ? { ok: true, head: D.rec[id], lines: [] } : { ok: false, head: "none", lines: [] };
     return { ok: true, head: tsPart(r, e.port, D.names)[0], lines: [] };
   } } });
 document.head.insertAdjacentHTML("beforeend", `<style id="tset-css">
