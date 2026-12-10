@@ -111,7 +111,7 @@ g.edge.order .edge-path, g.edge.order .edge-strand { stroke-dasharray: 10 8; }
 .edge-hit { fill: none; stroke: transparent; stroke-width: 24; pointer-events: stroke; cursor: pointer; }
 .arrow { fill: var(--edge); } .arrow-hot { fill: var(--edge-hot); }
 /* nodes */
-.node { position: absolute; width: 600px; height: 400px; box-sizing: border-box; border-radius: 9px; border: 1.5px solid; display: flex; flex-direction: column; }
+.node { position: absolute; width: 600px; height: 400px; box-sizing: border-box; border-radius: 9px; border: 1.5px solid; display: flex; flex-direction: column; z-index: 4; }   /* above the wire viewers (3); an opened viewer (6) stays on top */
 .node .bd { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .node .ttl { flex: 0 0 auto; padding: 8px 12px 2px; font: 600 22px/1.2 var(--display); text-wrap: balance; outline: none; cursor: text;
   overflow: hidden; transition: font-size .35s cubic-bezier(.2, .7, .2, 1), padding .35s cubic-bezier(.2, .7, .2, 1); }
