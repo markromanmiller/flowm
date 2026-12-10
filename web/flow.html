@@ -1080,9 +1080,16 @@ function rowTitle(id) {           // a Sheet row's name: its first column, else 
   return (c0 && cellOut(x.S, c0.id, rowCellsOf(id)[c0.id])) || itemTag(id, null);
 }
 const colKey = (S, c) => ((S.terms || {}).columns || {})[c.id] || `${S.id}/${c.id}`;   // a column's attribute (not minted yet: the column)
+function splitPair(id) {          // "a~b" -> [a, b]; a side that is itself a virtual pair is in brackets: "(a~b)~c"
+  let d = 0;
+  for (let i = 0; i < id.length; i++) { const ch = id[i];
+    if (ch === "(") d++; else if (ch === ")") d--;
+    else if (ch === "~" && !d) { const un = x => /^\(.*\)$/.test(x) ? x.slice(1, -1) : x; return [un(id.slice(0, i)), un(id.slice(i + 1))]; } }
+  return null;
+}
 function pairSides(id) {          // a pair's two items ("a~b" while virtual), or null
   if (typeof id !== "string") return null;
-  if (id.includes("~")) { const [a, b] = id.split("~", 2); return [a, b]; }
+  if (id.includes("~")) return splitPair(id);
   const it = itemOf(id); if (it && it.first) return [it.first, it.next];
   if (stmts && isPairItem(id)) { const a = oneValue(id, TID.first), b = oneValue(id, TID.next); if (a && b) return [a, b]; }
   return null;
@@ -1094,6 +1101,7 @@ function itemAttrs(ids) {         // [{key, name, items}]: the attributes some o
   let seen = 0;
   for (const id of ids) { if (++seen > 3000) break;
     const S = sheetOfRow(id); if (S) (S.columns || []).forEach(c => add(colKey(S, c), String(c.name || "").trim() || "(unnamed column)", c.type === "ref"));
+    if (typeof id === "string" && id.includes("~") && pairSides(id)) [TID.first, TID.next].forEach(a => add(a, String(oneValue(a, TID.name) || (a === TID.first ? "theFirst" : "theNext")), true));   // a virtual pair
     for (const r of stmtsAbout(id)) if (r[1] !== TID.component && r[1] !== TID.lookupDone) add(r[1], String(oneValue(r[1], TID.name) || r[1].slice(0, 8)), r[4] === "uuid");
     for (const c of stmtValues(id, TID.component)) for (const r of stmtsAbout(c)) if (r[1] === TID.lookupSlot) {   // fetched on request
       add(r[3], String(oneValue(r[3], TID.name) || r[3].slice(0, 8)), true); out.get(r[3]).lookup = true; } }
@@ -1135,6 +1143,8 @@ function attrRaw(id, key) {       // [[value, is an item]]: one item's values of
   const S = sheetOfRow(id), c = S && (S.columns || []).find(c => colKey(S, c) === key);
   if (c) { const raw = String(rowCellsOf(id)[c.id] || "").trim(); if (!raw) return [];
     return c.type === "ref" ? refKeys(raw).map(x => [x, true]) : raw.split("\n").map(x => x.trim()).filter(Boolean).map(x => [x, false]); }
+  if ((key === TID.first || key === TID.next) && typeof id === "string" && id.includes("~")) {   // a virtual pair: its two items, as a stored one has them
+    const ps = pairSides(id); return ps ? [[ps[key === TID.first ? 0 : 1], true]] : []; }
   return stmtsAbout(id).filter(r => r[1] === key).map(r => [r[3], r[4] === "uuid"]);
 }
 function attrValsAt(id, key) {    // its values as text, an item by its name (a reference cell as the Sheet shows it)
@@ -1442,8 +1452,9 @@ function filterParts(n) {     // {all: wires in, ve: the wire whose value is tes
 }
 function filterVals(e, pid, fires) {   // the values one item sends down a wire: an attribute can have several; an extraction, one per answer
   const src = nodeById(e.from), res = resOf(pid);     // fires: already known (evalSets)
-  if (!src || ["concat", "map", "fill", "match", "rjoin"].includes(src.kind) || (libk(src.kind) && libk(src.kind).noFilter) || !(fires ?? wireFires(e, pid))) return [];
+  if (!src || ["map", "fill", "match", "rjoin"].includes(src.kind) || (libk(src.kind) && libk(src.kind).noFilter) || !(fires ?? wireFires(e, pid))) return [];
   const clean = xs => xs.map(x => String(x == null ? "" : x).trim()).filter(Boolean);
+  if (src.kind === "concat") return clean([isTpl(src) ? formatText(src, pid) : concatText(src, pid)]);   // the whole text, one value
   if (src.kind === "attr") return clean(attrValsFor(src, pid) || []);
   if (src.kind === "extract" && src.multi) return clean((res[src.id] || {}).items ? res[src.id].items.map(it => it.text) : []);
   if (src.kind === "sheet") return clean(sheetOut(src, res[src.id], e.port).split("\n"));
@@ -1453,11 +1464,18 @@ function itemVals(e, id) {        // one item's own value(s) on a wire: an extra
   const src = nodeById(e.from), it = itemOf(id) || {}, clean = xs => xs.map(x => String(x == null ? "" : x).trim()).filter(Boolean);
   if (src.kind === "attr" && attrItemWire(src)) return clean(attrValsOf(src, id) || []);
   if (src.kind === "extract") return clean([it.text]);
+  if (src.kind === "concat") return clean([isTpl(src) ? formatText(src, id) : concatText(src, id)]);
   const v = edgeValue(e, src, id); return v.ok ? clean([v.head]) : [];
 }
-function filterTest(n, vals) {
-  const op = n.op || "one", arg = String(n.arg || "").trim().toLowerCase(), lo = vals.map(v => v.toLowerCase()), picks = (n.picks || []).map(x => String(x).toLowerCase());
+const FILTER_ARG_OPS = ["eq", "ne", "has", "gt", "ge", "lt", "le"];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}/;
+function filterTest(n, vals, args) {   // args: the item's values on the wire it is compared with (n.argOn), if one is picked
+  const op = n.op || "one", lo = vals.map(v => v.toLowerCase()), picks = (n.picks || []).map(x => String(x).toLowerCase());
+  if (n.argOn && FILTER_ARG_OPS.includes(op) && !(args || []).length) return false;   // nothing to compare with
+  const arg = String(n.argOn && FILTER_ARG_OPS.includes(op) ? args[0] : n.arg || "").trim().toLowerCase();
   const num = v => LIM_NUM.test(v) ? +v : null, a = num(arg);
+  if (["gt", "ge", "lt", "le"].includes(op) && a == null && ISO_DAY.test(arg))   // dates (YYYY-MM-DD…) compare as text
+    return vals.some(v => ISO_DAY.test(v) && (op === "gt" ? v > arg : op === "ge" ? v >= arg : op === "lt" ? v < arg : v <= arg));
   if (op === "one") return lo.some(v => picks.includes(v));
   if (op === "none") return !lo.some(v => picks.includes(v));
   if (op === "eq") return lo.includes(arg);
@@ -1467,6 +1485,9 @@ function filterTest(n, vals) {
   if (op === "empty") return vals.length === 0;
   if (a == null) return false;
   return vals.some(v => { const x = num(v); return x != null && (op === "gt" ? x > a : op === "ge" ? x >= a : op === "lt" ? x < a : x <= a); });
+}
+function filterArgWire(n) {       // the wire whose value, for each item, the test compares with (instead of the typed text)
+  return n.argOn ? filterParts(n).all.find(e => isValuePort(e.port) && wireKey(e) === n.argOn) || null : null;
 }
 function filterTested(n) {        // {all, e}: a wire's value is tested; {all, attr}: an attribute of the items, picked on the card
   const { all, ve } = filterParts(n), on = String(n.on || "");
@@ -1481,14 +1502,20 @@ function filterBody(n) {
   const opts = [...t.all.filter(e => isValuePort(e.port)).map(e => [wireKey(e), label(e)]), ...itemAttrs(I.ids).map(a => ["attr:" + a.key, `${a.name} (their attribute)`])];
   const cur = t.attr ? "attr:" + t.attr : t.e ? wireKey(t.e) : "";
   let pass = 0;
-  for (const id of here) { const vs = S.filterValsAt(n, id); if (filterTest(n, vs)) pass++; new Set(vs).forEach(v => { seen[v] = (seen[v] || 0) + 1; }); }
+  for (const id of here) { const vs = S.filterValsAt(n, id); if (S.filterAt(n, id)) pass++; new Set(vs).forEach(v => { seen[v] = (seen[v] || 0) + 1; }); }
   return `<div class="lim"><div class="lim-row"><label>Value <select data-fk="on"${ro}>${opts.map(([k, l]) => `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${esc(l)}</option>`).join("") || `<option value="">(wire a value in)</option>`}</select></label>${filterOpsHtml(n, ro)}</div>
-    ${filterPicksHtml(n, seen, ro)}<div><b>${pass} of ${here.length} ${esc(grainName(lastGrain(I.type), here.length))} pass</b>${here.length - pass ? ` · ${here.length - pass} fail` : ""}</div></div>`;
+    ${filterArgHtml(n, t, label, ro)}${filterPicksHtml(n, seen, ro)}<div><b>${pass} of ${here.length} ${esc(grainName(lastGrain(I.type), here.length))} pass</b>${here.length - pass ? ` · ${here.length - pass} fail` : ""}</div></div>`;
 }
 function filterOpsHtml(n, ro) {
   const op = n.op || "one";
   return `<select data-fk="op"${ro}>${FILTER_OPS.map(([k, l]) => `<option value="${k}"${k === op ? " selected" : ""}>${l}</option>`).join("")}</select>
-    ${["eq", "ne", "has", "gt", "ge", "lt", "le"].includes(op) ? `<input type="text" data-fk="arg" value="${esc(n.arg || "")}" placeholder="${["gt", "ge", "lt", "le"].includes(op) ? "a number" : "text"}"${ro}>` : ""}`;
+    ${FILTER_ARG_OPS.includes(op) && !filterArgWire(n) ? `<input type="text" data-fk="arg" value="${esc(n.arg || "")}" placeholder="${["gt", "ge", "lt", "le"].includes(op) ? "a number or a date" : "text"}"${ro}>` : ""}`;
+}
+function filterArgHtml(n, t, label, ro) {   // compare with: the typed text, or each item's value on another wire
+  if (!FILTER_ARG_OPS.includes(n.op || "one")) return "";
+  const ws = t.all.filter(e => isValuePort(e.port) && e !== t.e), cur = filterArgWire(n) ? n.argOn : "";
+  if (!ws.length && !cur) return "";
+  return `<div class="lim-row"><label>compared with <select data-fk="argOn"${ro}><option value=""${cur ? "" : " selected"}>the text typed above</option>${ws.map(e => `<option value="${esc(wireKey(e))}"${wireKey(e) === cur ? " selected" : ""}>each item's ${esc(label(e))}</option>`).join("")}</select></label></div>`;
 }
 function filterPicksHtml(n, seen, ro) {
   const op = n.op || "one"; if (op !== "one" && op !== "none") return "";
@@ -2293,7 +2320,8 @@ function pairIdOf(a, b) {        // the FlowMPair item of (a, b) if one exists, 
   if (!pairIdx || pairIdx.v !== stmts) { const m = new Map();
     for (const r of stmtsUnder(TID.first)) { const x = oneValue(r[2], TID.next); if (x && isPairItem(r[2]) && !m.has(r[3] + "|" + x)) m.set(r[3] + "|" + x, r[2]); }
     pairIdx = { v: stmts, m }; }
-  return pairIdx.m.get(a + "|" + b) || a + "~" + b;
+  const w = x => String(x).includes("~") ? "(" + x + ")" : x;   // a side that is a virtual pair itself: in brackets, so it splits back
+  return pairIdx.m.get(a + "|" + b) || w(a) + "~" + w(b);
 }
 // A template's slots, read from the store (as the server's runner did, so the texts and their digests are the same).
 let namedMemo = null;
@@ -2360,7 +2388,7 @@ function rowsAsItems(fl) {        // older flows keyed a Sheet's rows by a short
 }
 function itemOfAnsKey(key) {
   if (isUid(key)) return key;
-  if (key.includes("~")) { const [a, b] = key.split("~", 2).map(itemOfAnsKey); return pairIdOf(a, b); }
+  if (key.includes("~")) { const [a, b] = splitPair(key).map(itemOfAnsKey); return pairIdOf(a, b); }
   return key;
 }
 function buildAnswers() {
@@ -2710,7 +2738,7 @@ function ensureTerms(n, defs) {  // n's attributes, options, columns, component 
 function itemOfKey(key, rows, defs) {   // the item a key stands for; a new pair of rows is minted (in defs)
   if (isUid(key)) return key;
   if (key.includes("~")) {
-    const [a, b] = key.split("~", 2).map(k => itemOfKey(k, rows, defs)); if (!a || !b) return null;
+    const [a, b] = splitPair(key).map(k => itemOfKey(k, rows, defs)); if (!a || !b) return null;
     const have = stmtsUnder(TID.first).find(r => r[3] === a && oneValue(r[2], TID.next) === b && isPairItem(r[2]));
     if (have) return have[2];
     const made = defs.find(d => d[0] === TID.first && d[2] === a && defs.some(x => x[0] === TID.next && x[1] === d[1] && x[2] === b));
@@ -2797,7 +2825,7 @@ function itemOf(id) {            // what an item says: an extraction's item, or 
 }
 function pairItem(id) {
   let a = null, b = null;
-  if (typeof id === "string" && id.includes("~") && !id.includes(":")) [a, b] = id.split("~", 2);
+  if (typeof id === "string" && id.includes("~") && !id.includes(":")) [a, b] = splitPair(id) || [];
   else if (stmts && isPairItem(id)) { a = oneValue(id, TID.first); b = oneValue(id, TID.next); }
   return a && b ? { id, first: a, next: b, text: `${itemTitle(a)} → ${itemTitle(b)}` } : null;   // named as its two items are
 }
@@ -2886,7 +2914,11 @@ function evalSets() {           // the memo: {nodeIn, wire, inOf, out, mapAt, fi
     }
     return m.get(id);
   }
-  const filterAt = (n, id) => filterTest(n, filterValsAt(n, id));
+  function filterArgsAt(n, id) {   // an item's values on the wire a Filter compares with (n.argOn)
+    const e = filterArgWire(n), X = e && out(e); if (!X || !X.ids.has(id)) return [];
+    return biggerOf(X.type, id) || itemOf(id) ? itemVals(e, id) : filterVals(e, id, true);
+  }
+  const filterAt = (n, id) => filterTest(n, filterValsAt(n, id), n.argOn ? filterArgsAt(n, id) : null);
   function limitOf(n) { inOf(n.id); return lims.get(n.id) || { grain: "item", items: [], keep: new Set(), num: false, type: null }; }
   function inOf(nid) {
     if (nodeIn.has(nid)) return nodeIn.get(nid);
@@ -3220,7 +3252,9 @@ function wireType(e) {          // what one unit on this wire is
   if (src && src.kind === "limit") { const w = limitParts(src).iw; return w ? wireType(w) : passType(src); }
   if (src && src.kind === "follow" && followMap(src)) return followType(src, wireType(followMap(src).w));
   if (src && src.kind === "reverse") { const I = sets().inOf(src.id), k = reversePick(src, I); return k ? attrTargetType(k, I.ids) : T_ITEM; }
-  if (src && src.kind === "follow") { const I = sets().inOf(src.id), k = followPick(src, I); return k ? attrTargetType(k, I.ids) : T_ITEM; }   // what the attribute points at
+  if (src && src.kind === "follow") { const I = sets().inOf(src.id), k = followPick(src, I), P = I.type && I.type.pair;
+    if (P && (k === TID.first || k === TID.next)) return P[k === TID.first ? 0 : 1];   // one side of the pairs
+    return k ? attrTargetType(k, I.ids) : T_ITEM; }   // what the attribute points at
   if (src && src.kind === "set") return setType(src);
   if (isItemSrc(src)) return compType(src.kind === "item" ? itemComp(src.entity) : src.component);   // that component's items
   if (src && src.kind === "rjoin") { const t = slot => (w => w ? wireType(w) : T_ITEM)(wires().find(x => x.to === src.id && nodeById(x.from) && slotOf(x) === slot));
