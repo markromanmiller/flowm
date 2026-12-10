@@ -3703,7 +3703,7 @@ function inPoly([x, y], poly) {
 }
 const polyPath = poly => poly.length ? "M" + poly.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L") + "Z" : "";
 function itemWire(n) {       // a wire bringing one unit per item (an extraction's "each answer" or "old results"), if any
-  return wires().find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && edgeGrain(e).length > 1);
+  return wires().find(e => e.to === n.id && !isOrderWire(e) && nodeById(e.from) && (g => g.length > 1 && g[g.length - 1] !== "pair")(edgeGrain(e)));   // a pair is a whole item, not a part
 }
 function itemsOn(e, b) {          // the parts of b this wire carries (through its type's ▹), as items
   const W = sets().out(thru(e)); return [...W.ids].filter(x => biggerOf(W.type, x) === b).map(x => ({ ...(itemOf(x) || {}), id: x, from: linkFrom(x) }));
