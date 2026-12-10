@@ -331,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/trunky/sets":               # the Trunky set node: set files in the readable directories
             return self.send(200, json.dumps({"sets": trunky_sets.sets(pr)}))
         if u.path == "/api/trunky/set":                # one set's statements and the names of what they mention
-            d = trunky_sets.read_set(self.arg("dir") or "", self.arg("file") or "", pr)
+            d = trunky_sets.read_set(self.arg("dir") or "", self.arg("file") or "", pr, every=self.arg("all") == "1")
             return self.send(200, json.dumps(d)) if d else self.send(404, '{"error": "not a readable set"}')
         if u.path == "/api/peer":                      # another project's nodes and Manual answers (linked nodes)
             other = self.arg("peer")

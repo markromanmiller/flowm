@@ -10,6 +10,8 @@ records one (myFlowMInstance) with its own folder and any others given. Nothing 
                                        the set's current statements (replacements, errata and removals anywhere in its
                                        directory applied) and the names of every item they mention, from every readable
                                        directory
+        &all=1                         every statement the file holds, each with a sixth field, its state: current,
+                                       replaced, retracted (anErratum), rewritten, removed (theRemovalTime passed), empty
 """
 import csv, os, sys, uuid
 from pathlib import Path
@@ -66,13 +68,38 @@ def sets(project=None):
     return out
 
 
-def read_set(dir_, file, project=None):
-    """The set's statements and the names of what they mention, or None if it isn't a readable set."""
+def _states(d, hide):
+    """{handle: state} for every statement in one directory's sets that isn't current (cached with _read)."""
+    c = _read(d, hide)
+    if "states" not in c:
+        rows = [r for f in sorted(f for f in d.glob("*.csv") if (d, f.name) not in hide) for r in store._raw_rows(f)]
+        now, st = store.dt.datetime.now(store.dt.timezone.utc), {}
+        for r in rows:
+            if (r.get("value") or "") == "":
+                st[r["handle"]] = "empty"
+        for r in rows:
+            if r["attribute"] == store.REMOVAL and store._time(r["value"]) <= now:
+                st[r["entity"]] = "removed"
+        for r in rows:
+            k = {store.REPLACEMENT: "replaced", store.ERRATUM: "retracted", store.REWRITING: "rewritten"}.get(r["attribute"])
+            if k:
+                st[r["entity"]] = k
+        c["states"], c["raw"] = st, rows
+    return c["states"], c["raw"]
+
+
+def read_set(dir_, file, project=None, every=False):
+    """The set's statements and the names of what they mention, or None if it isn't a readable set. every: all the
+    statements the file holds (replaced, retracted, removed and empty ones too), each with its state as a sixth field."""
     hide = frozenset(hidden(project))
     d = next((x for x in readable_dirs() if str(x) + "/" == dir_ or str(x) == dir_), None)
     if not d or "/" in file or not (d / file).is_file() or (d, file) in hide:
         return None
-    rows = [[r["handle"], r["attribute"], r["entity"], r["value"], r["value_type"]] for r in _read(d, hide)["rows"] if r["set"] == file]
+    if every:
+        st, raw = _states(d, hide)
+        rows = [[r["handle"], r["attribute"], r["entity"], r["value"], r["value_type"], st.get(r["handle"], "current")] for r in raw if r["set"] == file]
+    else:
+        rows = [[r["handle"], r["attribute"], r["entity"], r["value"], r["value_type"]] for r in _read(d, hide)["rows"] if r["set"] == file]
     names = {}
     for x in readable_dirs()[::-1]:              # this set's own directory wins, then FlowM's own folder
         names.update(_read(x, hide)["names"])

@@ -4951,10 +4951,14 @@ function showRuns(on) {
 // flowm/trunky_sets.py), read only, as a sheet: one row per current statement, each id written as Trunky's shorthand
 // {abcd:theName}. Its ports: Statements (Set[TrunkyStatement]); Attribute, Entity and Value (the same statements, each
 // carrying that part: Set[TrunkyStatement] + (TrunkyStatement → V)); All items (every item they mention, Set[Item]).
+// "Every statement" (n.tall) reads the whole file: replaced, retracted, removed and empty statements too, each with its
+// state (current, replaced…), which the State port carries.
 const T_STMT = tC("TrunkyStatement");
 const TS_PORTS = [["statements", "Statements"], ["attribute", "Attribute"], ["entity", "Entity"], ["value", "Value"], ["items", "All items"]];
 let tsList = null, tsListAsked = false; const tsData = {}, tsAsked = {}, tsQ = {}, tsShown = {};
-const tsKey = n => n.tdir && n.tfile ? n.tdir + "␟" + n.tfile : null;
+const tsKey = n => n.tdir && n.tfile ? n.tdir + "␟" + n.tfile + (n.tall ? "␟all" : "") : null;
+VALUE_PORTS.push("attribute", "entity", "state");   // a Filter or Recode reads these parts of each statement ("value" is one already)
+const tsPorts = n => [...TS_PORTS.slice(0, 4), ...(n.tall ? [["state", "State"]] : []), TS_PORTS[4]];
 function tsShort(id, names) {        // Trunky's shorthand: {acf5:theName}, or {bae3} for an item without a name
   const nm = names[id]; return `{${id.slice(0, 4)}${nm ? ":" + nm : ""}}`;
 }
@@ -4962,11 +4966,11 @@ function tsLoad(n) {
   if (!tsListAsked) { tsListAsked = true; fetch("/api/trunky/sets").then(r => r.json()).then(d => { tsList = d.sets || []; }, () => { tsList = []; }).then(() => { renderSoon(); }); }
   const k = tsKey(n); if (!k || tsData[k] || tsAsked[k]) return;
   tsAsked[k] = true;
-  fetch(`/api/trunky/set?dir=${encodeURIComponent(n.tdir)}&file=${encodeURIComponent(n.tfile)}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
+  fetch(`/api/trunky/set?dir=${encodeURIComponent(n.tdir)}&file=${encodeURIComponent(n.tfile)}${n.tall ? "&all=1" : ""}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
     const by = new Map(), items = new Set(), U = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
     for (const r of d.rows) { by.set(r[0], r); items.add(r[1]); items.add(r[2]); if (r[4] === "uuid" && U.test(r[3])) items.add(r[3]); }
     const v = r => r[4] === "uuid" ? tsShort(r[3], d.names) : String(r[3]);
-    for (const r of d.rows) KNOWN_NAMES.set(r[0], `${tsShort(r[1], d.names)} of ${tsShort(r[2], d.names)} is ${v(r)}`.slice(0, 300));
+    for (const r of d.rows) KNOWN_NAMES.set(r[0], `${tsShort(r[1], d.names)} of ${tsShort(r[2], d.names)} is ${v(r)}${r[5] && r[5] !== "current" ? ` (${r[5]})` : ""}`.slice(0, 300));
     for (const i of items) if (d.names[i] && !KNOWN_NAMES.has(i)) KNOWN_NAMES.set(i, d.names[i]);
     tsData[k] = { rows: d.rows, names: d.names, by, handles: d.rows.map(r => r[0]), items: [...items] };
   }, () => { tsData[k] = { failed: true }; }).then(() => { setsStale(); renderSoon(); });
@@ -4981,31 +4985,34 @@ function tsetBody(n) {
   const D = tsOf(n), ro = canWrite ? "" : " disabled", k = tsKey(n);
   const dirs = [...new Set((tsList || []).map(x => x.dir))];
   let h = `<div class="ts"><div class="ts-bar"><select data-tsset${ro} aria-label="Trunky set"><option value="">${tsList ? "Pick a set…" : "Loading the sets…"}</option>${dirs.map(d => `<optgroup label="${esc(d)}">${(tsList || []).filter(x => x.dir === d).map(x =>
-      `<option value="${esc(x.dir + "␟" + x.file)}"${x.dir + "␟" + x.file === k ? " selected" : ""}>${esc(x.name)} (${x.rows})</option>`).join("")}</optgroup>`).join("")}</select></div>`;
+      `<option value="${esc(x.dir + "␟" + x.file)}"${x.dir + "␟" + x.file === (n.tdir || "") + "␟" + (n.tfile || "") ? " selected" : ""}>${esc(x.name)} (${x.rows})</option>`).join("")}</optgroup>`).join("")}</select>
+    <label class="ts-all" title="Also the statements that aren't current: replaced, retracted, removed or empty, each with its state"><input type="checkbox" data-tsall${n.tall ? " checked" : ""}${ro}> every statement</label></div>`;
   if (!k) return h + `<p class="muted">Pick a set. The folders listed are this FlowM's readable storage directories.</p></div>`;
   if (!D) return h + `<p class="muted">Reading the set…</p></div>`;
   if (D.failed) return h + `<p class="warn">Couldn't read this set (is its folder still a readable storage directory?).</p></div>`;
-  const q = (tsQ[n.id] || "").trim().toLowerCase(), cell = r => [tsShort(r[0], {}), tsPart(r, "attribute", D.names)[0], tsPart(r, "entity", D.names)[0], tsPart(r, "value", D.names)[0]];
+  const q = (tsQ[n.id] || "").trim().toLowerCase(), cell = r => [tsShort(r[0], {}), tsPart(r, "attribute", D.names)[0], tsPart(r, "entity", D.names)[0], tsPart(r, "value", D.names)[0], r[5] || ""];
   const rows = q ? D.rows.filter(r => r.some(x => String(x).toLowerCase().includes(q)) || cell(r).some(x => x.toLowerCase().includes(q))) : D.rows;
   const lim = tsShown[n.id] || 200;
-  h += `<div class="ts-bar"><input data-tsq placeholder="Filter: an id, a name or a value" value="${esc(tsQ[n.id] || "")}" aria-label="Filter the statements"><span class="muted">${rows.length === D.rows.length ? "" : rows.length + " of "}${D.rows.length} statements · ${D.items.length} items</span></div>
-    <div class="ts-tab"><table><thead><tr><th>statement</th><th>attribute</th><th>entity</th><th>value</th></tr></thead><tbody>${rows.slice(0, lim).map(r => { const c = cell(r);
-      return `<tr><td class="ts-h" title="${esc(r[0])}">${esc(c[0])}</td><td title="${esc(r[1])}">${esc(c[1])}</td><td title="${esc(r[2])}">${esc(c[2])}</td><td${r[4] === "uuid" ? ` title="${esc(r[3])}"` : ""} class="${r[4] === "uuid" ? "" : "ts-lit"}">${esc(c[3].length > 400 ? c[3].slice(0, 400) + "…" : c[3])}</td></tr>`; }).join("")}</tbody></table>
+  h += `<div class="ts-bar"><input data-tsq placeholder="Filter: an id, a name or a value" value="${esc(tsQ[n.id] || "")}" aria-label="Filter the statements"><span class="muted">${rows.length === D.rows.length ? "" : rows.length + " of "}${D.rows.length} statements${n.tall ? ` (${D.rows.filter(r => r[5] === "current").length} current)` : ""} · ${D.items.length} items</span></div>
+    <div class="ts-tab"><table><thead><tr><th>statement</th>${n.tall ? "<th>state</th>" : ""}<th>attribute</th><th>entity</th><th>value</th></tr></thead><tbody>${rows.slice(0, lim).map(r => { const c = cell(r);
+      return `<tr${n.tall && c[4] !== "current" ? ` class="ts-old"` : ""}><td class="ts-h" title="${esc(r[0])}">${esc(c[0])}</td>${n.tall ? `<td class="ts-h">${esc(c[4])}</td>` : ""}<td title="${esc(r[1])}">${esc(c[1])}</td><td title="${esc(r[2])}">${esc(c[2])}</td><td${r[4] === "uuid" ? ` title="${esc(r[3])}"` : ""} class="${r[4] === "uuid" ? "" : "ts-lit"}">${esc(c[3].length > 400 ? c[3].slice(0, 400) + "…" : c[3])}</td></tr>`; }).join("")}</tbody></table>
     ${rows.length > lim ? `<button class="mini ts-more" data-tsmore>Show ${Math.min(500, rows.length - lim)} more (${rows.length - lim} not shown)</button>` : ""}</div></div>`;
   return h;
 }
 function tsetBind(el, n) {
-  el.querySelectorAll("[data-tsset], [data-tsq], [data-tsmore], .ts-tab").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
+  el.querySelectorAll("[data-tsset], [data-tsall], [data-tsq], [data-tsmore], .ts-tab").forEach(x => x.addEventListener("pointerdown", e => e.stopPropagation()));
   const sel = el.querySelector("[data-tsset]");
   if (sel) sel.addEventListener("change", () => { const [d, f] = sel.value ? sel.value.split("␟") : ["", ""];
     change(() => { if (d) { n.tdir = d; n.tfile = f; const x = (tsList || []).find(y => y.dir === d && y.file === f); if (x && !n.title) n.title = x.name; } else { delete n.tdir; delete n.tfile; } n.editedAt = now(); }); });
+  const all = el.querySelector("[data-tsall]");
+  if (all) all.addEventListener("change", () => change(() => { if (all.checked) n.tall = true; else delete n.tall; n.editedAt = now(); }));
   const q = el.querySelector("[data-tsq]");
   if (q) { let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { tsQ[n.id] = q.value; tsShown[n.id] = 200; render();
     const x = document.querySelector(`.node[data-id="${n.id}"] [data-tsq]`); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 250); }); }
   const more = el.querySelector("[data-tsmore]"); if (more) more.onclick = () => { tsShown[n.id] = (tsShown[n.id] || 200) + 500; render(); };
 }
 Object.assign(LIBK, { tset: { gate: true, noInput: true, set: "none", full: true, skipFind: true, cls: "tset",
-  ports: () => TS_PORTS.map(([key, label]) => ({ key, label, cls: "" })), card: tsetBody, bind: tsetBind, add: n => Object.assign(n, { title: "" }),
+  ports: n => tsPorts(n).map(([key, label]) => ({ key, label, cls: "" })), card: tsetBody, bind: tsetBind, add: n => Object.assign(n, { title: "" }),
   own: (e, n) => { const D = tsOf(n); return !D || D.failed ? [] : e.port === "items" ? D.items : D.handles; },
   type: e => e.port === "items" ? T_ITEM : T_STMT,
   value: (e, src, id, W) => {
@@ -5014,6 +5021,7 @@ Object.assign(LIBK, { tset: { gate: true, noInput: true, set: "none", full: true
     if (e.port === "items") return { ok: true, head: D.names[id] || tsShort(id, {}), lines: [] };
     const r = D.by.get(id); if (!r) return { ok: false, head: "none", lines: [] };
     if (e.port === "statements") return { ok: true, head: KNOWN_NAMES.get(id) || id, lines: [] };
+    if (e.port === "state") return { ok: true, head: r[5] || "current", lines: [] };
     return { ok: true, head: tsPart(r, e.port, D.names)[0], lines: [] };
   } } });
 document.head.insertAdjacentHTML("beforeend", `<style id="tset-css">
@@ -5028,6 +5036,8 @@ document.head.insertAdjacentHTML("beforeend", `<style id="tset-css">
 .node.join.tset td { padding: 2px 6px; border-bottom: 1px solid var(--line); vertical-align: top; max-width: 320px; overflow-wrap: anywhere; }
 .node.join.tset td.ts-h { color: var(--muted); white-space: nowrap; } .node.join.tset td.ts-lit { font-family: var(--sans); }
 .node.join.tset .ts-more { margin: 6px 0; }
+.node.join.tset .ts-all { flex: 0 0 auto; white-space: nowrap; display: flex; align-items: center; gap: 4px; } .node.join.tset .ts-bar .ts-all input { flex: 0 0 auto; }
+.node.join.tset tr.ts-old td { opacity: .6; } .node.join.tset tr.ts-old td:nth-child(2) { opacity: 1; color: var(--no); }
 </style>`);
 
 // ================================ Papers library ================================
