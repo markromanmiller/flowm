@@ -26,6 +26,12 @@ Diagrams (in `~/dataflow`, rules in `dataflow-diagram-rules.md`; blue is propose
    implementation detail. Predictable here means: the same statements and flow give the same sets, types and cues,
    on any device, every time.
 5. A complete rewrite of the evaluation logic is allowed. (Decided)
+6. **Every interface is Trunky statements.** (Decided, 2026-12-12, from several answers: storage, run policy,
+   the statements protocol: "I want all of that back-and-forth to be Trunky statements so that all these interfaces
+   can work the way people might want them to.") Whatever crosses a boundary (page and server, page and a service,
+   a module and its configuration, a person or agent and the system) is a statement set. Code is left with the
+   interpreter, the services' insides and the renderers. Each piece is then modular: replaceable, inspectable,
+   queryable, and usable by an agent without a special API.
 
 Constraints from the earlier design chat (Decided): query statements are usable as data as they are (no defusing); no
 content-hashed ids; a statement is a three-legged span (entity, attribute, value) with its own identity; statements
@@ -312,12 +318,52 @@ included, are current. Handling it (Proposed):
   self-reference included); (2) compile the current rules and run them over the data (compile, plan, execute above).
   Pass 1 is small: rules are few.
 
-**Rules only run when written** (Mark asked: "What is the difference between what is written and what it
-produces?"). Written: rule statements stored in a set, each with a handle; the current ones run. Produced: what
-evaluation derives, virtual, in memory, with no handle. A produced statement can describe a rule (queries about
-queries), but it can't be one: a pattern row is identified by its handle, tagged as a variable, and produced statements
-have no handles (no derived handles). So the no-derived-handles decision already means only written rules run. To use
-a produced rule, someone writes it.
+### What a rule is, concretely
+
+A rule is a few ordinary statements in a set: a `TrunkyRule` item with an intention, a body (pattern rows that must
+match) and a head (the pattern row it concludes). The run-policy default, written out (`?` marks an item tagged
+`TrunkyVariable`; `R7` and the handles are illustrative):
+
+```
+{r1}  aComponent   of R7   is TrunkyRule
+{r2}  theIntention of R7   is "A node kind whose service runs in the page is evaluated eagerly"
+{?b}  theService   of ?k   is ThePage          (body: a pattern row; its handle ?b is a variable)
+{?h}  theEvaluation of ?k  is Eager            (head)
+{r3}  aBodyPattern of R7   is ?b
+{r4}  theHead      of R7   is ?h
+{r5}  aComponent   of ?k   is TrunkyVariable    (and the same for ?b and ?h)
+```
+
+The interpreter reads rules from the current view (replacements applied); data rules read the believed-true view
+(the current view minus statements with a variable). Evaluated over the vocabulary, R7 produces `theEvaluation of
+⟨Or⟩ is Eager`, `theEvaluation of ⟨Filter⟩ is Eager` and so on: in memory, with no handle, used by the planner, never
+stored.
+
+Where rules are used (each replaces code listed in the inventory):
+
+| rules | say | example |
+|---|---|---|
+| validity | which statements are current, and which are believed true | a statement is current unless something replaces it |
+| node kinds | what reaches a node of the kind and what each port carries, for **any** node of that kind | "an item on a Filter node's input whose value passes the node's test is on its pass port" |
+| types | each port's type from the node's settings and its input types | an extraction's answers are parts: `{part: [input, the call's component]}` |
+| cues | which named cue a net's type gets | a part gets Tether |
+| needs | what a run still has to ask | an item on an OnRequest node's input with no answer from today's text |
+| policies | defaults people change | R7 above; "anything spending money needs Run" |
+
+A kind's rules range over nodes (`?n` with `theFlowMNodeKind ?n is ⟨Filter⟩`), and each node's settings are read as
+statements about its item. So no per-node rules are generated: a node is data that the kind's rules match. That's
+what every node being a `FlowMNode` item (done 2026-12-12) is for.
+
+**What counts as writing a rule** (Mark: "Obviously there will be programs that do this"): appending its statements
+to a set through a storage service, with a handle and provenance, by anyone: a person in an editor, an agent, the
+vocabulary writer seeding FlowM's own rules (as it seeds the node kinds now), a flow node that writes rules. The line
+isn't person versus program; it's stored versus produced inside one evaluation.
+
+- **Written** rules have handles, provenance and replacements, can be shared, and run when current.
+- **Produced** statements come out of an evaluation, in memory, without handles. One can describe a rule (queries
+  about queries) but can't be one, since a pattern row is known by its handle and produced statements have none.
+- So a program that wants a produced rule to run appends it; the next evaluation runs it. One evaluation never runs
+  rules it produced itself, which keeps it finite and its answer single.
 
 ## Nets
 
@@ -513,8 +559,12 @@ numbers), ordering and aggregates, the service calls, and the renderers.
 
 ## Open questions
 
-1. **The statements protocol** (access control is the server's, decided): what the page sends and gets back. Is
-   "the sets a project may read, narrowed by today's walk" the right answer, with everything finer in the page?
+1. **The statements protocol.** Decided in outline, 2026-12-12: access control is the storage service's; requests and
+   answers are statement sets; it's modular. Mark: "I imagine sending a request to the server with a Trunky
+   statement, getting back the sets and descriptions, and then requesting certain sets as useful. That would be
+   starting from scratch. If a new project is opening, then either it's got locally saved data or it's got an explicit
+   list of sets to load or it can just go through the regular process and ask specifically about a project."
+   Open: the request vocabulary (a request is a query, so it can be a rule: "the sets I may read about project P").
 2. ~~Layout~~ Decided 2026-12-12: stays out of Trunky (changes a lot, no history).
 3. **Which set** flow statements go to. Tied to "which set each write goes to", on hold in edge-grammar.md.
 4. **Concurrent edits**: once saves are appends, two devices replacing one statement fork it. Mark, 2026-12-12: stays
