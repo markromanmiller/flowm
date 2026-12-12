@@ -197,8 +197,6 @@ def plan():
             if r:
                 out.append((store.REPLACEMENT, r["handle"], h, "uuid"))
             said.append(f"intention of {e[:8]}")
-    k_out, k_said = kinds.plan(rows)             # the node kinds and the modules' menus
-    out += k_out; said += k_said
     known = {r["entity"] for r in rows} | {i for i, _, _ in NEW + COPIED + lib_new + kinds.VOCAB} | {m[0] for m in kinds.modules()}
     refs = [u for u in code_uuids() if u in known and not has(REFERENCED, FLOWM_CODE, u)]
     out += [(REFERENCED, FLOWM_CODE, u, "uuid") for u in refs]
@@ -209,10 +207,15 @@ def plan():
 
 def main():
     out, said = plan()
-    print("\n".join(said) or "nothing to write")
-    if out and "--write" in sys.argv:
-        store.write(SET, out, "FlowM's vocabulary for the generic refactor (flowm/vocab.py).")
-        print(f"wrote {len(out)} statements to {SET}")
+    k_out, k_said = kinds.plan(store.current())   # the node kinds and the modules' menus: their own set
+    print("\n".join(said + k_said) or "nothing to write")
+    if "--write" in sys.argv:
+        if out:
+            store.write(SET, out, "FlowM's vocabulary for the generic refactor (flowm/vocab.py).")
+            print(f"wrote {len(out)} statements to {SET}")
+        if k_out:
+            store.write(kinds.SET, k_out, "FlowM's node kinds (flowm/kinds.py).")
+            print(f"wrote {len(k_out)} statements to {kinds.SET}")
 
 
 if __name__ == "__main__":

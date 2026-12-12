@@ -98,9 +98,9 @@ def read_current(files):
     """The current view of any set files (also a Trunky instance's sets/): every row, minus rows replaced or retracted
     (aReplacement, anErratum), rows whose theRemovalTime has passed, and empty values. current() also drops Trunky's
     nil UUID, which records that a value is known to be absent, unless asked to keep it."""
-    rows = []
-    for f in files:
-        rows += _raw_rows(Path(f))
+    rows, seen = [], set()
+    for f in files:                       # a statement in several sets (the same handle) is one statement
+        rows += [r for r in _raw_rows(Path(f)) if not (r["handle"] in seen or seen.add(r["handle"]))]
     now = dt.datetime.now(dt.timezone.utc)
     gone = {r["entity"] for r in rows if r["attribute"] in (REPLACEMENT, ERRATUM, REWRITING)}   # a rewritten one: still meaningful, not current
     when = {r["handle"]: _time(r["value"]) for r in rows if r["attribute"] == REMOVAL}

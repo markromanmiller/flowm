@@ -132,7 +132,8 @@ A core kind is a set of small edits. Use an existing kind of the same family as 
 `foo`:
 
 In `web/flow.html`:
-1. Its wording is Trunky statements, not code: add a row to `CORE_SEED` in `flowm/kinds.py` (key, name on the card, menu
+1. Its wording is Trunky statements, not code: give it a fixed UUID in `KIND_IDS` and add a row to `CORE_SEED` in
+   `flowm/kinds.py` (key, name on the card, menu
    label if different, card code prefix, help on the card, one-line menu help) and its key to `CORE_MENU` where it should
    appear in the menus, then run `python3 -m flowm.vocab --write` (for the live data folder and for `data/`). The server
    puts the kinds in the page (`window.FLOWM_KINDS`), which fills `KINDS`, `GATE_CODE`, `GATE_NOTE` and the menus from them.

@@ -591,6 +591,12 @@ class Handler(BaseHTTPRequestHandler):
                 cur = read_doc(FLOW, pr)
                 if cur["exists"]:
                     write_doc(FLOW, apply_additions(cur["data"], data), pr)
+            if path in (FLOW, "flows/additions"):     # every node is an item with its kind (flowm/kinds.py)
+                try:
+                    if kinds.ensure_nodes(pr, read_doc(FLOW, pr)["data"]):
+                        store_changed(pr)
+                except Exception:
+                    traceback.print_exc()
         if path == "runs/request":
             with LOCK:
                 PENDING.append(data); publish_status()

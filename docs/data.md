@@ -18,7 +18,7 @@ data/cache/embeddings/                Embed nodes' vectors, by model and text
 data/cache/pdfview/                   PDF node: each PDF's word boxes, and its pages as images
 ```
 
-What's committed in the repo: `data/sets/flowm-vocabulary.csv`, `data/sets/sereno2022-table4.csv` and the example
+What's committed in the repo: `data/sets/flowm-vocabulary.csv`, `data/sets/flowm-node-kinds.csv` (the node kinds, with fixed UUIDs, the same file in every data folder), `data/sets/sereno2022-table4.csv` and the example
 project's `project.json` and flow. Fetched data, uploads, results and history are gitignored.
 
 ## Statements (the Trunky format)
