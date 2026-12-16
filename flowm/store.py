@@ -68,29 +68,47 @@ def current(nil=False):
 _raw = {}                        # path -> {ino, size, head, rows}: each set file's rows as parsed so far
 
 
+def _whole(b):
+    """How many bytes of b are whole rows: through the last newline outside a quoted value. Another program (Trunky's
+    tools lock a file of their own, not the set) may be partway through appending a row."""
+    end = at = quotes = 0
+    for line in b.splitlines(keepends=True):
+        at += len(line)
+        quotes += line.count(b'"')
+        if line.endswith(b"\n") and quotes % 2 == 0:
+            end = at
+    return end
+
+
 def _raw_rows(f):
     """Every row of a set file. Set files only grow (append-only), so a file read before is read on from where it ended;
-    one that shrank or was replaced is read again whole. Read under a shared lock: writers append under an exclusive one."""
+    one that shrank or was replaced is read again whole. Only whole rows are taken: a row still being written is read
+    next time, from its start (reading on from the middle of one parsed the rest of the file out of step)."""
     st = f.stat()
     c = _raw.get(str(f))
     if c and c["ino"] == st.st_ino and c["size"] == st.st_size:
         return c["rows"]
-    with open(f, newline="", encoding="utf-8") as fh:
+    with open(f, "rb") as fh:
         fcntl.flock(fh, fcntl.LOCK_SH)
         size = __import__("os").fstat(fh.fileno()).st_size
         if c and c["ino"] == st.st_ino and c["size"] < size:
-            fh.seek(c["size"])
-            head, rows = c["head"], list(c["rows"])
+            start, head, rows = c["size"], c["head"], list(c["rows"])
         else:
-            rd = csv.reader(fh)
-            head, rows = next(rd, None), []
-            if head is None:
-                return []
-        name = f.name
-        for x in csv.reader(fh.read().splitlines(keepends=True)):
+            start, head, rows = 0, None, []
+        fh.seek(start)
+        data = fh.read()
+    end = _whole(data)
+    recs = csv.reader(data[:end].decode("utf-8").splitlines(keepends=True))
+    if head is None:
+        head = next(recs, None)
+        if head is None:
+            return []
+    name = f.name
+    for x in recs:
+        if x:                                     # a blank line is no statement
             r = dict(zip(head, x)); r["set"] = name
             rows.append(r)
-    _raw[str(f)] = {"ino": st.st_ino, "size": size, "head": head, "rows": rows}
+    _raw[str(f)] = {"ino": st.st_ino, "size": start + end, "head": head, "rows": rows}
     return rows
 
 
